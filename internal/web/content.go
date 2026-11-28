@@ -987,6 +987,9 @@ func (s *Server) fetchLANDropPosts(limit int) []LANDropPostView {
 		if err := rows.Scan(&p.ID, &p.Author, &p.Category, &p.Message, &p.FileName, &fileRel, &fileSize, &p.RemoteAddr, &rawTS); err != nil {
 			continue
 		}
+		if p.RemoteAddr != "" {
+			p.RemoteAddr = displayClientIP(p.RemoteAddr)
+		}
 		if t := parsePostTimestamp(rawTS); !t.IsZero() {
 			p.CreatedAt = t.Local().Format("2006-01-02 15:04:05")
 			p.CreatedAtUnix = t.Unix()
@@ -1041,12 +1044,73 @@ func detectDeviceKind(ua string) string {
 	}
 }
 
+func primaryHostLANIPv4() string {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return ""
+	}
+	var fallback10, fallback172, fallbackOther string
+	for _, a := range addrs {
+		ipNet, ok := a.(*net.IPNet)
+		if !ok || ipNet.IP == nil || ipNet.IP.IsLoopback() {
+			continue
+		}
+		v4 := ipNet.IP.To4()
+		if v4 == nil || (v4[0] == 169 && v4[1] == 254) {
+			continue
+		}
+		s := v4.String()
+		switch {
+		case v4[0] == 192 && v4[1] == 168:
+			return s
+		case v4[0] == 10 && fallback10 == "":
+			fallback10 = s
+		case v4[0] == 172 && v4[1] >= 16 && v4[1] <= 31 && fallback172 == "":
+			fallback172 = s
+		case fallbackOther == "":
+			fallbackOther = s
+		}
+	}
+	if fallback10 != "" {
+		return fallback10
+	}
+	if fallback172 != "" {
+		return fallback172
+	}
+	return fallbackOther
+}
+
+func displayClientIP(raw string) string {
+	ip := normalizeClientIP(raw)
+	if ip == "" {
+		return ""
+	}
+	if ip == "::1" || ip == "127.0.0.1" || ip == "localhost" {
+		if lan := primaryHostLANIPv4(); lan != "" {
+			return lan
+		}
+		return "127.0.0.1"
+	}
+	if parsed := net.ParseIP(ip); parsed != nil {
+		if v4 := parsed.To4(); v4 != nil {
+			return v4.String()
+		}
+	}
+	return ip
+}
+
 func isLoopbackAddr(addr string) bool {
-	return addr == "" || addr == "127.0.0.1" || addr == "::1" || addr == "localhost"
+	if addr == "" || addr == "127.0.0.1" || addr == "::1" || addr == "localhost" {
+		return true
+	}
+	if lan := primaryHostLANIPv4(); lan != "" && addr == lan {
+		return true
+	}
+	return false
 }
 
 func (s *Server) trackLANClient(r *http.Request) {
-	addr := clientHostFromReq(r)
+	addr := displayClientIP(clientHostFromReq(r))
 	if addr == "" {
 		return
 	}
@@ -1198,7 +1262,7 @@ func (s *Server) handleLANDropPage(w http.ResponseWriter, r *http.Request) {
 			clients = s.listAllLANClients()
 		}
 	}
-	clientIP := clientHostFromReq(r)
+	clientIP := displayClientIP(clientHostFromReq(r))
 	me := s.getLANClient(clientIP)
 	downtime := system.GetDowntimeInfo(r.Context(), s.db)
 	var lastStartedUnix int64
@@ -1259,7 +1323,7 @@ func (s *Server) handleAPILANDropPosts(w http.ResponseWriter, r *http.Request) {
 	if posts == nil {
 		posts = []LANDropPostView{}
 	}
-	me := s.getLANClient(clientHostFromReq(r))
+	me := s.getLANClient(displayClientIP(clientHostFromReq(r)))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":         true,
 		"enabled":    true,
@@ -1291,7 +1355,7 @@ func (s *Server) handleAPILANDropPost(w http.ResponseWriter, r *http.Request) {
 	s.trackLANClient(r)
 	s.ensureLANDropTable()
 
-	remoteHost := clientHostFromReq(r)
+	remoteHost := displayClientIP(clientHostFromReq(r))
 	clientInfo := s.getLANClient(remoteHost)
 	if clientInfo.Banned {
 		if wantJSON {

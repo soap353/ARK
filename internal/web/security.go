@@ -101,6 +101,21 @@ func (s *Server) ensureSecurityTables() {
 			last_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
 	`)
+	// Migrate any legacy loopback "::1" entries to the host's IPv4 address.
+	if hostIP := displayClientIP("::1"); hostIP != "" && hostIP != "::1" {
+		var oldName, firstSeen, lastSeen string
+		var canRename, banned int
+		if err := s.db.QueryRow(`SELECT COALESCE(assigned_name,''), can_rename, banned, COALESCE(first_seen,''), COALESCE(last_seen,'') FROM lan_clients WHERE ip = '::1'`).Scan(&oldName, &canRename, &banned, &firstSeen, &lastSeen); err == nil {
+			_, _ = s.db.Exec(`
+				INSERT INTO lan_clients (ip, assigned_name, can_rename, banned, first_seen, last_seen)
+				VALUES (?, ?, ?, ?, ?, ?)
+				ON CONFLICT(ip) DO UPDATE SET
+					assigned_name = CASE WHEN assigned_name = '' THEN excluded.assigned_name ELSE assigned_name END
+			`, hostIP, oldName, canRename, banned, firstSeen, lastSeen)
+			_, _ = s.db.Exec(`DELETE FROM lan_clients WHERE ip = '::1'`)
+		}
+		_, _ = s.db.Exec(`UPDATE lan_posts SET remote_addr = ? WHERE remote_addr = '::1'`, hostIP)
+	}
 }
 
 func hashPasscode(pin, salt string) string {

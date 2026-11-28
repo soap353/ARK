@@ -3938,4 +3938,7 @@ func TestLANDropModerationPaginationAgeAndSystemIPs(t *testing.T) {
 	if !strings.Contains(sysBody, `id="connected-ips-card"`) || !strings.Contains(sysBody, "192.168.1.44 (AliceV2)") || !strings.Contains(sysBody, "192.168.1.99") {
 		t.Errorf("expected /system Connected IPs card to show all IPs with chosen name in parentheses")
 	}
+	if displayClientIP("::1") == "::1" || displayClientIP("::ffff:192.168.1.5") != "192.168.1.5" {
+		t.Errorf("expected displayClientIP to resolve ::1 to IPv4 and unwrap IPv4-mapped IPv6, got %q / %q", displayClientIP("::1"), displayClientIP("::ffff:192.168.1.5"))
+	}
 }
