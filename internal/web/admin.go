@@ -123,6 +123,12 @@ func (s *Server) handleSettingsGeneral(w http.ResponseWriter, r *http.Request) {
 	}
 	prev := s.fetchSettings()
 	newPort := strings.TrimSpace(r.FormValue("port"))
+	if newPort != "" {
+		if pNum, err := strconv.Atoi(newPort); err != nil || pNum < 1 || pNum > 65535 {
+			redirectWithQuery(w, r, "/settings", "err", "Port must be a number between 1 and 65535.")
+			return
+		}
+	}
 	newHTTPS := parseCheckboxField(r, "https_enabled")
 	prevHTTPS := "false"
 	if isSettingMapEnabled(prev, "https_enabled", false) {
@@ -504,24 +510,56 @@ func (s *Server) triggerAsyncShutdown() {
 	}
 }
 
+func stripPortArgs(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "-port" || a == "--port" {
+			i++ // skip value arg
+			continue
+		}
+		if strings.HasPrefix(a, "-port=") || strings.HasPrefix(a, "--port=") {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+func stripEnvKey(env []string, key string) []string {
+	prefix := key + "="
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, prefix) {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
 func (s *Server) handleSettingsRestart(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	s.stopAllContainersForLifecycle(r.Context())
+	cfg := s.fetchSettings()
 	targetScheme := "http:"
-	if s.isSettingEnabled("https_enabled", false) {
+	if isSettingMapEnabled(cfg, "https_enabled", false) {
 		targetScheme = "https:"
 	}
+	targetPort := strings.TrimSpace(cfg["port"])
+	if pNum, err := strconv.Atoi(targetPort); err != nil || pNum < 1 || pNum > 65535 {
+		targetPort = "8080"
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = fmt.Fprintf(w, "<!DOCTYPE html><html><body style='font-family:system-ui;padding:2rem;background:#F5F2EB;color:#1C1F1D'><h2>Restarting Ark...</h2><p id='st'>Stopping services and relaunching. This page will reload automatically.</p><p id='alt' style='display:none'></p><script>(function(){var targetScheme=%q;if(location.protocol!==targetScheme){var targetUrl=targetScheme+'//'+location.host+'/settings';var alt=document.getElementById('alt');alt.style.display='block';alt.innerHTML='Switching protocol to <a href=\"'+targetUrl+'\">'+targetUrl+'</a>...';setTimeout(function(){location.href=targetUrl;},3500);return;}var tries=0;function poll(){tries++;fetch('/healthz',{cache:'no-store'}).then(function(r){if(r.ok&&tries>4){location.href='/settings';}else{setTimeout(poll,1000);}}).catch(function(){setTimeout(poll,1000);});}setTimeout(poll,2500);})();</script></body></html>", targetScheme)
+	_, _ = fmt.Fprintf(w, "<!DOCTYPE html><html><body style='font-family:system-ui;padding:2rem;background:#F5F2EB;color:#1C1F1D'><h2>Restarting Ark...</h2><p id='st'>Stopping services and relaunching. This page will reload automatically.</p><p id='alt' style='display:none'></p><script>(function(){var targetScheme=%q;var targetPort=%q;var curPort=location.port||(location.protocol==='https:'?'443':'80');if(location.protocol!==targetScheme||curPort!==targetPort){var targetUrl=targetScheme+'//'+location.hostname+':'+targetPort+'/settings';var alt=document.getElementById('alt');alt.style.display='block';alt.innerHTML='Switching to <a href=\"'+targetUrl+'\">'+targetUrl+'</a>...';setTimeout(function(){location.href=targetUrl;},3500);return;}var tries=0;function poll(){tries++;fetch('/healthz',{cache:'no-store'}).then(function(r){if(r.ok&&tries>4){location.href='/settings';}else{setTimeout(poll,1000);}}).catch(function(){setTimeout(poll,1000);});}setTimeout(poll,2500);})();</script></body></html>", targetScheme, targetPort)
 	if flusher, ok := w.(http.Flusher); ok {
 		flusher.Flush()
 	}
-	// Relaunch a fresh copy of this binary; the child waits for the port to free up (ARK_RESTART=1).
+	// Relaunch a fresh copy of this binary without any stale -port / ARK_PORT override so the saved Settings port takes effect.
 	if exe, err := os.Executable(); err == nil && os.Getenv("ARK_IN_CONTAINER") != "1" {
-		cmd := exec.Command(exe, os.Args[1:]...)
-		cmd.Env = append(os.Environ(), "ARK_RESTART=1", "ARK_NO_BROWSER=1")
+		cmd := exec.Command(exe, stripPortArgs(os.Args[1:])...)
+		cmd.Env = append(stripEnvKey(os.Environ(), "ARK_PORT"), "ARK_RESTART=1", "ARK_NO_BROWSER=1")
 		prepareRestartCmd(cmd)
 		if err := cmd.Start(); err != nil {
 			log.Printf("[Ark] Restart relaunch failed: %v", err)

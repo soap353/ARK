@@ -131,7 +131,21 @@ func registerConsoleCloseHandler(trigger func(), done <-chan struct{}) {
 	var once sync.Once
 	cb := syscall.NewCallback(func(ctrlType uintptr) uintptr {
 		switch ctrlType {
-		case ctrlCloseEvent, ctrlLogoffEvent, ctrlShutdownEvent:
+		case ctrlLogoffEvent:
+			// Keep background service alive across user logoff events so 24/7 operation continues.
+			for _, a := range os.Args[1:] {
+				if a == "-background-child" {
+					return 1
+				}
+			}
+			log.Printf("[Ark] Windows logoff event received, shutting down...")
+			once.Do(trigger)
+			select {
+			case <-done:
+			case <-time.After(4500 * time.Millisecond):
+			}
+			return 1
+		case ctrlCloseEvent, ctrlShutdownEvent:
 			log.Printf("[Ark] Windows console close event (%d) received, shutting down service and containers...", ctrlType)
 			once.Do(trigger)
 			select {
@@ -181,7 +195,7 @@ func maybeDetachBackground(port string, args []string, openUI bool) bool {
 	}
 
 	childArgs := make([]string, 0, len(args)+1)
-	childArgs = append(childArgs, "-background-child")
+	childArgs = append(childArgs, "-watchdog")
 	childArgs = append(childArgs, args...)
 
 	cmd := exec.Command(exePath, childArgs...)

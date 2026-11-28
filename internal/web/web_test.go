@@ -3943,3 +3943,58 @@ func TestLANDropModerationPaginationAgeAndSystemIPs(t *testing.T) {
 		t.Errorf("expected displayClientIP to resolve ::1 to IPv4 and unwrap IPv4-mapped IPv6, got %q / %q", displayClientIP("::1"), displayClientIP("::ffff:192.168.1.5"))
 	}
 }
+
+func TestPortSettingsRestartStripAndPanicRecovery(t *testing.T) {
+	stripped := stripPortArgs([]string{"run", "-data-dir", "./data", "-port", "8080", "--port=9090", "-foreground"})
+	want := []string{"run", "-data-dir", "./data", "-foreground"}
+	if strings.Join(stripped, "|") != strings.Join(want, "|") {
+		t.Fatalf("stripPortArgs mismatch: got %v want %v", stripped, want)
+	}
+	envStripped := stripEnvKey([]string{"PATH=/bin", "ARK_PORT=8080", "HOME=/root"}, "ARK_PORT")
+	if strings.Join(envStripped, "|") != "PATH=/bin|HOME=/root" {
+		t.Fatalf("stripEnvKey mismatch: got %v", envStripped)
+	}
+
+	tmpDir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(tmpDir, "ark.db"))
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+	_, _ = db.Exec(`
+		CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+		CREATE TABLE jobs (id TEXT PRIMARY KEY, type TEXT, target TEXT, status TEXT, progress REAL, progress_msg TEXT DEFAULT '', error_msg TEXT DEFAULT '', bytes_downloaded INTEGER DEFAULT 0, total_bytes INTEGER DEFAULT 0, eta_seconds INTEGER DEFAULT 0, metadata TEXT DEFAULT '{}', created_at DATETIME, updated_at DATETIME, completed_at DATETIME);
+		CREATE TABLE catalog_items (id TEXT PRIMARY KEY, title TEXT, category TEXT, language TEXT, size_bytes INTEGER, date TEXT, flavour TEXT, url TEXT, is_downloaded BOOLEAN, file_path TEXT, created_at DATETIME);
+		CREATE TABLE app_states (id TEXT PRIMARY KEY, name TEXT, category TEXT, image TEXT, container_id TEXT, status TEXT, port INTEGER, proxy_mode TEXT, auto_start BOOLEAN, created_at DATETIME, updated_at DATETIME);
+	`)
+	srv, err := NewServer(db, tmpDir)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+
+	// Panic recovery middleware catches panics cleanly with 500
+	panicHandler := srv.WrapWithSecurity(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		panic("boom")
+	}))
+	pReq := httptest.NewRequest(http.MethodGet, "/boom", nil)
+	pReq.RemoteAddr = "127.0.0.1:12345"
+	pW := httptest.NewRecorder()
+	panicHandler.ServeHTTP(pW, pReq)
+	if pW.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 from recovered panic, got %d", pW.Code)
+	}
+
+	// Invalid port rejected by /settings/general
+	mux := http.NewServeMux()
+	_ = srv.RegisterRoutes(mux)
+	badForm := url.Values{"device_name": {"Ark"}, "port": {"99999"}}
+	badReq := httptest.NewRequest(http.MethodPost, "/settings/general", strings.NewReader(badForm.Encode()))
+	badReq.RemoteAddr = "127.0.0.1:12345"
+	badReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	badW := httptest.NewRecorder()
+	mux.ServeHTTP(badW, badReq)
+	if !strings.Contains(badW.Header().Get("Location"), "/settings?err=") {
+		t.Errorf("expected invalid port rejected with /settings?err=..., got %q", badW.Header().Get("Location"))
+	}
+}

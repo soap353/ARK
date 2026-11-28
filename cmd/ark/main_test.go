@@ -75,3 +75,23 @@ func TestResolveDefaultDataDir(t *testing.T) {
 		t.Fatalf("expected env data dir %q, got %q", envDir, got)
 	}
 }
+
+func TestReadSavedPort(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "ark.db")
+	db, err := initDatabase(dbPath)
+	if err != nil {
+		t.Fatalf("initDatabase: %v", err)
+	}
+	if _, err := db.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES ('port', '9090')`); err != nil {
+		db.Close()
+		t.Fatalf("update port: %v", err)
+	}
+	db.Close()
+
+	if got := readSavedPort(dbPath); got != "9090" {
+		t.Fatalf("expected saved port 9090, got %q", got)
+	}
+	if isValidPort("0") || isValidPort("70000") || isValidPort("abc") || !isValidPort("8080") {
+		t.Fatalf("unexpected isValidPort results")
+	}
+}

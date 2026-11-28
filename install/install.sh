@@ -84,21 +84,21 @@ if command -v systemctl >/dev/null 2>&1 && [[ "$(id -u)" -eq 0 ]]; then
 Description=Ark Offline Command Center
 After=network-online.target docker.service
 Wants=docker.service
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 Environment=ARK_DATA_DIR=$DATA_DIR
-Environment=ARK_PORT=$PORT
-ExecStart=$BIN_TARGET run -data-dir $DATA_DIR -port $PORT
+ExecStart=$BIN_TARGET run -foreground -no-browser -data-dir $DATA_DIR
 Restart=always
-RestartSec=3
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
   systemctl enable --now ark.service
-  echo "[Ark] Systemd unit ark.service enabled and started on port $PORT."
+  echo "[Ark] Systemd unit ark.service enabled and started (auto-restart 24/7)."
 else
   echo "[Ark] Start Ark manually with: $BIN_TARGET run -data-dir \"$DATA_DIR\" -port \"$PORT\""
 fi

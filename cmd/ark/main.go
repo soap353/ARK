@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -224,6 +225,63 @@ Options for 'run':
 `)
 }
 
+func isValidPort(raw string) bool {
+	p, err := strconv.Atoi(strings.TrimSpace(raw))
+	return err == nil && p >= 1 && p <= 65535
+}
+
+func readSavedPort(dbPath string) string {
+	if dbPath == "" {
+		return ""
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		return ""
+	}
+	db, err := sql.Open("sqlite", dbPath+"?mode=ro&_busy_timeout=500")
+	if err != nil {
+		return ""
+	}
+	defer db.Close()
+	var saved string
+	if err := db.QueryRow(`SELECT value FROM settings WHERE key = 'port'`).Scan(&saved); err != nil {
+		return ""
+	}
+	saved = strings.TrimSpace(saved)
+	if !isValidPort(saved) {
+		return ""
+	}
+	return saved
+}
+
+func runWatchdog(childArgs []string) {
+	exePath, err := os.Executable()
+	if err != nil || strings.TrimSpace(exePath) == "" {
+		return
+	}
+	backoff := 2 * time.Second
+	for {
+		start := time.Now()
+		cmd := exec.Command(exePath, childArgs...)
+		cmd.Env = os.Environ()
+		err := cmd.Run()
+		if err == nil {
+			// Clean exit (intentional shutdown or self-restart) — stop supervising.
+			return
+		}
+		if time.Since(start) > 2*time.Minute {
+			backoff = 2 * time.Second
+		}
+		log.Printf("[Ark Watchdog] Child exited unexpectedly (%v); restarting in %s...", err, backoff)
+		time.Sleep(backoff)
+		if backoff < 30*time.Second {
+			backoff *= 2
+			if backoff > 30*time.Second {
+				backoff = 30 * time.Second
+			}
+		}
+	}
+}
+
 func runServer(args []string) {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	portFlag := fs.String("port", "8080", "HTTP server port")
@@ -233,12 +291,17 @@ func runServer(args []string) {
 	containerFlag := fs.Bool("container", false, "Run inside the ark-core container (requires Docker or Podman)")
 	noContainerFlag := fs.Bool("no-container", false, "Run natively on host (default)")
 	backgroundChildFlag := fs.Bool("background-child", false, "Internal flag for detached background service")
+	watchdogFlag := fs.Bool("watchdog", false, "Internal flag for background auto-restart supervisor")
 	_ = fs.Parse(args)
 
 	dataDirExplicit := false
+	portExplicit := false
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "data-dir" {
 			dataDirExplicit = true
+		}
+		if f.Name == "port" {
+			portExplicit = true
 		}
 	})
 
@@ -252,9 +315,30 @@ func runServer(args []string) {
 		}
 	}
 
+	if *watchdogFlag {
+		childArgs := make([]string, 0, len(args)+1)
+		childArgs = append(childArgs, "-background-child")
+		for _, a := range args {
+			if a == "-watchdog" || a == "--watchdog" {
+				continue
+			}
+			childArgs = append(childArgs, a)
+		}
+		runWatchdog(childArgs)
+		return
+	}
+
+	dataDir := resolveDefaultDataDir(exePath, *dataDirFlag, dataDirExplicit)
+
 	port := *portFlag
-	if envPort := os.Getenv("ARK_PORT"); envPort != "" {
+	if envPort := strings.TrimSpace(os.Getenv("ARK_PORT")); isValidPort(envPort) {
 		port = envPort
+		portExplicit = true
+	}
+	if !portExplicit {
+		if savedPort := readSavedPort(filepath.Join(dataDir, "ark.db")); savedPort != "" {
+			port = savedPort
+		}
 	}
 
 	openUI := !*noBrowserFlag
@@ -269,8 +353,6 @@ func runServer(args []string) {
 	if !fg && maybeDetachBackground(port, args, openUI) {
 		return
 	}
-
-	dataDir := resolveDefaultDataDir(exePath, *dataDirFlag, dataDirExplicit)
 
 	log.Printf("[Ark] Initializing Command Center v%s with data directory: %s", update.ArkVersion, dataDir)
 	if err := os.MkdirAll(dataDir, 0755); err != nil {
@@ -431,6 +513,17 @@ func runServer(args []string) {
 		IdleTimeout:       60 * time.Second,
 	}
 
+	// Graceful shutdown handling (signals + Windows console close 'X' button + System Tray)
+	sigChan := make(chan os.Signal, 2)
+	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM, syscall.SIGINT)
+	shutdownDone := make(chan struct{})
+	triggerStop := func() {
+		select {
+		case sigChan <- syscall.SIGTERM:
+		default:
+		}
+	}
+
 	// Start server in background
 	peerCtx, peerCancel := context.WithCancel(context.Background())
 	defer peerCancel()
@@ -448,7 +541,8 @@ func runServer(args []string) {
 			serveErr = srv.Serve(ln)
 		}
 		if serveErr != nil && serveErr != http.ErrServerClosed {
-			log.Fatalf("[Ark] HTTP server error: %v", serveErr)
+			log.Printf("[Ark] HTTP server error: %v (initiating clean restart/shutdown)", serveErr)
+			triggerStop()
 		}
 	}()
 
@@ -465,16 +559,6 @@ func runServer(args []string) {
 		}()
 	}
 
-	// Graceful shutdown handling (signals + Windows console close 'X' button + System Tray)
-	sigChan := make(chan os.Signal, 2)
-	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM, syscall.SIGINT)
-	shutdownDone := make(chan struct{})
-	triggerStop := func() {
-		select {
-		case sigChan <- syscall.SIGTERM:
-		default:
-		}
-	}
 	registerConsoleCloseHandler(triggerStop, shutdownDone)
 	webServer.SetOnShutdown(triggerStop)
 	stopTray := startTrayIcon(port, triggerStop)

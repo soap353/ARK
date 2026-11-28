@@ -80,11 +80,12 @@ try {
 }
 
 if ($RegisterStartup) {
-    $Action = New-ScheduledTaskAction -Execute $ExeTarget -Argument "run -data-dir `"$DataDir`" -port $Port"
+    $Action = New-ScheduledTaskAction -Execute $ExeTarget -Argument "run -foreground -no-browser -data-dir `"$DataDir`""
     $Trigger = New-ScheduledTaskTrigger -AtStartup
     $Principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
-    Register-ScheduledTask -TaskName "ArkCommandCenter" -Action $Action -Trigger $Trigger -Principal $Principal -Force | Out-Null
-    Write-Host "[Ark] Registered Windows startup task 'ArkCommandCenter'."
+    $Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable
+    Register-ScheduledTask -TaskName "ArkCommandCenter" -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Force | Out-Null
+    Write-Host "[Ark] Registered 24/7 Windows startup task 'ArkCommandCenter' (auto-restart enabled, no time limit)."
 } else {
     Write-Host "[Ark] Launch with: `"$ExeTarget`" run -data-dir `"$DataDir`" -port $Port"
 }
