@@ -23,6 +23,7 @@ import (
 
 const (
 	settingLastShutdownAt    = "last_shutdown_at"
+	settingLastHeartbeatAt   = "last_heartbeat_at"
 	settingLastStartedAt     = "last_started_at"
 	settingLastDowntimeSec   = "last_downtime_sec"
 	settingLastDowntimeHuman = "last_downtime_human"
@@ -182,16 +183,28 @@ type DowntimeInfo struct {
 	DowntimeHuman  string
 }
 
+// RecordHeartbeat updates the live session timestamp so ungraceful restarts/power loss
+// still report an accurate last-session offline duration.
+func RecordHeartbeat(ctx context.Context, db *sql.DB, now time.Time) error {
+	if db == nil {
+		return nil
+	}
+	return upsertSetting(ctx, db, settingLastHeartbeatAt, normalizeUTC(now).Format(time.RFC3339))
+}
+
 // RecordShutdownTime saves the current UTC timestamp to SQLite settings before shutdown.
 func RecordShutdownTime(ctx context.Context, db *sql.DB, now time.Time) error {
 	if db == nil {
 		return nil
 	}
-	return upsertSetting(ctx, db, settingLastShutdownAt, normalizeUTC(now).Format(time.RFC3339))
+	ts := normalizeUTC(now).Format(time.RFC3339)
+	_ = upsertSetting(ctx, db, settingLastHeartbeatAt, ts)
+	return upsertSetting(ctx, db, settingLastShutdownAt, ts)
 }
 
-// RecordStartupAndComputeDowntime compares current time against the last recorded shutdown
-// and stores elapsed downtime in settings for Telemetry and retention checks.
+// RecordStartupAndComputeDowntime compares current time against the most recent previous
+// session timestamp (graceful shutdown, periodic heartbeat, or prior start) and stores
+// elapsed downtime in settings for Telemetry and retention checks.
 func RecordStartupAndComputeDowntime(ctx context.Context, db *sql.DB, now time.Time) DowntimeInfo {
 	now = normalizeUTC(now)
 	startedStr := now.Format(time.RFC3339)
@@ -200,26 +213,45 @@ func RecordStartupAndComputeDowntime(ctx context.Context, db *sql.DB, now time.T
 		return info
 	}
 
-	var prevStr string
-	if err := db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, settingLastShutdownAt).Scan(&prevStr); err == nil && strings.TrimSpace(prevStr) != "" {
-		if prevTime, perr := time.Parse(time.RFC3339, strings.TrimSpace(prevStr)); perr == nil {
-			elapsed := now.Sub(prevTime)
-			if elapsed < 0 {
-				elapsed = 0
+	var prevTime time.Time
+	rows, err := db.QueryContext(ctx, `SELECT value FROM settings WHERE key IN (?, ?, ?)`,
+		settingLastShutdownAt, settingLastHeartbeatAt, settingLastStartedAt)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var raw string
+			if rows.Scan(&raw) == nil {
+				if t, perr := time.Parse(time.RFC3339, strings.TrimSpace(raw)); perr == nil {
+					if prevTime.IsZero() || t.After(prevTime) {
+						prevTime = t
+					}
+				}
 			}
-			info.HasPrevious = true
-			info.LastShutdownAt = prevTime.Local().Format("2006-01-02 15:04:05")
-			info.Downtime = elapsed
-			info.DowntimeHuman = formatElapsedDuration(elapsed)
 		}
 	}
 
+	if !prevTime.IsZero() {
+		elapsed := now.Sub(prevTime)
+		if elapsed < 0 {
+			elapsed = 0
+		}
+		info.HasPrevious = true
+		info.LastShutdownAt = prevTime.Local().Format("2006-01-02 15:04:05")
+		info.Downtime = elapsed
+		info.DowntimeHuman = formatElapsedDuration(elapsed)
+	}
+
 	secStr := strconv.FormatInt(int64(info.Downtime.Seconds()), 10)
-	for _, p := range [][2]string{
+	pairs := [][2]string{
 		{settingLastStartedAt, startedStr},
+		{settingLastHeartbeatAt, startedStr},
 		{settingLastDowntimeSec, secStr},
 		{settingLastDowntimeHuman, info.DowntimeHuman},
-	} {
+	}
+	if !prevTime.IsZero() {
+		pairs = append(pairs, [2]string{settingLastShutdownAt, prevTime.UTC().Format(time.RFC3339)})
+	}
+	for _, p := range pairs {
 		_ = upsertSetting(ctx, db, p[0], p[1])
 	}
 	return info

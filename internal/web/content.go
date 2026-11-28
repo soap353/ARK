@@ -936,7 +936,7 @@ func formatPostAge(postTime, now time.Time, downtime system.DowntimeInfo) string
 	}
 	// If the post predates the current startup, guarantee elapsed reflects at least the recorded offline downtime.
 	if downtime.HasPrevious && downtime.Downtime > 0 && downtime.LastStartedAt != "" {
-		if startedAt, err := time.Parse(time.RFC3339, downtime.LastStartedAt); err == nil && !postTime.After(startedAt) {
+		if startedAt := parsePostTimestamp(downtime.LastStartedAt); !startedAt.IsZero() && !postTime.After(startedAt) {
 			if elapsed < downtime.Downtime {
 				elapsed = downtime.Downtime
 			}
@@ -1267,7 +1267,7 @@ func (s *Server) handleLANDropPage(w http.ResponseWriter, r *http.Request) {
 	downtime := system.GetDowntimeInfo(r.Context(), s.db)
 	var lastStartedUnix int64
 	if downtime.LastStartedAt != "" {
-		if t, err := time.Parse(time.RFC3339, downtime.LastStartedAt); err == nil {
+		if t := parsePostTimestamp(downtime.LastStartedAt); !t.IsZero() {
 			lastStartedUnix = t.Unix()
 		}
 	}

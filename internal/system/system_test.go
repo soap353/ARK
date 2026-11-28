@@ -101,6 +101,16 @@ func TestShutdownAndStartupDowntimeTracking(t *testing.T) {
 		t.Fatalf("expected persisted downtime 2h 15m, got %+v", loaded)
 	}
 
+	// Ungraceful kill / power-loss recovery: heartbeat advances last session time even without RecordShutdownTime
+	hbTime := t1.Add(40 * time.Minute)
+	if err := RecordHeartbeat(ctx, db, hbTime); err != nil {
+		t.Fatalf("RecordHeartbeat: %v", err)
+	}
+	dtHB := RecordStartupAndComputeDowntime(ctx, db, hbTime.Add(7*time.Minute))
+	if !dtHB.HasPrevious || dtHB.DowntimeHuman != "7m 0s" {
+		t.Fatalf("expected 7m 0s downtime from heartbeat, got %+v", dtHB)
+	}
+
 	// Clock rollback safety: earlier timestamp should clamp to 0s without negative duration
 	dtBack := RecordStartupAndComputeDowntime(ctx, db, t0.Add(-5*time.Minute))
 	if !dtBack.HasPrevious || dtBack.Downtime != 0 {

@@ -350,6 +350,20 @@ func runServer(args []string) {
 	if dt := system.RecordStartupAndComputeDowntime(context.Background(), db, time.Now()); dt.HasPrevious {
 		log.Printf("[Ark] Resumed from last shutdown (%s); offline for %s", dt.LastShutdownAt, dt.DowntimeHuman)
 	}
+	hbCtx, hbCancel := context.WithCancel(context.Background())
+	defer hbCancel()
+	go func() {
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-hbCtx.Done():
+				return
+			case <-ticker.C:
+				_ = system.RecordHeartbeat(hbCtx, db, time.Now())
+			}
+		}
+	}()
 	jobStore := jobs.NewJobStore(db)
 	_ = jobStore.ResetStaleRunning(context.Background())
 	_ = jobStore.ClearCompleted(context.Background())
