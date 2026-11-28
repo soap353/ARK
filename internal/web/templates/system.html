@@ -185,11 +185,14 @@
 <section id="downloaded-files-card" class="card" aria-label="Downloaded Content">
   <div class="card-header" style="margin-bottom: 0.75rem;">
     <h2 style="margin: 0;">Downloaded Content</h2>
+    {{ if .DownloadedFiles }}
+    <input type="search" id="downloaded-files-search" class="form-control" style="max-width: 240px; min-height: 34px; padding: 0.25rem 0.65rem; font-size: 13px;" placeholder="Search downloaded files..." aria-label="Search downloaded content">
+    {{ end }}
   </div>
   {{ if .DownloadedFiles }}
   <div id="downloaded-files-list" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 270px; overflow-y: auto; padding-right: 0.25rem;">
     {{ range .DownloadedFiles }}
-    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); background: var(--color-bg); flex-shrink: 0;">
+    <div class="downloaded-file-row" data-search="{{ .Name }} {{ .Type }}" style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); background: var(--color-bg); flex-shrink: 0;">
       <div style="min-width: 0; display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap;">
         <span style="word-break: break-word;">{{ .Name }}</span>
         <span class="secondary-text" style="font-size: 13px; white-space: nowrap;">{{ .Type }}</span>
@@ -286,6 +289,25 @@
   <pre id="logs-output" style="background: var(--color-bg); border: 1px solid var(--color-border); padding: 1rem; border-radius: 6px; overflow-x: auto; max-height: 360px; font-size: 13px; line-height: 1.4;"></pre>
 </div>
 
+<!-- Connected Client IPs (All-Time) -->
+<section id="connected-ips-card" class="card" aria-label="Connected Client IPs">
+  <div class="card-header" style="margin-bottom: 0.75rem;">
+    <h2 style="margin: 0;">Connected IPs</h2>
+  </div>
+  {{ if .LANClients }}
+  <div style="display: flex; flex-direction: column; gap: 0.4rem; max-height: 240px; overflow-y: auto;">
+    {{ range .LANClients }}
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.45rem 0.75rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); background: var(--color-bg);">
+      <span class="tabular">{{ .IP }}{{ if .AssignedName }} ({{ .AssignedName }}){{ end }}</span>
+      <span class="secondary-text tabular" style="font-size: 12px;">Last seen: {{ .LastSeen }}</span>
+    </div>
+    {{ end }}
+  </div>
+  {{ else }}
+  <p class="secondary-text" style="margin: 0;">No client IPs recorded yet.</p>
+  {{ end }}
+</section>
+
 <script>
 (function() {
   const clockEl = document.getElementById('system-clock');
@@ -370,6 +392,17 @@ var sysDelDlg = document.getElementById('system-delete-dialog');
 if (sysDelDlg) {
   sysDelDlg.addEventListener('click', function(ev) {
     if (ev.target === sysDelDlg) closeDeleteDownloadModal();
+  });
+}
+
+var dlSearchInput = document.getElementById('downloaded-files-search');
+if (dlSearchInput) {
+  dlSearchInput.addEventListener('input', function() {
+    var q = dlSearchInput.value.trim().toLowerCase();
+    document.querySelectorAll('.downloaded-file-row').forEach(function(row) {
+      var hay = (row.getAttribute('data-search') || '').toLowerCase();
+      row.style.display = (!q || hay.indexOf(q) !== -1) ? 'flex' : 'none';
+    });
   });
 }
 

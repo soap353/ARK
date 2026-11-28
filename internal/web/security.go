@@ -92,6 +92,14 @@ func (s *Server) ensureSecurityTables() {
 			label TEXT NOT NULL DEFAULT '',
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
+		CREATE TABLE IF NOT EXISTS lan_clients (
+			ip TEXT PRIMARY KEY,
+			assigned_name TEXT NOT NULL DEFAULT '',
+			can_rename INTEGER NOT NULL DEFAULT 0,
+			banned INTEGER NOT NULL DEFAULT 0,
+			first_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			last_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
 	`)
 }
 
@@ -221,6 +229,7 @@ func (s *Server) WrapWithSecurity(next http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Referrer-Policy", "same-origin")
 
+		s.trackLANClient(r)
 		isLocal := isLocalRequest(r)
 
 		// 2. Local CSRF protection: reject cross-site Fetch metadata, non-loopback or opaque ("null") Origin,

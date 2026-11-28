@@ -23,6 +23,7 @@ import (
 	"ark/internal/ai"
 	"ark/internal/apps"
 	"ark/internal/jobs"
+	"ark/internal/system"
 
 	"github.com/klauspost/compress/zstd"
 	_ "modernc.org/sqlite"
@@ -3785,5 +3786,153 @@ func TestLANDropPreviewMarkdownAndCleanup(t *testing.T) {
 	mux.ServeHTTP(txtW, txtReq)
 	if txtW.Code != http.StatusUnsupportedMediaType {
 		t.Errorf("expected 415 for non-image preview, got %d", txtW.Code)
+	}
+}
+
+func TestLANDropModerationPaginationAgeAndSystemIPs(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "ark-lan-mod-test-*")
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	db, err := sql.Open("sqlite", filepath.Join(tmpDir, "ark.db"))
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`
+		CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+		CREATE TABLE jobs (id TEXT PRIMARY KEY, type TEXT, target TEXT, status TEXT, progress REAL, progress_msg TEXT DEFAULT '', error_msg TEXT DEFAULT '', bytes_downloaded INTEGER DEFAULT 0, total_bytes INTEGER DEFAULT 0, eta_seconds INTEGER DEFAULT 0, metadata TEXT DEFAULT '{}', created_at DATETIME, updated_at DATETIME, completed_at DATETIME);
+		CREATE TABLE catalog_items (id TEXT PRIMARY KEY, title TEXT, category TEXT, language TEXT, size_bytes INTEGER, date TEXT, flavour TEXT, url TEXT, is_downloaded BOOLEAN, file_path TEXT, created_at DATETIME);
+		CREATE TABLE app_states (id TEXT PRIMARY KEY, name TEXT, category TEXT, image TEXT, container_id TEXT, status TEXT, port INTEGER, proxy_mode TEXT, auto_start BOOLEAN, created_at DATETIME, updated_at DATETIME);
+	`); err != nil {
+		t.Fatalf("init schema: %v", err)
+	}
+
+	srv, err := NewServer(db, tmpDir)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	mux := http.NewServeMux()
+	if err := srv.RegisterRoutes(mux); err != nil {
+		t.Fatalf("RegisterRoutes: %v", err)
+	}
+	handler := srv.WrapWithSecurity(mux)
+
+	// 1. Remote client posts first time with name "Alice" -> permanently locks to Alice.
+	postFrom := func(remoteAddr, author, msg string) *httptest.ResponseRecorder {
+		form := url.Values{"author": {author}, "category": {"Note"}, "message": {msg}}
+		req := httptest.NewRequest(http.MethodPost, "/api/lan-drop/post?ajax=1", strings.NewReader(form.Encode()))
+		req.RemoteAddr = remoteAddr
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		return w
+	}
+
+	if w := postFrom("192.168.1.44:5000", "Alice", "First post"); w.Code != http.StatusOK {
+		t.Fatalf("expected 200 for Alice first post, got %d: %s", w.Code, w.Body.String())
+	}
+	// Attempting to change name without host permission keeps "Alice".
+	w2 := postFrom("192.168.1.44:5001", "Imposter", "Second post")
+	if w2.Code != http.StatusOK || !strings.Contains(w2.Body.String(), `"author":"Alice"`) {
+		t.Fatalf("expected permanent author Alice enforced, got %d: %s", w2.Code, w2.Body.String())
+	}
+
+	// 2. Host renames 192.168.1.44 -> "Alicia" (updates existing posts too).
+	renForm := url.Values{"ip": {"192.168.1.44"}, "name": {"Alicia"}}
+	renReq := httptest.NewRequest(http.MethodPost, "/api/lan-drop/host/rename", strings.NewReader(renForm.Encode()))
+	renReq.RemoteAddr = "127.0.0.1:12345"
+	renReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	renW := httptest.NewRecorder()
+	handler.ServeHTTP(renW, renReq)
+	if renW.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303 from host rename, got %d", renW.Code)
+	}
+	var authorCheck string
+	_ = db.QueryRow(`SELECT author FROM lan_posts WHERE message = 'First post'`).Scan(&authorCheck)
+	if authorCheck != "Alicia" {
+		t.Errorf("expected existing post author updated to Alicia, got %q", authorCheck)
+	}
+
+	// 3. Host grants one-time rename -> client changes to "AliceV2" on next post, then locks again.
+	allowForm := url.Values{"ip": {"192.168.1.44"}}
+	allowReq := httptest.NewRequest(http.MethodPost, "/api/lan-drop/host/allow-rename", strings.NewReader(allowForm.Encode()))
+	allowReq.RemoteAddr = "127.0.0.1:12345"
+	allowReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	handler.ServeHTTP(httptest.NewRecorder(), allowReq)
+
+	w3 := postFrom("192.168.1.44:5002", "AliceV2", "Renamed post")
+	if w3.Code != http.StatusOK || !strings.Contains(w3.Body.String(), `"author":"AliceV2"`) {
+		t.Fatalf("expected one-time rename to AliceV2, got %d: %s", w3.Code, w3.Body.String())
+	}
+
+	// 4. Host bans 192.168.1.44 -> posting fails with 403; unbanning restores posting.
+	banForm := url.Values{"ip": {"192.168.1.44"}, "banned": {"1"}}
+	banReq := httptest.NewRequest(http.MethodPost, "/api/lan-drop/host/ban", strings.NewReader(banForm.Encode()))
+	banReq.RemoteAddr = "127.0.0.1:12345"
+	banReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	handler.ServeHTTP(httptest.NewRecorder(), banReq)
+
+	if wBanned := postFrom("192.168.1.44:5003", "AliceV2", "Blocked"); wBanned.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for banned IP, got %d", wBanned.Code)
+	}
+
+	// Remote IP cannot hit host-only moderation routes.
+	remBanReq := httptest.NewRequest(http.MethodPost, "/api/lan-drop/host/ban", strings.NewReader(banForm.Encode()))
+	remBanReq.RemoteAddr = "192.168.1.99:4444"
+	remBanReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	remBanW := httptest.NewRecorder()
+	handler.ServeHTTP(remBanW, remBanReq)
+	if remBanW.Code != http.StatusForbidden {
+		t.Errorf("expected 403 when remote client calls host endpoint, got %d", remBanW.Code)
+	}
+
+	// 5. Relative post age buckets (<2m=now, 2..59m=Xm ago, >59m=Xh ago, >24h=Xd ago) & downtime.
+	now := time.Now()
+	if got := formatPostAge(now.Add(-90*time.Second), now, system.DowntimeInfo{}); got != "now" {
+		t.Errorf("expected <2m = now, got %q", got)
+	}
+	if got := formatPostAge(now.Add(-45*time.Minute), now, system.DowntimeInfo{}); got != "45m ago" {
+		t.Errorf("expected 45m = 45m ago, got %q", got)
+	}
+	if got := formatPostAge(now.Add(-3*time.Hour), now, system.DowntimeInfo{}); got != "3h ago" {
+		t.Errorf("expected 3h = 3h ago, got %q", got)
+	}
+	if got := formatPostAge(now.Add(-48*time.Hour), now, system.DowntimeInfo{}); got != "2d ago" {
+		t.Errorf("expected 48h = 2d ago, got %q", got)
+	}
+
+	// 6. Verify /lan-drop HTML (host vs remote) and /system IP list + download search bar.
+	hostLDReq := httptest.NewRequest(http.MethodGet, "/lan-drop", nil)
+	hostLDReq.RemoteAddr = "127.0.0.1:12345"
+	hostLDW := httptest.NewRecorder()
+	handler.ServeHTTP(hostLDW, hostLDReq)
+	hostLDBody := hostLDW.Body.String()
+	for _, want := range []string{"(permanent)", `id="ld-pagination"`, `id="ld-host-controls"`, "PAGE_SIZE = 10"} {
+		if !strings.Contains(hostLDBody, want) {
+			t.Errorf("expected host /lan-drop to contain %q", want)
+		}
+	}
+	if strings.Contains(hostLDBody, "(permanent once posted)") {
+		t.Errorf("expected '(permanent once posted)' shortened to '(permanent)'")
+	}
+
+	remLDReq := httptest.NewRequest(http.MethodGet, "/lan-drop", nil)
+	remLDReq.RemoteAddr = "192.168.1.99:4444"
+	remLDW := httptest.NewRecorder()
+	handler.ServeHTTP(remLDW, remLDReq)
+	if strings.Contains(remLDW.Body.String(), `id="ld-host-controls"`) {
+		t.Errorf("expected Host User Controls hidden from remote clients")
+	}
+
+	sysReq := httptest.NewRequest(http.MethodGet, "/system", nil)
+	sysReq.RemoteAddr = "127.0.0.1:12345"
+	sysW := httptest.NewRecorder()
+	handler.ServeHTTP(sysW, sysReq)
+	sysBody := sysW.Body.String()
+	if !strings.Contains(sysBody, `id="connected-ips-card"`) || !strings.Contains(sysBody, "192.168.1.44 (AliceV2)") || !strings.Contains(sysBody, "192.168.1.99") {
+		t.Errorf("expected /system Connected IPs card to show all IPs with chosen name in parentheses")
 	}
 }

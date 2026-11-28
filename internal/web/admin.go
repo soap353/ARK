@@ -688,6 +688,7 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 		ArkDataUsedText:     arkUsedText,
 		Jobs:                jobsList,
 		DownloadedFiles:     s.listDownloadedFiles(),
+		LANClients:          s.listAllLANClients(),
 		HasActiveJobs:       hasActive(jobsList),
 	}
 	s.render(w, r, "system.html", data)

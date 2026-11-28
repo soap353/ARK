@@ -180,6 +180,13 @@ type PageData struct {
 	TLSCertReady               bool
 	UpdateSigningKeyConfigured bool
 	UITheme                    string
+	LANClients                 []LANClientView
+	ClientAuthor               string
+	ClientLocked               bool
+	ClientCanRename            bool
+	ClientBanned               bool
+	LastDowntimeSec            int64
+	LastStartedUnix            int64
 }
 
 // DownloadedFileView represents a downloaded content file listed on /system.
@@ -201,15 +208,27 @@ type LANDropDeviceView struct {
 
 // LANDropPostView represents a message or file drop on /lan-drop.
 type LANDropPostView struct {
-	ID         string `json:"id"`
-	Author     string `json:"author"`
-	Category   string `json:"category"`
-	Message    string `json:"message"`
-	FileName   string `json:"file_name,omitempty"`
-	FileURL    string `json:"file_url,omitempty"`
-	FileSize   string `json:"file_size,omitempty"`
-	RemoteAddr string `json:"remote_addr,omitempty"`
-	CreatedAt  string `json:"created_at"`
+	ID            string `json:"id"`
+	Author        string `json:"author"`
+	Category      string `json:"category"`
+	Message       string `json:"message"`
+	FileName      string `json:"file_name,omitempty"`
+	FileURL       string `json:"file_url,omitempty"`
+	FileSize      string `json:"file_size,omitempty"`
+	RemoteAddr    string `json:"remote_addr,omitempty"`
+	CreatedAt     string `json:"created_at"`
+	CreatedAtUnix int64  `json:"created_at_unix"`
+	AgeLabel      string `json:"age_label"`
+}
+
+// LANClientView tracks every client IP seen by the server along with bulletin name/ban state.
+type LANClientView struct {
+	IP           string `json:"ip"`
+	AssignedName string `json:"assigned_name"`
+	CanRename    bool   `json:"can_rename"`
+	Banned       bool   `json:"banned"`
+	FirstSeen    string `json:"first_seen"`
+	LastSeen     string `json:"last_seen"`
 }
 
 // WikipediaOptionView decorates an Ark Wikipedia option with local install status.
@@ -452,6 +471,9 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/lan-drop/post", s.handleAPILANDropPost)
 	mux.HandleFunc("/api/lan-drop/delete", s.localOnly(s.handleAPILANDropDelete))
 	mux.HandleFunc("/api/lan-drop/file/", s.handleAPILANDropFile)
+	mux.HandleFunc("/api/lan-drop/host/rename", s.localOnly(s.handleAPILANDropHostRename))
+	mux.HandleFunc("/api/lan-drop/host/allow-rename", s.localOnly(s.handleAPILANDropHostAllowRename))
+	mux.HandleFunc("/api/lan-drop/host/ban", s.localOnly(s.handleAPILANDropHostBan))
 	mux.HandleFunc("/api/containers/restart", s.localOnly(s.handleAPIContainerRestart))
 	mux.HandleFunc("/api/containers/logs", s.localOnly(s.handleAPIContainerLogs))
 	mux.HandleFunc("/api/ai/detect", s.localOnly(s.handleAPIAIDetect))

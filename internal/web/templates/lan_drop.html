@@ -41,8 +41,9 @@
     <form id="lan-drop-form" action="/api/lan-drop/post" method="POST" enctype="multipart/form-data" style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--color-border);">
       <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:0.85rem;">
         <div class="form-group" style="margin-bottom:0;">
-          <label for="ld-author" class="form-label">Your Name / Device <span class="secondary-text" style="font-size:12px;font-weight:400;">(permanent once posted)</span></label>
-          <input id="ld-author" name="author" type="text" class="form-control" maxlength="64" placeholder="e.g. Gabe, Radio Desk, Phone">
+          <label for="ld-author" class="form-label">Your Name / Device <span class="secondary-text" style="font-size:12px;font-weight:400;">(permanent)</span></label>
+          <input id="ld-author" name="author" type="text" class="form-control" maxlength="64" placeholder="e.g. Gabe, Radio Desk, Phone" value="{{ .ClientAuthor }}" {{ if .ClientLocked }}readonly style="opacity:0.75;"{{ end }}>
+          {{ if .ClientCanRename }}<div class="secondary-text" style="font-size:12px;margin-top:0.25rem;">Host allowed a one-time name change on your next post.</div>{{ end }}
         </div>
         <div class="form-group" style="margin-bottom:0;">
           <label for="ld-category" class="form-label">Category</label>
@@ -65,8 +66,8 @@
           <div id="ld-drop-hint" class="secondary-text" style="font-size:12px;margin-top:0.35rem;">Drop a file here or click to choose (photos, PDFs, EPUBs, GPX, logs)</div>
         </div>
       </div>
-      <div id="ld-status" class="secondary-text" style="font-size:13px;margin-bottom:0.65rem;"></div>
-      <button id="ld-submit" type="submit" class="btn btn-primary" style="width:100%;">Post to LAN Board</button>
+      <div id="ld-status" class="secondary-text" style="font-size:13px;margin-bottom:0.65rem;">{{ if .ClientBanned }}You have been banned from posting by the host.{{ end }}</div>
+      <button id="ld-submit" type="submit" class="btn btn-primary" style="width:100%;" {{ if .ClientBanned }}disabled{{ end }}>Post to LAN Board</button>
     </form>
   </details>
 
@@ -102,11 +103,11 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.4rem;">
           <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
             <strong>{{ .Author }}</strong>
-            <span class="badge {{ if eq .Category "Alert" }}badge-warning{{ else if eq .Category "File" }}badge-accent{{ else }}badge-success{{ end }}">{{ .Category }}</span>
+            <span class="secondary-text" style="font-size:13px;">{{ .Category }}</span>
             {{ if .RemoteAddr }}<span class="secondary-text" style="font-size:12px;">{{ .RemoteAddr }}</span>{{ end }}
           </div>
           <div style="display:flex;align-items:center;gap:0.6rem;">
-            <span class="secondary-text" style="font-size:12px;">{{ .CreatedAt }}</span>
+            <span class="secondary-text tabular ld-post-time" data-ts="{{ .CreatedAtUnix }}" style="font-size:12px;">{{ .CreatedAt }} &bull; <span class="ld-post-age">{{ .AgeLabel }}</span></span>
             {{ if $.IsLocal }}<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" onclick="deleteLANDropPost('{{ .ID }}')">Delete</button>{{ end }}
           </div>
         </div>
@@ -122,7 +123,52 @@
       {{ end }}
       {{ end }}
     </div>
+    <div id="ld-pagination" style="display:none;justify-content:space-between;align-items:center;gap:0.75rem;margin-top:0.9rem;padding-top:0.75rem;border-top:1px solid var(--color-border);">
+      <button type="button" id="ld-page-prev" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;">&larr; Previous</button>
+      <span id="ld-page-label" class="secondary-text tabular" style="font-size:13px;">Page 1 of 1</span>
+      <button type="button" id="ld-page-next" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;">Next &rarr;</button>
+    </div>
   </div>
+
+  {{ if .IsLocal }}
+  <section id="ld-host-controls" class="card" aria-label="Host User Controls" style="margin-bottom:0;">
+    <div class="card-header" style="margin-bottom:0.75rem;">
+      <h2 style="margin:0;">Host User Controls</h2>
+    </div>
+    {{ if .LANClients }}
+    <div style="display:flex;flex-direction:column;gap:0.6rem;">
+      {{ range .LANClients }}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;padding:0.6rem 0.75rem;border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg);">
+        <div style="min-width:180px;">
+          <div style="font-weight:600;">{{ .IP }}{{ if .AssignedName }} ({{ .AssignedName }}){{ end }}</div>
+          <div class="secondary-text" style="font-size:12px;">
+            {{ if .Banned }}Banned from posting{{ else if .CanRename }}Rename allowed on next post{{ else if .AssignedName }}Name locked{{ else }}Guest{{ end }}
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+          <form action="/api/lan-drop/host/rename" method="POST" style="display:flex;gap:0.35rem;margin:0;">
+            <input type="hidden" name="ip" value="{{ .IP }}">
+            <input type="text" name="name" class="form-control" maxlength="64" placeholder="New name..." value="{{ .AssignedName }}" style="min-height:32px;padding:0.2rem 0.55rem;width:150px;font-size:13px;" required>
+            <button type="submit" class="btn" style="min-height:32px;padding:0.2rem 0.65rem;font-size:13px;">Rename</button>
+          </form>
+          <form action="/api/lan-drop/host/allow-rename" method="POST" style="margin:0;">
+            <input type="hidden" name="ip" value="{{ .IP }}">
+            <button type="submit" class="btn" style="min-height:32px;padding:0.2rem 0.65rem;font-size:13px;">Allow Rename</button>
+          </form>
+          <form action="/api/lan-drop/host/ban" method="POST" style="margin:0;">
+            <input type="hidden" name="ip" value="{{ .IP }}">
+            <input type="hidden" name="banned" value="{{ if .Banned }}0{{ else }}1{{ end }}">
+            <button type="submit" class="btn {{ if not .Banned }}btn-danger{{ end }}" style="min-height:32px;padding:0.2rem 0.65rem;font-size:13px;">{{ if .Banned }}Unban{{ else }}Ban{{ end }}</button>
+          </form>
+        </div>
+      </div>
+      {{ end }}
+    </div>
+    {{ else }}
+    <p class="secondary-text" style="margin:0;">No client IPs recorded yet.</p>
+    {{ end }}
+  </section>
+  {{ end }}
 </div>
 
 <style>
@@ -149,23 +195,42 @@
 <script src="/static/vendor/marked.min.js"></script>
 <script>
 (function() {
+  var LAST_DOWNTIME_SEC = {{ .LastDowntimeSec }};
+  var LAST_STARTED_UNIX = {{ .LastStartedUnix }};
   var authorEl = document.getElementById('ld-author');
-  function applyLockedAuthor(name) {
-    if (!authorEl || !name) return;
-    authorEl.value = name;
-    authorEl.readOnly = true;
-    authorEl.style.opacity = '0.75';
-    authorEl.title = 'Name is permanently set after posting';
+  function syncAuthorState(name, locked, canRename, banned) {
+    var submitBtn = document.getElementById('ld-submit');
+    var stEl = document.getElementById('ld-status');
+    if (submitBtn) submitBtn.disabled = !!banned;
+    if (banned && stEl) stEl.textContent = 'You have been banned from posting by the host.';
+    if (!authorEl) return;
+    if (name) {
+      authorEl.value = name;
+    }
+    if (locked && !canRename) {
+      authorEl.readOnly = true;
+      authorEl.style.opacity = '0.75';
+      authorEl.title = 'Permanent name';
+      try { localStorage.setItem('ark_lan_drop_author_locked', authorEl.value.trim()); } catch (e) {}
+    } else if (canRename) {
+      authorEl.readOnly = false;
+      authorEl.style.opacity = '1';
+      authorEl.title = 'You can change your name on your next post';
+      try { localStorage.removeItem('ark_lan_drop_author_locked'); } catch (e) {}
+    }
   }
+  syncAuthorState({{ .ClientAuthor }}, {{ .ClientLocked }}, {{ .ClientCanRename }}, {{ .ClientBanned }});
   if (authorEl) {
-    try {
-      var locked = localStorage.getItem('ark_lan_drop_author_locked') || '';
-      if (locked) {
-        applyLockedAuthor(locked);
-      } else {
-        authorEl.value = localStorage.getItem('ark_lan_drop_author') || '';
-      }
-    } catch (e) {}
+    if (!authorEl.readOnly && !authorEl.value) {
+      try {
+        var locked = localStorage.getItem('ark_lan_drop_author_locked') || '';
+        if (locked && !{{ .ClientCanRename }}) {
+          syncAuthorState(locked, true, false, {{ .ClientBanned }});
+        } else {
+          authorEl.value = localStorage.getItem('ark_lan_drop_author') || '';
+        }
+      } catch (e) {}
+    }
     authorEl.addEventListener('change', function() {
       if (authorEl.readOnly) return;
       try { localStorage.setItem('ark_lan_drop_author', authorEl.value.trim()); } catch (e) {}
@@ -248,22 +313,74 @@
   }
   hydrateInitialFeed();
 
-  function badgeClass(cat) {
-    if (cat === 'Alert') return 'badge-warning';
-    if (cat === 'File') return 'badge-accent';
-    return 'badge-success';
+  var PAGE_SIZE = 10;
+  var currentPage = 1;
+
+  function formatPostAgeJS(tsSec) {
+    if (!tsSec || tsSec <= 0) return 'now';
+    var elapsed = Math.max(0, Math.floor(Date.now() / 1000) - tsSec);
+    if (LAST_DOWNTIME_SEC > 0 && LAST_STARTED_UNIX > 0 && tsSec <= LAST_STARTED_UNIX && elapsed < LAST_DOWNTIME_SEC) {
+      elapsed = LAST_DOWNTIME_SEC;
+    }
+    var mins = Math.floor(elapsed / 60);
+    if (mins < 2) return 'now';
+    if (mins <= 59) return mins + 'm ago';
+    var hours = Math.floor(elapsed / 3600);
+    if (hours < 24) return hours + 'h ago';
+    var days = Math.floor(elapsed / 86400);
+    return days + 'd ago';
   }
 
-  function applyFilter() {
-    var filterEl = document.getElementById('ld-filter');
-    var q = filterEl ? filterEl.value.trim().toLowerCase() : '';
-    document.querySelectorAll('.ld-post-card').forEach(function(el) {
-      var hay = (el.getAttribute('data-search') || '').toLowerCase();
-      el.style.display = (!q || hay.indexOf(q) !== -1) ? '' : 'none';
+  function updateAllPostAges() {
+    document.querySelectorAll('.ld-post-time').forEach(function(el) {
+      var ts = Number(el.getAttribute('data-ts') || 0);
+      var ageEl = el.querySelector('.ld-post-age');
+      if (ageEl && ts > 0) ageEl.textContent = formatPostAgeJS(ts);
     });
   }
+
+  function applyPaginationAndFilter() {
+    var filterEl = document.getElementById('ld-filter');
+    var q = filterEl ? filterEl.value.trim().toLowerCase() : '';
+    var matched = [];
+    document.querySelectorAll('.ld-post-card').forEach(function(el) {
+      var hay = (el.getAttribute('data-search') || '').toLowerCase();
+      if (!q || hay.indexOf(q) !== -1) {
+        matched.push(el);
+      } else {
+        el.style.display = 'none';
+      }
+    });
+    var totalPages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
+    if (currentPage > totalPages) currentPage = totalPages;
+    if (currentPage < 1) currentPage = 1;
+    var start = (currentPage - 1) * PAGE_SIZE;
+    var end = start + PAGE_SIZE;
+    matched.forEach(function(el, idx) {
+      el.style.display = (idx >= start && idx < end) ? '' : 'none';
+    });
+
+    var pagEl = document.getElementById('ld-pagination');
+    var prevBtn = document.getElementById('ld-page-prev');
+    var nextBtn = document.getElementById('ld-page-next');
+    var lblEl = document.getElementById('ld-page-label');
+    if (pagEl) {
+      pagEl.style.display = matched.length > PAGE_SIZE ? 'flex' : 'none';
+      if (lblEl) lblEl.textContent = 'Page ' + currentPage + ' of ' + totalPages;
+      if (prevBtn) prevBtn.disabled = currentPage <= 1;
+      if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
+    }
+  }
   var filterEl = document.getElementById('ld-filter');
-  if (filterEl) filterEl.addEventListener('input', applyFilter);
+  if (filterEl) filterEl.addEventListener('input', function() { currentPage = 1; applyPaginationAndFilter(); });
+  var prevBtn = document.getElementById('ld-page-prev');
+  if (prevBtn) prevBtn.addEventListener('click', function() { if (currentPage > 1) { currentPage--; applyPaginationAndFilter(); } });
+  var nextBtn = document.getElementById('ld-page-next');
+  if (nextBtn) nextBtn.addEventListener('click', function() { currentPage++; applyPaginationAndFilter(); });
+
+  applyPaginationAndFilter();
+  updateAllPostAges();
+  setInterval(updateAllPostAges, 30000);
 
   var selectedDevice = '';
 
@@ -287,6 +404,7 @@
 
   window.setLANDropDevice = function(dev) {
     selectedDevice = dev || '';
+    currentPage = 1;
     refreshLANDropFeed();
   };
 
@@ -298,22 +416,25 @@
         var feed = document.getElementById('ld-feed');
         if (!feed || !d || !d.ok) return;
         if (d.devices) renderDevicesBar(d.devices);
+        if (d.me) syncAuthorState(d.me.assigned_name || '', !!d.me.assigned_name && !d.me.can_rename, !!d.me.can_rename, !!d.me.banned);
         var posts = d.posts || [];
         if (posts.length === 0) {
           feed.innerHTML = '<p class="secondary-text" id="ld-empty">' + (selectedDevice ? 'No posts from this device filter yet.' : 'No messages or files dropped yet. Expand "Post Note or Drop File" above to post.') + '</p>';
+          applyPaginationAndFilter();
           return;
         }
         var html = '';
         posts.forEach(function(p) {
+          var age = p.created_at_unix ? formatPostAgeJS(p.created_at_unix) : (p.age_label || 'now');
           html += '<div class="ld-post-card" data-search="' + escHtml((p.author||'') + ' ' + (p.category||'') + ' ' + (p.message||'') + ' ' + (p.file_name||'') + ' ' + (p.remote_addr||'')) + '" style="border:1px solid var(--color-border);border-radius:8px;padding:0.9rem 1rem;">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.4rem;">' +
               '<div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">' +
                 '<strong>' + escHtml(p.author || 'Guest') + '</strong>' +
-                '<span class="badge ' + badgeClass(p.category) + '">' + escHtml(p.category || 'Note') + '</span>' +
+                '<span class="secondary-text" style="font-size:13px;">' + escHtml(p.category || 'Note') + '</span>' +
                 (p.remote_addr ? '<span class="secondary-text" style="font-size:12px;">' + escHtml(p.remote_addr) + '</span>' : '') +
               '</div>' +
               '<div style="display:flex;align-items:center;gap:0.6rem;">' +
-                '<span class="secondary-text" style="font-size:12px;">' + escHtml(p.created_at) + '</span>' +
+                '<span class="secondary-text tabular ld-post-time" data-ts="' + escHtml(p.created_at_unix || 0) + '" style="font-size:12px;">' + escHtml(p.created_at) + ' &bull; <span class="ld-post-age">' + escHtml(age) + '</span></span>' +
                 (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" onclick="deleteLANDropPost(\'' + escHtml(p.id) + '\')">Delete</button>' : '') +
               '</div>' +
             '</div>' +
@@ -322,7 +443,7 @@
           '</div>';
         });
         feed.innerHTML = html;
-        applyFilter();
+        applyPaginationAndFilter();
       })
       .catch(function() {});
   };
@@ -363,10 +484,10 @@
         if (authorEl) {
           var chosenName = authorEl.value.trim();
           if (chosenName) {
-            try { localStorage.setItem('ark_lan_drop_author_locked', chosenName); } catch (e) {}
-            applyLockedAuthor(chosenName);
+            syncAuthorState(chosenName, true, false, false);
           }
         }
+        currentPage = 1;
         if (st) st.textContent = 'Posted to board.';
         refreshLANDropFeed();
       }).catch(function(e) {

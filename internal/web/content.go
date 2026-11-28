@@ -32,6 +32,7 @@ import (
 	"ark/internal/jobs"
 	"ark/internal/kiwix"
 	"ark/internal/storage"
+	"ark/internal/system"
 )
 // MapArchiveView represents a .pmtiles archive on disk in ArkData/maps.
 type MapArchiveView struct {
@@ -915,6 +916,47 @@ func (s *Server) handleToolsPage(w http.ResponseWriter, r *http.Request) {
 // Feature #41: Local Bulletin Board / LAN Drop (/lan-drop)
 // ---------------------------------------------------------------------------
 
+func parsePostTimestamp(raw string) time.Time {
+	s := strings.TrimSpace(raw)
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05"} {
+		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+func formatPostAge(postTime, now time.Time, downtime system.DowntimeInfo) string {
+	if postTime.IsZero() {
+		return "now"
+	}
+	elapsed := now.Sub(postTime)
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	// If the post predates the current startup, guarantee elapsed reflects at least the recorded offline downtime.
+	if downtime.HasPrevious && downtime.Downtime > 0 && downtime.LastStartedAt != "" {
+		if startedAt, err := time.Parse(time.RFC3339, downtime.LastStartedAt); err == nil && !postTime.After(startedAt) {
+			if elapsed < downtime.Downtime {
+				elapsed = downtime.Downtime
+			}
+		}
+	}
+	mins := int(elapsed.Minutes())
+	if mins < 2 {
+		return "now"
+	}
+	if mins <= 59 {
+		return fmt.Sprintf("%dm ago", mins)
+	}
+	hours := int(elapsed.Hours())
+	if hours < 24 {
+		return fmt.Sprintf("%dh ago", hours)
+	}
+	days := int(elapsed.Hours() / 24)
+	return fmt.Sprintf("%dd ago", days)
+}
+
 func (s *Server) fetchLANDropPosts(limit int) []LANDropPostView {
 	if s.db == nil {
 		return nil
@@ -925,7 +967,7 @@ func (s *Server) fetchLANDropPosts(limit int) []LANDropPostView {
 	rows, err := s.db.Query(`
 		SELECT id, author, category, message, file_name, file_rel, file_size, remote_addr, created_at
 		FROM lan_posts
-		ORDER BY created_at DESC, rowid DESC
+		ORDER BY rowid DESC
 		LIMIT ?
 	`, limit)
 	if err != nil {
@@ -933,13 +975,23 @@ func (s *Server) fetchLANDropPosts(limit int) []LANDropPostView {
 	}
 	defer rows.Close()
 
+	now := time.Now()
+	downtime := system.GetDowntimeInfo(context.Background(), s.db)
 	var posts []LANDropPostView
 	for rows.Next() {
 		var p LANDropPostView
-		var fileRel string
+		var fileRel, rawTS string
 		var fileSize int64
-		if err := rows.Scan(&p.ID, &p.Author, &p.Category, &p.Message, &p.FileName, &fileRel, &fileSize, &p.RemoteAddr, &p.CreatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Author, &p.Category, &p.Message, &p.FileName, &fileRel, &fileSize, &p.RemoteAddr, &rawTS); err != nil {
 			continue
+		}
+		if t := parsePostTimestamp(rawTS); !t.IsZero() {
+			p.CreatedAt = t.Local().Format("2006-01-02 15:04:05")
+			p.CreatedAtUnix = t.Unix()
+			p.AgeLabel = formatPostAge(t, now, downtime)
+		} else {
+			p.CreatedAt = rawTS
+			p.AgeLabel = "now"
 		}
 		if fileRel != "" {
 			p.FileURL = "/api/lan-drop/file/" + url.PathEscape(p.ID)
@@ -996,11 +1048,67 @@ func (s *Server) trackLANClient(r *http.Request) {
 	if addr == "" {
 		return
 	}
+	now := time.Now()
+	needDB := true
+	if prevAny, ok := s.lanClients.Load(addr); ok {
+		if prev, ok2 := prevAny.(lanClientRecord); ok2 && now.Sub(prev.LastSeen) < 30*time.Second {
+			needDB = false
+		}
+	}
 	s.lanClients.Store(addr, lanClientRecord{
 		Addr:     addr,
 		Device:   detectDeviceKind(r.UserAgent()),
-		LastSeen: time.Now(),
+		LastSeen: now,
 	})
+	if needDB && s.db != nil {
+		nowStr := now.Format("2006-01-02 15:04:05")
+		_, _ = s.db.Exec(`
+			INSERT INTO lan_clients (ip, first_seen, last_seen)
+			VALUES (?, ?, ?)
+			ON CONFLICT(ip) DO UPDATE SET last_seen = excluded.last_seen
+		`, addr, nowStr, nowStr)
+	}
+}
+
+func (s *Server) getLANClient(ip string) LANClientView {
+	out := LANClientView{IP: ip}
+	if s.db == nil || ip == "" {
+		return out
+	}
+	var canRename, banned int
+	_ = s.db.QueryRow(`
+		SELECT ip, COALESCE(assigned_name, ''), can_rename, banned, COALESCE(first_seen, ''), COALESCE(last_seen, '')
+		FROM lan_clients WHERE ip = ?
+	`, ip).Scan(&out.IP, &out.AssignedName, &canRename, &banned, &out.FirstSeen, &out.LastSeen)
+	out.CanRename = canRename == 1
+	out.Banned = banned == 1
+	return out
+}
+
+func (s *Server) listAllLANClients() []LANClientView {
+	if s.db == nil {
+		return nil
+	}
+	rows, err := s.db.Query(`
+		SELECT ip, COALESCE(assigned_name, ''), can_rename, banned, COALESCE(first_seen, ''), COALESCE(last_seen, '')
+		FROM lan_clients
+		ORDER BY last_seen DESC, ip ASC
+	`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []LANClientView
+	for rows.Next() {
+		var c LANClientView
+		var canRename, banned int
+		if rows.Scan(&c.IP, &c.AssignedName, &canRename, &banned, &c.FirstSeen, &c.LastSeen) == nil {
+			c.CanRename = canRename == 1
+			c.Banned = banned == 1
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func (s *Server) buildConnectedDevices(posts []LANDropPostView) []LANDropDeviceView {
@@ -1080,13 +1188,22 @@ func (s *Server) handleLANDropPage(w http.ResponseWriter, r *http.Request) {
 	enabled := s.isSettingEnabled("lan_drop_enabled", true)
 	var posts []LANDropPostView
 	var devices []LANDropDeviceView
+	var clients []LANClientView
 	if enabled {
-		posts = s.fetchLANDropPosts(200)
+		posts = s.fetchLANDropPosts(500)
 		devices = s.buildConnectedDevices(posts)
+		if isLocalRequest(r) {
+			clients = s.listAllLANClients()
+		}
 	}
-	var shareURLs []string
-	for _, base := range s.listLANShareBaseURLs() {
-		shareURLs = append(shareURLs, base+"/lan-drop")
+	clientIP := clientHostFromReq(r)
+	me := s.getLANClient(clientIP)
+	downtime := system.GetDowntimeInfo(r.Context(), s.db)
+	var lastStartedUnix int64
+	if downtime.LastStartedAt != "" {
+		if t, err := time.Parse(time.RFC3339, downtime.LastStartedAt); err == nil {
+			lastStartedUnix = t.Unix()
+		}
 	}
 	data := PageData{
 		Title:            "LAN Drop & Bulletin Board",
@@ -1094,7 +1211,13 @@ func (s *Server) handleLANDropPage(w http.ResponseWriter, r *http.Request) {
 		LANDropEnabled:   enabled,
 		LANDropPosts:     posts,
 		ConnectedDevices: devices,
-		LANShareURLs:     shareURLs,
+		LANClients:       clients,
+		ClientAuthor:     me.AssignedName,
+		ClientLocked:     me.AssignedName != "" && !me.CanRename,
+		ClientCanRename:  me.CanRename,
+		ClientBanned:     me.Banned,
+		LastDowntimeSec:  int64(downtime.Downtime.Seconds()),
+		LastStartedUnix:  lastStartedUnix,
 		Settings:         s.fetchSettings(),
 		FlashMsg:         strings.TrimSpace(r.URL.Query().Get("msg")),
 		FlashErr:         strings.TrimSpace(r.URL.Query().Get("err")),
@@ -1112,7 +1235,7 @@ func (s *Server) handleAPILANDropPosts(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "enabled": false, "error": "LAN Drop is disabled in Settings."})
 		return
 	}
-	allPosts := s.fetchLANDropPosts(200)
+	allPosts := s.fetchLANDropPosts(500)
 	devices := s.buildConnectedDevices(allPosts)
 	filterDev := strings.TrimSpace(r.URL.Query().Get("device"))
 	posts := allPosts
@@ -1134,7 +1257,15 @@ func (s *Server) handleAPILANDropPosts(w http.ResponseWriter, r *http.Request) {
 	if posts == nil {
 		posts = []LANDropPostView{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": true, "posts": posts, "devices": devices})
+	me := s.getLANClient(clientHostFromReq(r))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"enabled":    true,
+		"posts":      posts,
+		"devices":    devices,
+		"me":         me,
+		"server_now": time.Now().Unix(),
+	})
 }
 
 func (s *Server) handleAPILANDropPost(w http.ResponseWriter, r *http.Request) {
@@ -1157,6 +1288,17 @@ func (s *Server) handleAPILANDropPost(w http.ResponseWriter, r *http.Request) {
 	}
 	s.trackLANClient(r)
 	s.ensureLANDropTable()
+
+	remoteHost := clientHostFromReq(r)
+	clientInfo := s.getLANClient(remoteHost)
+	if clientInfo.Banned {
+		if wantJSON {
+			writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "You have been banned from posting by the host."})
+		} else {
+			http.Redirect(w, r, "/lan-drop?err="+url.QueryEscape("You have been banned from posting by the host."), http.StatusSeeOther)
+		}
+		return
+	}
 
 	const maxUploadBytes = 256 << 20
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
@@ -1216,11 +1358,17 @@ func (s *Server) handleAPILANDropPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	author = strings.TrimSpace(author)
-	if author == "" {
-		author = "Guest"
-	}
 	if len(author) > 64 {
 		author = author[:64]
+	}
+	if clientInfo.AssignedName != "" && !clientInfo.CanRename {
+		author = clientInfo.AssignedName
+	} else if author == "" {
+		if clientInfo.AssignedName != "" {
+			author = clientInfo.AssignedName
+		} else {
+			author = "Guest"
+		}
 	}
 	category = strings.TrimSpace(category)
 	switch strings.ToLower(category) {
@@ -1250,26 +1398,39 @@ func (s *Server) handleAPILANDropPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	remoteHost := clientHostFromReq(r)
 	id := randomHex(8)
-	nowStr := time.Now().Format("2006-01-02 15:04:05")
+	now := time.Now()
+	nowRFC := now.Format(time.RFC3339)
+	nowDisplay := now.Format("2006-01-02 15:04:05")
 	if _, err := s.db.Exec(`
 		INSERT INTO lan_posts (id, author, category, message, file_name, file_rel, file_size, remote_addr, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, id, author, category, message, fileName, fileRel, fileSize, remoteHost, nowStr); err != nil {
+	`, id, author, category, message, fileName, fileRel, fileSize, remoteHost, nowRFC); err != nil {
 		http.Error(w, "failed to save post: "+err.Error(), http.StatusInternalServerError)
 		return
+	}
+	if remoteHost != "" && author != "Guest" && (clientInfo.AssignedName == "" || clientInfo.CanRename) {
+		_, _ = s.db.Exec(`
+			INSERT INTO lan_clients (ip, assigned_name, can_rename, first_seen, last_seen)
+			VALUES (?, ?, 0, ?, ?)
+			ON CONFLICT(ip) DO UPDATE SET assigned_name = excluded.assigned_name, can_rename = 0, last_seen = excluded.last_seen
+		`, remoteHost, author, nowDisplay, nowDisplay)
+		if clientInfo.CanRename {
+			_, _ = s.db.Exec(`UPDATE lan_posts SET author = ? WHERE remote_addr = ?`, author, remoteHost)
+		}
 	}
 
 	if wantJSON {
 		post := LANDropPostView{
-			ID:         id,
-			Author:     author,
-			Category:   category,
-			Message:    message,
-			FileName:   fileName,
-			RemoteAddr: remoteHost,
-			CreatedAt:  nowStr,
+			ID:            id,
+			Author:        author,
+			Category:      category,
+			Message:       message,
+			FileName:      fileName,
+			RemoteAddr:    remoteHost,
+			CreatedAt:     nowDisplay,
+			CreatedAtUnix: now.Unix(),
+			AgeLabel:      "now",
 		}
 		if fileRel != "" {
 			post.FileURL = "/api/lan-drop/file/" + url.PathEscape(id)
@@ -1279,6 +1440,73 @@ func (s *Server) handleAPILANDropPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/lan-drop?msg="+url.QueryEscape("Posted to LAN board."), http.StatusSeeOther)
+}
+
+func (s *Server) handleAPILANDropHostRename(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	ip := normalizeClientIP(strings.TrimSpace(r.FormValue("ip")))
+	name := strings.TrimSpace(r.FormValue("name"))
+	if len(name) > 64 {
+		name = name[:64]
+	}
+	if ip == "" || name == "" || s.db == nil {
+		redirectWithQuery(w, r, "/lan-drop", "err", "Enter both an IP address and a new name.")
+		return
+	}
+	nowDisplay := time.Now().Format("2006-01-02 15:04:05")
+	_, _ = s.db.Exec(`
+		INSERT INTO lan_clients (ip, assigned_name, can_rename, first_seen, last_seen)
+		VALUES (?, ?, 0, ?, ?)
+		ON CONFLICT(ip) DO UPDATE SET assigned_name = excluded.assigned_name, can_rename = 0
+	`, ip, name, nowDisplay, nowDisplay)
+	_, _ = s.db.Exec(`UPDATE lan_posts SET author = ? WHERE remote_addr = ?`, name, ip)
+	redirectWithQuery(w, r, "/lan-drop", "msg", fmt.Sprintf("Renamed %s to %s.", ip, name))
+}
+
+func (s *Server) handleAPILANDropHostAllowRename(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	ip := normalizeClientIP(strings.TrimSpace(r.FormValue("ip")))
+	if ip == "" || s.db == nil {
+		redirectWithQuery(w, r, "/lan-drop", "err", "Missing client IP.")
+		return
+	}
+	nowDisplay := time.Now().Format("2006-01-02 15:04:05")
+	_, _ = s.db.Exec(`
+		INSERT INTO lan_clients (ip, can_rename, first_seen, last_seen)
+		VALUES (?, 1, ?, ?)
+		ON CONFLICT(ip) DO UPDATE SET can_rename = 1
+	`, ip, nowDisplay, nowDisplay)
+	redirectWithQuery(w, r, "/lan-drop", "msg", fmt.Sprintf("%s can change their name on their next post.", ip))
+}
+
+func (s *Server) handleAPILANDropHostBan(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	ip := normalizeClientIP(strings.TrimSpace(r.FormValue("ip")))
+	if ip == "" || s.db == nil {
+		redirectWithQuery(w, r, "/lan-drop", "err", "Missing client IP.")
+		return
+	}
+	banVal := 0
+	if strings.TrimSpace(r.FormValue("banned")) == "1" {
+		banVal = 1
+	}
+	nowDisplay := time.Now().Format("2006-01-02 15:04:05")
+	_, _ = s.db.Exec(`
+		INSERT INTO lan_clients (ip, banned, first_seen, last_seen)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(ip) DO UPDATE SET banned = excluded.banned
+	`, ip, banVal, nowDisplay, nowDisplay)
+	if banVal == 1 {
+		redirectWithQuery(w, r, "/lan-drop", "msg", fmt.Sprintf("Banned %s from posting.", ip))
+		return
+	}
+	redirectWithQuery(w, r, "/lan-drop", "msg", fmt.Sprintf("Unbanned %s.", ip))
 }
 
 func (s *Server) handleAPILANDropDelete(w http.ResponseWriter, r *http.Request) {
