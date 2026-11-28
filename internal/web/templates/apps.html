@@ -112,44 +112,6 @@
   </div>
 </dialog>
 
-<section class="card" aria-label="Add Custom Docker Container">
-  <h2>Add Custom Docker App</h2>
-  <p class="secondary-text" style="margin-bottom: 1rem;">Bring your own container image (runs on <code>ark-net</code> and reverse-proxied through Ark or bound directly to a host port).</p>
-
-  <form action="/api/apps/custom" method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; max-width: 820px;">
-    <div>
-      <label for="custom_name" class="form-label">App Name</label>
-      <input type="text" id="custom_name" name="name" class="form-control" placeholder="e.g. Syncthing" required>
-    </div>
-    <div>
-      <label for="custom_image" class="form-label">Docker Image</label>
-      <input type="text" id="custom_image" name="image" class="form-control" placeholder="e.g. lscr.io/linuxserver/syncthing:latest" required>
-    </div>
-    <div>
-      <label for="custom_port" class="form-label">Container Port</label>
-      <input type="number" id="custom_port" name="port" class="form-control" placeholder="8384" required>
-    </div>
-    <div>
-      <label for="custom_proxy" class="form-label">Routing Mode</label>
-      <select id="custom_proxy" name="proxy_mode" class="form-control">
-        <option value="path">Ark Reverse Proxy (/a/id/)</option>
-        <option value="port">Direct Host Port (localhost)</option>
-      </select>
-    </div>
-    <div>
-      <label for="custom_vol" class="form-label">Container Data Mount (optional)</label>
-      <input type="text" id="custom_vol" name="volume_target" class="form-control" placeholder="/data or /config">
-    </div>
-    <div>
-      <label for="custom_env" class="form-label">Environment (KEY=VAL per line)</label>
-      <textarea id="custom_env" name="env" class="form-control" rows="2" placeholder="TZ=UTC"></textarea>
-    </div>
-    <div style="grid-column: 1 / -1;">
-      <button type="submit" class="btn btn-primary">Save Custom Container</button>
-    </div>
-  </form>
-</section>
-
 <script>
 function closeAppModal() {
   var dlg = document.getElementById('app-modal');

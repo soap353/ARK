@@ -909,6 +909,10 @@ func (s *Server) handleAPICustomAppSave(w http.ResponseWriter, r *http.Request) 
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
+	redirectBase := "/apps"
+	if strings.TrimSpace(r.FormValue("redirect")) == "/" {
+		redirectBase = "/"
+	}
 	name := strings.TrimSpace(r.FormValue("name"))
 	image := strings.TrimSpace(r.FormValue("image"))
 	portStr := strings.TrimSpace(r.FormValue("port"))
@@ -917,17 +921,17 @@ func (s *Server) handleAPICustomAppSave(w http.ResponseWriter, r *http.Request) 
 	volSubdir := strings.TrimSpace(r.FormValue("volume_target"))
 
 	if name == "" || image == "" {
-		redirectWithQuery(w, r, "/apps", "err", "App name and Docker image are required.")
+		redirectWithQuery(w, r, redirectBase, "err", "App name and Docker image are required.")
 		return
 	}
 	id := apps.SanitizeCustomAppID(name)
 	if id == "" {
-		redirectWithQuery(w, r, "/apps", "err", "Name must contain at least 2 alphanumeric characters.")
+		redirectWithQuery(w, r, redirectBase, "err", "Name must contain at least 2 alphanumeric characters.")
 		return
 	}
 	port, err := strconv.Atoi(portStr)
 	if err != nil || port <= 0 || port > 65535 {
-		redirectWithQuery(w, r, "/apps", "err", "Valid container port (1-65535) required.")
+		redirectWithQuery(w, r, redirectBase, "err", "Valid container port (1-65535) required.")
 		return
 	}
 	if proxyMode != "port" {
@@ -963,7 +967,7 @@ func (s *Server) handleAPICustomAppSave(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if err := apps.SaveCustomManifest(s.dataDir, m); err != nil {
-		redirectWithQuery(w, r, "/apps", "err", "Save custom app failed: "+err.Error())
+		redirectWithQuery(w, r, redirectBase, "err", "Save custom app failed: "+err.Error())
 		return
 	}
 	if s.db != nil {
@@ -973,7 +977,7 @@ func (s *Server) handleAPICustomAppSave(w http.ResponseWriter, r *http.Request) 
 			ON CONFLICT(id) DO UPDATE SET name = excluded.name, image = excluded.image, proxy_mode = excluded.proxy_mode, updated_at = CURRENT_TIMESTAMP
 		`, m.ID, m.Name, m.Category, m.Image, m.Proxy)
 	}
-	redirectWithQuery(w, r, "/apps", "msg", "Added custom container '"+m.Name+"'. Click Start to launch.")
+	redirectWithQuery(w, r, redirectBase, "msg", "Added custom container '"+m.Name+"'. Right-click the tile to start it.")
 }
 
 func (s *Server) handleAPIAppUpdateImage(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,11 @@
   <strong>Error:</strong> {{ .FlashErr }}
 </div>
 {{ end }}
+{{ if .FlashMsg }}
+<div class="card" style="border-color: var(--color-accent); padding: 0.85rem 1.25rem; margin-bottom: 1rem;">
+  <strong>{{ .FlashMsg }}</strong>
+</div>
+{{ end }}
 
 <section class="search-container" aria-label="Global offline search">
   <form id="home-search-form" action="/" method="GET" class="search-input-wrapper">
@@ -112,10 +117,8 @@
 <section aria-label="Installed applications">
   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
     <h2 style="margin: 0;">Installed Applications</h2>
-    <a href="/apps" class="btn" style="min-height: 36px; padding: 0.25rem 0.75rem;">Manage Apps</a>
   </div>
 
-  {{ if .InstalledApps }}
   <div class="app-grid">
     {{ range .InstalledApps }}
     <a href="{{ .OpenURL }}" target="_blank" rel="noopener noreferrer" class="app-tile" data-app-id="{{ .ID }}" data-app-name="{{ .Name }}" data-app-status="{{ .Status }}" data-open="{{ .OpenURL }}" aria-label="Open {{ .Name }}">
@@ -131,8 +134,87 @@
       </div>
     </a>
     {{ end }}
+    {{ if .IsLocal }}
+    <button type="button" id="home-add-custom-app-tile" class="app-tile" onclick="openCustomAppModal()" aria-label="Add Custom Docker Image" style="cursor: pointer; text-align: left; font: inherit; border-style: dashed; align-items: center; justify-content: center; gap: 0.65rem;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="width: 34px; height: 34px; color: var(--color-accent);" aria-hidden="true">
+        <line x1="12" y1="5" x2="12" y2="19"/>
+        <line x1="5" y1="12" x2="19" y2="12"/>
+      </svg>
+      <div style="text-align: center;">
+        <div class="tile-label">Add Custom Image</div>
+        <div class="tile-desc" style="margin-top: 0.2rem;">Run a custom Docker container</div>
+      </div>
+    </button>
+    {{ end }}
   </div>
 
+  {{ if .IsLocal }}
+  <!-- Add Custom Docker App Modal Popup -->
+  <dialog id="custom-app-modal" class="app-modal" aria-labelledby="custom-app-modal-title">
+    <div style="padding: 1.35rem 1.5rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.5rem;">
+        <h2 id="custom-app-modal-title" style="margin: 0; font-size: 20px;">Add Custom Docker Image</h2>
+        <button type="button" class="btn" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 13px;" onclick="closeCustomAppModal()">Close</button>
+      </div>
+      <p class="secondary-text" style="margin: 0 0 1rem; font-size: 13.5px;">Bring your own container image (runs on <code>ark-net</code> and reverse-proxied through Ark or bound directly to a host port).</p>
+
+      <form action="/api/apps/custom" method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.8rem;">
+        <input type="hidden" name="redirect" value="/">
+        <div>
+          <label for="custom_name" class="form-label">App Name</label>
+          <input type="text" id="custom_name" name="name" class="form-control" placeholder="e.g. Syncthing" required>
+        </div>
+        <div>
+          <label for="custom_image" class="form-label">Docker Image</label>
+          <input type="text" id="custom_image" name="image" class="form-control" placeholder="e.g. lscr.io/linuxserver/syncthing:latest" required>
+        </div>
+        <div>
+          <label for="custom_port" class="form-label">Container Port</label>
+          <input type="number" id="custom_port" name="port" class="form-control" placeholder="8384" required>
+        </div>
+        <div>
+          <label for="custom_proxy" class="form-label">Routing Mode</label>
+          <select id="custom_proxy" name="proxy_mode" class="form-control">
+            <option value="path">Ark Reverse Proxy (/a/id/)</option>
+            <option value="port">Direct Host Port (localhost)</option>
+          </select>
+        </div>
+        <div>
+          <label for="custom_vol" class="form-label">Container Data Mount (optional)</label>
+          <input type="text" id="custom_vol" name="volume_target" class="form-control" placeholder="/data or /config">
+        </div>
+        <div>
+          <label for="custom_env" class="form-label">Environment (KEY=VAL per line)</label>
+          <textarea id="custom_env" name="env" class="form-control" rows="2" placeholder="TZ=UTC"></textarea>
+        </div>
+        <div style="grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.25rem;">
+          <button type="button" class="btn" onclick="closeCustomAppModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Custom Container</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+  <script>
+  function openCustomAppModal() {
+    var dlg = document.getElementById('custom-app-modal');
+    if (dlg && dlg.showModal) dlg.showModal();
+  }
+  function closeCustomAppModal() {
+    var dlg = document.getElementById('custom-app-modal');
+    if (dlg && dlg.open && dlg.close) dlg.close();
+  }
+  (function() {
+    var dlg = document.getElementById('custom-app-modal');
+    if (dlg) {
+      dlg.addEventListener('click', function(ev) {
+        if (ev.target === dlg) closeCustomAppModal();
+      });
+    }
+  })();
+  </script>
+  {{ end }}
+
+  {{ if .InstalledApps }}
   <!-- Right-click Context Menu for Home App Tiles -->
   <div id="home-app-menu" class="context-menu" role="menu" aria-label="App actions">
     <a id="app-ctx-open" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">Open App</a>
@@ -199,14 +281,6 @@
     });
   })();
   </script>
-  {{ else }}
-  <div class="card" style="text-align: center; padding: 2.5rem 1.5rem;">
-    <h3 style="margin-bottom: 0.5rem;">Zero Pre-installed Apps</h3>
-    <p class="secondary-text" style="max-width: 520px; margin: 0 auto 1.5rem auto;">
-      Ark comes completely unbundled with no pre-installed packages, default content, or running background containers. Choose and install only the modular apps you want.
-    </p>
-    <a href="/apps" class="btn btn-primary">Browse Available Apps</a>
-  </div>
   {{ end }}
 </section>
 {{ end }}

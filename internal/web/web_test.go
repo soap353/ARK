@@ -3997,4 +3997,37 @@ func TestPortSettingsRestartStripAndPanicRecovery(t *testing.T) {
 	if !strings.Contains(badW.Header().Get("Location"), "/settings?err=") {
 		t.Errorf("expected invalid port rejected with /settings?err=..., got %q", badW.Header().Get("Location"))
 	}
+
+	// Verify Apps tab removed from sidebar, custom Docker tile/modal moved to Home, and redirect=/ supported
+	homeReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	homeReq.RemoteAddr = "127.0.0.1:12345"
+	homeW := httptest.NewRecorder()
+	mux.ServeHTTP(homeW, homeReq)
+	homeBody := homeW.Body.String()
+	if strings.Contains(homeBody, `href="/apps"`) {
+		t.Errorf("expected /apps sidebar tab and Manage Apps button removed from Home")
+	}
+	for _, want := range []string{`id="home-add-custom-app-tile"`, `id="custom-app-modal"`, `action="/api/apps/custom"`, `name="redirect" value="/"`} {
+		if !strings.Contains(homeBody, want) {
+			t.Errorf("expected Home page to contain %q", want)
+		}
+	}
+
+	appsReq := httptest.NewRequest(http.MethodGet, "/apps", nil)
+	appsReq.RemoteAddr = "127.0.0.1:12345"
+	appsW := httptest.NewRecorder()
+	mux.ServeHTTP(appsW, appsReq)
+	if appsW.Code != http.StatusOK || strings.Contains(appsW.Body.String(), "Add Custom Docker App") {
+		t.Errorf("expected /apps to return 200 without moved custom Docker form (status=%d)", appsW.Code)
+	}
+
+	custForm := url.Values{"name": {"Syncthing"}, "image": {"syncthing/syncthing:latest"}, "port": {"8384"}, "proxy_mode": {"path"}, "redirect": {"/"}}
+	custReq := httptest.NewRequest(http.MethodPost, "/api/apps/custom", strings.NewReader(custForm.Encode()))
+	custReq.RemoteAddr = "127.0.0.1:12345"
+	custReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	custW := httptest.NewRecorder()
+	mux.ServeHTTP(custW, custReq)
+	if custW.Code != http.StatusSeeOther || !strings.HasPrefix(custW.Header().Get("Location"), "/?msg=") {
+		t.Errorf("expected POST /api/apps/custom redirect=/ to redirect to /?msg=..., got %d (%q)", custW.Code, custW.Header().Get("Location"))
+	}
 }
