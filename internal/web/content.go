@@ -964,6 +964,10 @@ func (s *Server) fetchLANDropPosts(limit int) []LANDropPostView {
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
+	// Query downtime BEFORE opening rows so single-connection SQLite (SetMaxOpenConns(1)) never deadlocks.
+	now := time.Now()
+	downtime := system.GetDowntimeInfo(context.Background(), s.db)
+
 	rows, err := s.db.Query(`
 		SELECT id, author, category, message, file_name, file_rel, file_size, remote_addr, created_at
 		FROM lan_posts
@@ -975,8 +979,6 @@ func (s *Server) fetchLANDropPosts(limit int) []LANDropPostView {
 	}
 	defer rows.Close()
 
-	now := time.Now()
-	downtime := system.GetDowntimeInfo(context.Background(), s.db)
 	var posts []LANDropPostView
 	for rows.Next() {
 		var p LANDropPostView

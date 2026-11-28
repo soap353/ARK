@@ -3563,6 +3563,7 @@ func TestDownloadedListDeleteMapsAndCatalogCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sql.Open: %v", err)
 	}
+	db.SetMaxOpenConns(1)
 	defer db.Close()
 	if _, err := db.Exec(`
 		CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
@@ -3704,6 +3705,7 @@ func TestLANDropPreviewMarkdownAndCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sql.Open: %v", err)
 	}
+	db.SetMaxOpenConns(1)
 	defer db.Close()
 	if _, err := db.Exec(`
 		CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
@@ -3800,6 +3802,7 @@ func TestLANDropModerationPaginationAgeAndSystemIPs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sql.Open: %v", err)
 	}
+	db.SetMaxOpenConns(1)
 	defer db.Close()
 	if _, err := db.Exec(`
 		CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
