@@ -1065,16 +1065,18 @@ a.ai-ref-badge:hover {
   text-decoration: none;
 }
 
-/* Top-right Download Notification Badge */
+/* Top-center Download Notification Badge */
 #ark-dl-toast-wrap {
   position: fixed;
   top: 1rem;
-  right: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 9999;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: 0.45rem;
+  max-width: calc(100vw - 2rem);
   pointer-events: none;
 }
 
