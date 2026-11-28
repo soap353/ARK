@@ -949,6 +949,41 @@ func sanitizeLocalRedirect(raw string) string {
 	return raw
 }
 
+func (s *Server) cleanupJobPartials(jobID string) {
+	if s.db == nil || s.dataDir == "" || jobID == "" {
+		return
+	}
+	var target, metaJSON string
+	if err := s.db.QueryRow(`SELECT COALESCE(target,''), COALESCE(metadata,'') FROM jobs WHERE id = ?`, jobID).Scan(&target, &metaJSON); err != nil {
+		return
+	}
+	var names []string
+	var meta map[string]any
+	if json.Unmarshal([]byte(metaJSON), &meta) == nil {
+		for _, k := range []string{"dest_path", "file_path", "filename"} {
+			if v, ok := meta[k].(string); ok && strings.TrimSpace(v) != "" {
+				names = append(names, filepath.Base(strings.TrimSpace(v)))
+			}
+		}
+	}
+	if u, err := url.Parse(strings.TrimSpace(target)); err == nil && u.Path != "" {
+		if base := filepath.Base(u.Path); base != "" && base != "." && base != "/" {
+			names = append(names, base)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	for _, sub := range []string{"zim", "maps", filepath.Join("media", "video"), filepath.Join("media", "music"), filepath.Join("media", "docs"), filepath.Join("media", "books")} {
+		dir := filepath.Join(s.dataDir, sub)
+		for _, base := range names {
+			_ = os.Remove(filepath.Join(dir, base+".part"))
+			_ = os.Remove(filepath.Join(dir, base+".aria2"))
+			_ = os.Remove(filepath.Join(dir, base+".part.aria2"))
+		}
+	}
+}
+
 func (s *Server) handleAPIJobCancel(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
@@ -961,6 +996,7 @@ func (s *Server) handleAPIJobCancel(w http.ResponseWriter, r *http.Request) {
 		} else if s.db != nil {
 			_, _ = s.db.Exec(`UPDATE jobs SET status = 'cancelled', error_msg = 'Cancelled by user', updated_at = CURRENT_TIMESTAMP WHERE id = ?`, jobID)
 		}
+		s.cleanupJobPartials(jobID)
 	}
 	http.Redirect(w, r, sanitizeLocalRedirect(r.FormValue("redirect")), http.StatusSeeOther)
 }
@@ -988,6 +1024,7 @@ func (s *Server) handleAPIJobDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	jobID := r.FormValue("id")
 	if jobID != "" {
+		s.cleanupJobPartials(jobID)
 		if s.queue != nil {
 			_ = s.queue.Remove(r.Context(), jobID)
 		} else if s.db != nil {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -257,5 +258,43 @@ func TestEvaluateSpaceAndParseSizeText(t *testing.T) {
 	}
 	if got := ParseSizeText("280 MB"); got != 280*1024*1024 {
 		t.Errorf("ParseSizeText(280 MB) = %d", got)
+	}
+}
+
+func TestPruneStalePartials(t *testing.T) {
+	tmpDir := t.TempDir()
+	mapsDir := filepath.Join(tmpDir, "maps")
+	zimDir := filepath.Join(tmpDir, "zim")
+	if err := os.MkdirAll(mapsDir, 0755); err != nil {
+		t.Fatalf("mkdir maps: %v", err)
+	}
+	if err := os.MkdirAll(zimDir, 0755); err != nil {
+		t.Fatalf("mkdir zim: %v", err)
+	}
+
+	stalePart := filepath.Join(mapsDir, "old.pmtiles.part")
+	freshPart := filepath.Join(zimDir, "fresh.zim.part")
+	keepReal := filepath.Join(mapsDir, "real.pmtiles")
+	for _, f := range []string{stalePart, freshPart, keepReal} {
+		if err := os.WriteFile(f, []byte("1234567890"), 0644); err != nil {
+			t.Fatalf("write %s: %v", f, err)
+		}
+	}
+	oldTime := time.Now().Add(-10 * 24 * time.Hour)
+	_ = os.Chtimes(stalePart, oldTime, oldTime)
+	_ = os.Chtimes(keepReal, oldTime, oldTime)
+
+	removed, freed := PruneStalePartials(tmpDir, 7*24*time.Hour)
+	if removed != 1 || freed != 10 {
+		t.Fatalf("expected 1 stale partial (10 bytes) pruned, got removed=%d freed=%d", removed, freed)
+	}
+	if _, err := os.Stat(stalePart); !os.IsNotExist(err) {
+		t.Errorf("expected stale .part removed")
+	}
+	if _, err := os.Stat(freshPart); err != nil {
+		t.Errorf("expected fresh .part preserved")
+	}
+	if _, err := os.Stat(keepReal); err != nil {
+		t.Errorf("expected completed .pmtiles preserved")
 	}
 }

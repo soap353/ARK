@@ -251,8 +251,12 @@ func (r *DrugLabelsRunner) Run(ctx context.Context, job *Job, progress ProgressF
 	}
 
 	_, _ = tmpDB.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('export_date', ?)`, manifest.Results.Drug.Label.ExportDate)
+	_, _ = tmpDB.Exec(`PRAGMA wal_checkpoint(TRUNCATE);`)
+	_, _ = tmpDB.Exec(`PRAGMA optimize;`)
 	_ = tmpDB.Close()
 	tmpDB = nil
+	_ = os.Remove(tmpPath + "-wal")
+	_ = os.Remove(tmpPath + "-shm")
 
 	var renameErr error
 	for attempt := 0; attempt < 6; attempt++ {

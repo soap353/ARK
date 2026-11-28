@@ -602,3 +602,37 @@ func cleanDBRecords(ctx context.Context, db *sql.DB, target DeleteTarget, absPat
 
 	return totalCleaned
 }
+
+// PruneStalePartials deletes abandoned .part and .aria2 download files older than maxAge
+// across zim/, maps/, and media/ directories, returning the file count and bytes freed.
+func PruneStalePartials(dataDir string, maxAge time.Duration) (int, int64) {
+	if dataDir == "" || maxAge <= 0 {
+		return 0, 0
+	}
+	cutoff := time.Now().Add(-maxAge)
+	var removed int
+	var freed int64
+	for _, sub := range []string{"zim", "maps", "media"} {
+		root := filepath.Join(dataDir, sub)
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d == nil || d.IsDir() {
+				return nil
+			}
+			low := strings.ToLower(d.Name())
+			if !strings.HasSuffix(low, ".part") && !strings.HasSuffix(low, ".aria2") {
+				return nil
+			}
+			info, ierr := d.Info()
+			if ierr != nil || info.ModTime().After(cutoff) {
+				return nil
+			}
+			sz := info.Size()
+			if os.Remove(path) == nil {
+				removed++
+				freed += sz
+			}
+			return nil
+		})
+	}
+	return removed, freed
+}

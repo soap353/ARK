@@ -29,6 +29,7 @@ import (
 	"ark/internal/ai"
 	"ark/internal/docker"
 	"ark/internal/jobs"
+	"ark/internal/storage"
 	"ark/internal/system"
 	"ark/internal/update"
 	"ark/internal/usb"
@@ -278,7 +279,12 @@ func runServer(args []string) {
 	docker.AttachBundledRuntimeEnv(dataDir)
 
 	if *backgroundChildFlag {
-		if logFile, lerr := os.OpenFile(filepath.Join(dataDir, "ark.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644); lerr == nil {
+		logPath := filepath.Join(dataDir, "ark.log")
+		if fi, serr := os.Stat(logPath); serr == nil && fi.Size() > 5<<20 {
+			_ = os.Remove(logPath + ".1")
+			_ = os.Rename(logPath, logPath+".1")
+		}
+		if logFile, lerr := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644); lerr == nil {
 			log.SetOutput(logFile)
 			defer logFile.Close()
 		}
@@ -346,6 +352,9 @@ func runServer(args []string) {
 	_ = ai.EnsureChatSchema(context.Background(), db)
 	if pruned, _ := ai.PruneExpiredSessions(context.Background(), db, time.Now()); pruned > 0 {
 		log.Printf("[Ark] Expired %d temporary AI chat session(s) older than 2 days", pruned)
+	}
+	if pruned, freed := storage.PruneStalePartials(dataDir, 7*24*time.Hour); pruned > 0 {
+		log.Printf("[Ark] Cleaned %d stale partial download(s), freed %s", pruned, storage.FormatBytes(freed))
 	}
 	if dt := system.RecordStartupAndComputeDowntime(context.Background(), db, time.Now()); dt.HasPrevious {
 		log.Printf("[Ark] Resumed from last shutdown (%s); offline for %s", dt.LastShutdownAt, dt.DowntimeHuman)
@@ -520,6 +529,8 @@ func runServer(args []string) {
 	if err := system.RecordShutdownTime(context.Background(), db, time.Now()); err != nil {
 		log.Printf("[Ark] Warning: failed to record shutdown timestamp: %v", err)
 	}
+	_, _ = db.Exec(`PRAGMA incremental_vacuum(200);`)
+	_, _ = db.Exec(`PRAGMA wal_checkpoint(TRUNCATE);`)
 	log.Println("[Ark] Command Center shutdown complete")
 	close(shutdownDone)
 }
@@ -725,9 +736,11 @@ func initDatabase(dbPath string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 
-	// Pragmas for performance and data safety
+	// Pragmas for performance, bounded WAL size, and incremental space reclamation
 	pragmas := []string{
 		"PRAGMA journal_mode = WAL;",
+		"PRAGMA auto_vacuum = INCREMENTAL;",
+		"PRAGMA journal_size_limit = 8388608;",
 		"PRAGMA foreign_keys = ON;",
 		"PRAGMA busy_timeout = 5000;",
 	}

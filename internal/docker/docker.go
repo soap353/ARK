@@ -438,6 +438,10 @@ func (c *Client) EnsureRunning(ctx context.Context, app *apps.AppManifest, dataD
 	}
 	if c.runtime != "Podman" {
 		hostConfig.ExtraHosts = []string{"host.docker.internal:host-gateway"}
+		hostConfig.LogConfig = container.LogConfig{
+			Type:   "json-file",
+			Config: map[string]string{"max-size": "10m", "max-file": "2"},
+		}
 	}
 	if app.MemoryMB > 0 {
 		limit := int64(app.MemoryMB) * 1024 * 1024
@@ -676,6 +680,10 @@ func (c *Client) EnsureCoreContainer(ctx context.Context, port, dataDir string, 
 		},
 		PortBindings: portBindings,
 		ExtraHosts:   []string{"host.docker.internal:host-gateway"},
+		LogConfig: container.LogConfig{
+			Type:   "json-file",
+			Config: map[string]string{"max-size": "10m", "max-file": "2"},
+		},
 		RestartPolicy: container.RestartPolicy{
 			Name: "no",
 		},
