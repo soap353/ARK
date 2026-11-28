@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -3687,5 +3689,101 @@ func TestDownloadedListDeleteMapsAndCatalogCleanup(t *testing.T) {
 	}
 	if _, err := os.Stat(mapFile); !os.IsNotExist(err) {
 		t.Errorf("expected %s to be deleted from disk, stat err=%v", mapFile, err)
+	}
+}
+
+func TestLANDropPreviewMarkdownAndCleanup(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "ark-landrop-test-*")
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	db, err := sql.Open("sqlite", filepath.Join(tmpDir, "ark.db"))
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`
+		CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+		CREATE TABLE jobs (id TEXT PRIMARY KEY, type TEXT, target TEXT, status TEXT, progress REAL, progress_msg TEXT DEFAULT '', error_msg TEXT DEFAULT '', bytes_downloaded INTEGER DEFAULT 0, total_bytes INTEGER DEFAULT 0, eta_seconds INTEGER DEFAULT 0, metadata TEXT DEFAULT '{}', created_at DATETIME, updated_at DATETIME, completed_at DATETIME);
+		CREATE TABLE catalog_items (id TEXT PRIMARY KEY, title TEXT, category TEXT, language TEXT, size_bytes INTEGER, date TEXT, flavour TEXT, url TEXT, is_downloaded BOOLEAN, file_path TEXT, created_at DATETIME);
+		CREATE TABLE app_states (id TEXT PRIMARY KEY, name TEXT, category TEXT, image TEXT, container_id TEXT, status TEXT, port INTEGER, proxy_mode TEXT, auto_start BOOLEAN, created_at DATETIME, updated_at DATETIME);
+	`); err != nil {
+		t.Fatalf("init schema: %v", err)
+	}
+
+	srv, err := NewServer(db, tmpDir)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	mux := http.NewServeMux()
+	if err := srv.RegisterRoutes(mux); err != nil {
+		t.Fatalf("RegisterRoutes: %v", err)
+	}
+
+	// 1. Verify /lan-drop removed "Share on Wi-Fi / LAN:" and includes markdown + preview + permanent author hooks.
+	req := httptest.NewRequest(http.MethodGet, "/lan-drop", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /lan-drop returned %d", w.Code)
+	}
+	body := w.Body.String()
+	if strings.Contains(body, "Share on Wi-Fi / LAN:") {
+		t.Errorf("expected Share on Wi-Fi / LAN element removed from /lan-drop")
+	}
+	for _, want := range []string{"/static/vendor/marked.min.js", "renderBulletinMarkdown", "loadLANDropPreview", "ark_lan_drop_author_locked"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("expected /lan-drop to contain %q", want)
+		}
+	}
+
+	// 2. Seed a 960x480 PNG file + text file in landrop and verify ?preview=1 downscales to 480x240 JPEG.
+	ldDir := filepath.Join(tmpDir, "landrop")
+	if err := os.MkdirAll(ldDir, 0755); err != nil {
+		t.Fatalf("mkdir landrop: %v", err)
+	}
+	imgPath := filepath.Join(ldDir, "photo.png")
+	f, err := os.Create(imgPath)
+	if err != nil {
+		t.Fatalf("create png: %v", err)
+	}
+	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 960, 480))); err != nil {
+		f.Close()
+		t.Fatalf("encode png: %v", err)
+	}
+	f.Close()
+	if err := os.WriteFile(filepath.Join(ldDir, "note.txt"), []byte("hello"), 0644); err != nil {
+		t.Fatalf("write txt: %v", err)
+	}
+
+	_, err = db.Exec(`INSERT INTO lan_posts (id, author, category, message, file_name, file_rel, file_size) VALUES ('p-img', 'Gabe', 'File', '**Bold** note', 'photo.png', 'photo.png', 1024), ('p-txt', 'Gabe', 'File', 'txt', 'note.txt', 'note.txt', 5)`)
+	if err != nil {
+		t.Fatalf("insert lan_posts: %v", err)
+	}
+
+	prevReq := httptest.NewRequest(http.MethodGet, "/api/lan-drop/file/p-img?preview=1", nil)
+	prevReq.RemoteAddr = "127.0.0.1:12345"
+	prevW := httptest.NewRecorder()
+	mux.ServeHTTP(prevW, prevReq)
+	if prevW.Code != http.StatusOK || prevW.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("expected 200 image/jpeg preview, got %d (%q)", prevW.Code, prevW.Header().Get("Content-Type"))
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(prevW.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("decode preview jpeg config: %v", err)
+	}
+	if cfg.Width != 480 || cfg.Height != 240 {
+		t.Errorf("expected downscaled 480x240 preview, got %dx%d", cfg.Width, cfg.Height)
+	}
+
+	txtReq := httptest.NewRequest(http.MethodGet, "/api/lan-drop/file/p-txt?preview=1", nil)
+	txtReq.RemoteAddr = "127.0.0.1:12345"
+	txtW := httptest.NewRecorder()
+	mux.ServeHTTP(txtW, txtReq)
+	if txtW.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("expected 415 for non-image preview, got %d", txtW.Code)
 	}
 }

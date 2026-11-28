@@ -10,6 +10,10 @@ import (
 	"fmt"
 	"html"
 	"html/template"
+	"image"
+	_ "image/gif"
+	"image/jpeg"
+	_ "image/png"
 	"io"
 	"math"
 	"net"
@@ -1332,8 +1336,67 @@ func (s *Server) handleAPILANDropFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dispName := sanitizeLANDropFilename(fileName)
+	if r.URL.Query().Get("preview") == "1" {
+		s.serveLANDropImagePreview(w, r, fullPath, dispName)
+		return
+	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, strings.ReplaceAll(dispName, `"`, "")))
 	http.ServeFile(w, r, fullPath)
+}
+
+func (s *Server) serveLANDropImagePreview(w http.ResponseWriter, r *http.Request, fullPath, dispName string) {
+	ext := strings.ToLower(filepath.Ext(dispName))
+	if ext == "" {
+		ext = strings.ToLower(filepath.Ext(fullPath))
+	}
+	switch ext {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif":
+	default:
+		http.Error(w, "Not an image", http.StatusUnsupportedMediaType)
+		return
+	}
+
+	f, err := os.Open(fullPath)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+
+	src, _, decErr := image.Decode(f)
+	if decErr != nil {
+		// Fallback for browser-native formats not decoded by Go stdlib (e.g. .webp/.avif).
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, strings.ReplaceAll(dispName, `"`, "")))
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		http.ServeFile(w, r, fullPath)
+		return
+	}
+
+	b := src.Bounds()
+	srcW, srcH := b.Dx(), b.Dy()
+	const maxW = 480
+	dst := src
+	if srcW > maxW && srcH > 0 {
+		dstW := maxW
+		dstH := (srcH * dstW) / srcW
+		if dstH < 1 {
+			dstH = 1
+		}
+		scaled := image.NewRGBA(image.Rect(0, 0, dstW, dstH))
+		for y := 0; y < dstH; y++ {
+			sy := b.Min.Y + (y*srcH)/dstH
+			for x := 0; x < dstW; x++ {
+				sx := b.Min.X + (x*srcW)/dstW
+				scaled.Set(x, y, src.At(sx, sy))
+			}
+		}
+		dst = scaled
+	}
+
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Content-Disposition", "inline")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_ = jpeg.Encode(w, dst, &jpeg.Options{Quality: 72})
 }
 
 // ---------------------------------------------------------------------------

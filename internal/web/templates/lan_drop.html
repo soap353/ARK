@@ -19,15 +19,6 @@
     <p style="margin:0 0 0.75rem;"><strong>LAN Drop is currently turned off.</strong> Posting, browsing, and file sharing on <code>/lan-drop</code> are disabled until re-enabled in Settings.</p>
     {{ if .IsLocal }}<a href="/settings" class="btn btn-primary">Enable in Settings &rarr;</a>{{ end }}
   </div>
-  {{ else }}
-  {{ if .LANShareURLs }}
-  <div style="margin-top:0.85rem;padding:0.75rem 1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
-    <span style="font-size:13px;font-weight:600;">Share on Wi-Fi / LAN:</span>
-    {{ range .LANShareURLs }}
-    <button type="button" class="btn" style="padding:0.25rem 0.65rem;min-height:30px;font-size:13px;" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.dataset.url);this.textContent='Copied!';setTimeout(()=>this.textContent=this.dataset.url,1400);" data-url="{{ . }}">{{ . }}</button>
-    {{ end }}
-  </div>
-  {{ end }}
   {{ end }}
 </div>
 
@@ -52,7 +43,7 @@
     <form id="lan-drop-form" action="/api/lan-drop/post" method="POST" enctype="multipart/form-data" style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--color-border);">
       <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:0.85rem;">
         <div class="form-group" style="margin-bottom:0;">
-          <label for="ld-author" class="form-label">Your Name / Device</label>
+          <label for="ld-author" class="form-label">Your Name / Device <span class="secondary-text" style="font-size:12px;font-weight:400;">(permanent once posted)</span></label>
           <input id="ld-author" name="author" type="text" class="form-control" maxlength="64" placeholder="e.g. Gabe, Radio Desk, Phone">
         </div>
         <div class="form-group" style="margin-bottom:0;">
@@ -122,10 +113,10 @@
           </div>
         </div>
         {{ if .Message }}
-        <div style="white-space:pre-wrap;word-break:break-word;margin:0.25rem 0 0.4rem;">{{ .Message }}</div>
+        <div class="ld-post-msg ld-markdown" data-raw="{{ .Message }}" style="word-break:break-word;margin:0.25rem 0 0.4rem;">{{ .Message }}</div>
         {{ end }}
         {{ if .FileURL }}
-        <div style="margin-top:0.45rem;">
+        <div class="ld-file-wrap" data-post-id="{{ .ID }}" data-file-url="{{ .FileURL }}" data-file-name="{{ .FileName }}" style="margin-top:0.45rem;display:flex;flex-direction:column;gap:0.5rem;align-items:flex-start;">
           <a href="{{ .FileURL }}" class="btn" style="min-height:34px;padding:0.3rem 0.75rem;font-size:13px;">&#8595; {{ .FileName }}{{ if .FileSize }} ({{ .FileSize }}){{ end }}</a>
         </div>
         {{ end }}
@@ -136,12 +127,49 @@
   </div>
 </div>
 
+<style>
+  .ld-markdown p { margin: 0 0 0.45rem; }
+  .ld-markdown p:last-child { margin-bottom: 0; }
+  .ld-markdown ul, .ld-markdown ol { margin: 0.25rem 0 0.45rem; padding-left: 1.35rem; }
+  .ld-markdown pre { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 6px; padding: 0.6rem 0.75rem; overflow-x: auto; font-size: 13px; margin: 0.35rem 0; }
+  .ld-markdown code { background: var(--color-bg); padding: 0.1rem 0.3rem; border-radius: 4px; font-size: 0.9em; }
+  .ld-markdown pre code { background: none; padding: 0; }
+  .ld-markdown blockquote { border-left: 3px solid var(--color-border); margin: 0.35rem 0; padding-left: 0.75rem; color: var(--color-text-secondary); }
+  .ld-markdown h1, .ld-markdown h2, .ld-markdown h3, .ld-markdown h4 { margin: 0.4rem 0 0.25rem; font-size: 1.05em; }
+  .ld-preview-tile {
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    padding: 0.65rem 0.8rem;
+    background: var(--color-bg);
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    max-width: 100%;
+  }
+</style>
+<script src="/static/vendor/marked.min.js"></script>
 <script>
 (function() {
   var authorEl = document.getElementById('ld-author');
+  function applyLockedAuthor(name) {
+    if (!authorEl || !name) return;
+    authorEl.value = name;
+    authorEl.readOnly = true;
+    authorEl.style.opacity = '0.75';
+    authorEl.title = 'Name is permanently set after posting';
+  }
   if (authorEl) {
-    try { authorEl.value = localStorage.getItem('ark_lan_drop_author') || ''; } catch (e) {}
+    try {
+      var locked = localStorage.getItem('ark_lan_drop_author_locked') || '';
+      if (locked) {
+        applyLockedAuthor(locked);
+      } else {
+        authorEl.value = localStorage.getItem('ark_lan_drop_author') || '';
+      }
+    } catch (e) {}
     authorEl.addEventListener('change', function() {
+      if (authorEl.readOnly) return;
       try { localStorage.setItem('ark_lan_drop_author', authorEl.value.trim()); } catch (e) {}
     });
   }
@@ -166,6 +194,61 @@
   }
 
   var escHtml = window.arkEscapeHTML;
+  var loadedPreviews = {};
+
+  function isImageFilename(name) {
+    return /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(String(name || ''));
+  }
+
+  function renderBulletinMarkdown(raw) {
+    var safe = escHtml(raw || '');
+    if (window.marked && typeof window.marked.parse === 'function') {
+      var html = window.marked.parse(safe, { breaks: true, gfm: true });
+      return html.replace(/href="javascript:/gi, 'href="#');
+    }
+    return safe.replace(/\n/g, '<br>');
+  }
+
+  function buildImagePreviewTile(postId, fileUrl, fileName) {
+    if (!isImageFilename(fileName)) return '';
+    var previewUrl = fileUrl + (fileUrl.indexOf('?') === -1 ? '?preview=1' : '&preview=1');
+    if (loadedPreviews[postId]) {
+      return '<div class="ld-preview-tile" data-post-id="' + escHtml(postId) + '">' +
+        '<img src="' + escHtml(previewUrl) + '" alt="' + escHtml(fileName) + '" style="max-width:100%;max-height:280px;border-radius:6px;display:block;object-fit:contain;">' +
+      '</div>';
+    }
+    return '<div class="ld-preview-tile" data-post-id="' + escHtml(postId) + '">' +
+      '<button type="button" class="btn ld-preview-btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;" data-post-id="' + escHtml(postId) + '" data-preview-url="' + escHtml(previewUrl) + '" data-file-name="' + escHtml(fileName) + '" onclick="loadLANDropPreview(this)">Preview</button>' +
+    '</div>';
+  }
+
+  window.loadLANDropPreview = function(btn) {
+    if (!btn) return;
+    var postId = btn.getAttribute('data-post-id') || '';
+    var url = btn.getAttribute('data-preview-url') || '';
+    var name = btn.getAttribute('data-file-name') || 'Image preview';
+    var tile = btn.closest('.ld-preview-tile');
+    if (!tile || !url) return;
+    if (postId) loadedPreviews[postId] = true;
+    tile.innerHTML = '<img src="' + escHtml(url) + '" alt="' + escHtml(name) + '" style="max-width:100%;max-height:280px;border-radius:6px;display:block;object-fit:contain;">';
+  };
+
+  function hydrateInitialFeed() {
+    document.querySelectorAll('.ld-post-msg').forEach(function(el) {
+      var raw = el.getAttribute('data-raw') || el.textContent || '';
+      el.innerHTML = renderBulletinMarkdown(raw);
+    });
+    document.querySelectorAll('.ld-file-wrap').forEach(function(wrap) {
+      var id = wrap.getAttribute('data-post-id') || '';
+      var url = wrap.getAttribute('data-file-url') || '';
+      var name = wrap.getAttribute('data-file-name') || '';
+      var tileHTML = buildImagePreviewTile(id, url, name);
+      if (tileHTML) {
+        wrap.insertAdjacentHTML('beforeend', tileHTML);
+      }
+    });
+  }
+  hydrateInitialFeed();
 
   function badgeClass(cat) {
     if (cat === 'Alert') return 'badge-warning';
@@ -236,8 +319,8 @@
                 (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" onclick="deleteLANDropPost(\'' + escHtml(p.id) + '\')">Delete</button>' : '') +
               '</div>' +
             '</div>' +
-            (p.message ? '<div style="white-space:pre-wrap;word-break:break-word;margin:0.25rem 0 0.4rem;">' + escHtml(p.message) + '</div>' : '') +
-            (p.file_url ? '<div style="margin-top:0.45rem;"><a href="' + escHtml(p.file_url) + '" class="btn" style="min-height:34px;padding:0.3rem 0.75rem;font-size:13px;">&#8595; ' + escHtml(p.file_name || 'Download') + (p.file_size ? ' (' + escHtml(p.file_size) + ')' : '') + '</a></div>' : '') +
+            (p.message ? '<div class="ld-post-msg ld-markdown" style="word-break:break-word;margin:0.25rem 0 0.4rem;">' + renderBulletinMarkdown(p.message) + '</div>' : '') +
+            (p.file_url ? '<div class="ld-file-wrap" style="margin-top:0.45rem;display:flex;flex-direction:column;gap:0.5rem;align-items:flex-start;"><a href="' + escHtml(p.file_url) + '" class="btn" style="min-height:34px;padding:0.3rem 0.75rem;font-size:13px;">&#8595; ' + escHtml(p.file_name || 'Download') + (p.file_size ? ' (' + escHtml(p.file_size) + ')' : '') + '</a>' + buildImagePreviewTile(p.id, p.file_url, p.file_name) + '</div>' : '') +
           '</div>';
         });
         feed.innerHTML = html;
@@ -279,6 +362,13 @@
         var msgEl = document.getElementById('ld-message');
         if (msgEl) msgEl.value = '';
         if (fileEl) fileEl.value = '';
+        if (authorEl) {
+          var chosenName = authorEl.value.trim();
+          if (chosenName) {
+            try { localStorage.setItem('ark_lan_drop_author_locked', chosenName); } catch (e) {}
+            applyLockedAuthor(chosenName);
+          }
+        }
         if (st) st.textContent = 'Posted to board.';
         refreshLANDropFeed();
       }).catch(function(e) {
