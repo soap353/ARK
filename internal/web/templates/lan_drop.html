@@ -5,13 +5,11 @@
       <h1 style="margin:0;">Local Bulletin Board &amp; LAN Drop</h1>
       <p class="secondary-text" style="margin:0.3rem 0 0;">Share notes, announcements, and files across devices connected to this Ark over Wi-Fi/LAN.</p>
     </div>
+    {{ if not .LANDropEnabled }}
     <div>
-      {{ if .LANDropEnabled }}
-      <span class="badge badge-success">Active on LAN</span>
-      {{ else }}
       <span class="badge badge-warning">Disabled</span>
-      {{ end }}
     </div>
+    {{ end }}
   </div>
 
   {{ if not .LANDropEnabled }}

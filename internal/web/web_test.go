@@ -3731,8 +3731,8 @@ func TestLANDropPreviewMarkdownAndCleanup(t *testing.T) {
 		t.Fatalf("GET /lan-drop returned %d", w.Code)
 	}
 	body := w.Body.String()
-	if strings.Contains(body, "Share on Wi-Fi / LAN:") {
-		t.Errorf("expected Share on Wi-Fi / LAN element removed from /lan-drop")
+	if strings.Contains(body, "Share on Wi-Fi / LAN:") || strings.Contains(body, "Active on LAN") {
+		t.Errorf("expected Share on Wi-Fi / LAN and Active on LAN chip removed from /lan-drop")
 	}
 	for _, want := range []string{"/static/vendor/marked.min.js", "renderBulletinMarkdown", "loadLANDropPreview", "ark_lan_drop_author_locked"} {
 		if !strings.Contains(body, want) {
