@@ -475,47 +475,10 @@ func runServer(args []string) {
 		log.Fatalf("[Ark] Failed to register web routes: %v", err)
 	}
 
-	var ln net.Listener
-	listenTries := 1
-	if os.Getenv("ARK_RESTART") == "1" {
-		listenTries = 80 // restarted child: wait up to ~40s for the old instance to release the port
-	}
-	for i := 0; i < listenTries; i++ {
-		ln, err = net.Listen("tcp", ":"+port)
-		if err == nil {
-			break
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	if err != nil {
-		_, _ = update.CheckAndRecoverOnStartup(exePath, dataDir)
-		log.Fatalf("[Ark] Failed to listen on port %s: %v", port, err)
-	}
-	_ = update.ConfirmHealthy(dataDir)
-
-	var httpsEnabledVal string
-	_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'https_enabled'`).Scan(&httpsEnabledVal)
-	useHTTPS := strings.EqualFold(strings.TrimSpace(httpsEnabledVal), "true")
-	var tlsCertPath, tlsKeyPath string
-	if useHTTPS {
-		if cp, kp, terr := ensureSelfSignedTLSCert(dataDir); terr == nil {
-			tlsCertPath, tlsKeyPath = cp, kp
-		} else {
-			log.Printf("[Ark] Warning: TLS cert setup failed (%v); falling back to HTTP", terr)
-			useHTTPS = false
-		}
-	}
-
-	srv := &http.Server{
-		Handler:           webServer.WrapWithSecurity(mux),
-		ReadHeaderTimeout: 15 * time.Second,
-		WriteTimeout:      0, // No write timeout so long streams and large LAN ZIM downloads never cut off
-		IdleTimeout:       60 * time.Second,
-	}
-
-	// Graceful shutdown handling (signals + Windows console close 'X' button + System Tray)
+	// Graceful shutdown & in-process restart channels (signals + Windows console close + System Tray + Settings Restart)
 	sigChan := make(chan os.Signal, 2)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM, syscall.SIGINT)
+	restartChan := make(chan struct{}, 1)
 	shutdownDone := make(chan struct{})
 	triggerStop := func() {
 		select {
@@ -523,50 +486,131 @@ func runServer(args []string) {
 		default:
 		}
 	}
+	triggerRestart := func() {
+		select {
+		case restartChan <- struct{}{}:
+		default:
+		}
+	}
+	registerConsoleCloseHandler(triggerStop, shutdownDone)
+	webServer.SetOnShutdown(triggerStop)
+	webServer.SetOnRestart(triggerRestart)
 
-	// Start server in background
 	peerCtx, peerCancel := context.WithCancel(context.Background())
 	defer peerCancel()
 	webServer.StartPeerDiscovery(peerCtx)
-	go func() {
-		scheme := "http"
-		if useHTTPS {
-			scheme = "https"
-		}
-		log.Printf("[Ark] Command Center listening on %s://0.0.0.0:%s", scheme, port)
-		var serveErr error
-		if useHTTPS {
-			serveErr = srv.ServeTLS(ln, tlsCertPath, tlsKeyPath)
-		} else {
-			serveErr = srv.Serve(ln)
-		}
-		if serveErr != nil && serveErr != http.ErrServerClosed {
-			log.Printf("[Ark] HTTP server error: %v (initiating clean restart/shutdown)", serveErr)
-			triggerStop()
-		}
-	}()
 
-	if openUI {
-		scheme := "http"
-		if useHTTPS {
-			scheme = "https"
+	var srv *http.Server
+	var stopTray func()
+	firstBoot := true
+	prevPort := port
+
+	for {
+		var ln net.Listener
+		listenTries := 1
+		if firstBoot && os.Getenv("ARK_RESTART") == "1" {
+			listenTries = 80 // restarted child: wait up to ~40s for the old instance to release the port
+		} else if !firstBoot {
+			listenTries = 10
 		}
-		homeURL := fmt.Sprintf("%s://localhost:%s/", scheme, port)
+		for i := 0; i < listenTries; i++ {
+			ln, err = net.Listen("tcp", ":"+port)
+			if err == nil {
+				break
+			}
+			time.Sleep(300 * time.Millisecond)
+		}
+		if err != nil {
+			if !firstBoot && prevPort != "" && prevPort != port {
+				log.Printf("[Ark] Failed to listen on new port %s (%v); reverting to port %s", port, err, prevPort)
+				port = prevPort
+				ln, err = net.Listen("tcp", ":"+port)
+			}
+			if err != nil {
+				_, _ = update.CheckAndRecoverOnStartup(exePath, dataDir)
+				log.Fatalf("[Ark] Failed to listen on port %s: %v", port, err)
+			}
+		}
+		prevPort = port
+		if firstBoot {
+			_ = update.ConfirmHealthy(dataDir)
+		}
+
+		var httpsEnabledVal string
+		_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'https_enabled'`).Scan(&httpsEnabledVal)
+		useHTTPS := strings.EqualFold(strings.TrimSpace(httpsEnabledVal), "true")
+		var tlsCertPath, tlsKeyPath string
+		if useHTTPS {
+			if cp, kp, terr := ensureSelfSignedTLSCert(dataDir); terr == nil {
+				tlsCertPath, tlsKeyPath = cp, kp
+			} else {
+				log.Printf("[Ark] Warning: TLS cert setup failed (%v); falling back to HTTP", terr)
+				useHTTPS = false
+			}
+		}
+
+		srv = &http.Server{
+			Handler:           webServer.WrapWithSecurity(mux),
+			ReadHeaderTimeout: 15 * time.Second,
+			WriteTimeout:      0, // No write timeout so long streams and large LAN ZIM downloads never cut off
+			IdleTimeout:       60 * time.Second,
+		}
+
+		curSrv := srv
+		curLn := ln
+		curHTTPS := useHTTPS
+		curPort := port
 		go func() {
-			time.Sleep(150 * time.Millisecond)
-			log.Printf("[Ark] Opening %s in your default browser...", homeURL)
-			openBrowser(homeURL)
+			scheme := "http"
+			if curHTTPS {
+				scheme = "https"
+			}
+			log.Printf("[Ark] Command Center listening on %s://0.0.0.0:%s", scheme, curPort)
+			var serveErr error
+			if curHTTPS {
+				serveErr = curSrv.ServeTLS(curLn, tlsCertPath, tlsKeyPath)
+			} else {
+				serveErr = curSrv.Serve(curLn)
+			}
+			if serveErr != nil && serveErr != http.ErrServerClosed {
+				log.Printf("[Ark] HTTP server error: %v (initiating clean restart/shutdown)", serveErr)
+				triggerStop()
+			}
 		}()
+
+		if firstBoot && openUI {
+			scheme := "http"
+			if useHTTPS {
+				scheme = "https"
+			}
+			homeURL := fmt.Sprintf("%s://localhost:%s/", scheme, port)
+			go func() {
+				time.Sleep(150 * time.Millisecond)
+				log.Printf("[Ark] Opening %s in your default browser...", homeURL)
+				openBrowser(homeURL)
+			}()
+		}
+		firstBoot = false
+
+		stopTray = startTrayIcon(port, triggerStop)
+
+		select {
+		case <-restartChan:
+			log.Printf("[Ark] Restart requested; reloading HTTP/HTTPS server...")
+			stopTray()
+			rCtx, rCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			_ = srv.Shutdown(rCtx)
+			rCancel()
+			if savedPort := readSavedPort(dbPath); savedPort != "" {
+				port = savedPort
+			}
+			continue
+		case sig := <-sigChan:
+			stopTray()
+			log.Printf("[Ark] Received signal %v, initiating graceful shutdown...", sig)
+		}
+		break
 	}
-
-	registerConsoleCloseHandler(triggerStop, shutdownDone)
-	webServer.SetOnShutdown(triggerStop)
-	stopTray := startTrayIcon(port, triggerStop)
-	defer stopTray()
-
-	sig := <-sigChan
-	stopTray()
-	log.Printf("[Ark] Received signal %v, initiating graceful shutdown...", sig)
 	runCancel()
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 8*time.Second)

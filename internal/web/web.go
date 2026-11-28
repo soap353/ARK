@@ -274,13 +274,19 @@ type Server struct {
 	discoveredPeers sync.Map
 	peerByID        sync.Map
 	onShutdown      func()
+	onRestart       func()
 	lanRateLimiter  *ipRateLimiter
 	pinFailLimiter  *ipRateLimiter
 }
 
-// SetOnShutdown registers a callback used by /settings/restart and /settings/shutdown to trigger graceful exit.
+// SetOnShutdown registers a callback used by /settings/shutdown to trigger graceful exit.
 func (s *Server) SetOnShutdown(fn func()) {
 	s.onShutdown = fn
+}
+
+// SetOnRestart registers a callback used by /settings/restart to reload the HTTP/HTTPS listener in-process.
+func (s *Server) SetOnRestart(fn func()) {
+	s.onRestart = fn
 }
 
 // NewServer initializes templates and returns a configured Server
