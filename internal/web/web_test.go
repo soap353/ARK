@@ -1696,15 +1696,16 @@ func TestAskAIFederatedFeaturesAndStreaming(t *testing.T) {
 		}
 	}
 
-	// #5 & #6 ZIM reader includes #ark-ask-link and selection popover (Explain/Summarize/Translate -> :5000)
+	// #5 ZIM reader includes #ark-ask-link and excludes text-selection popover
 	req = httptest.NewRequest(http.MethodGet, "/read/zim/mini_wiki/C/Main_Page", nil)
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	zimHTML := w.Body.String()
-	for _, want := range []string{`id="ark-ask-link"`, `ark-sel-popover`, `Explain`, `Summarize`, `Translate`, `:5000/?source=auto&target=en`} {
-		if !strings.Contains(zimHTML, want) {
-			t.Errorf("expected ZIM page HTML to contain %q", want)
-		}
+	if !strings.Contains(zimHTML, `id="ark-ask-link"`) {
+		t.Errorf("expected ZIM page HTML to contain id=\"ark-ask-link\"")
+	}
+	if strings.Contains(zimHTML, `ark-sel-popover`) {
+		t.Errorf("expected ZIM page HTML not to contain ark-sel-popover")
 	}
 
 	// #7 Map Haversine context & action validation
