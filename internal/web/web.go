@@ -498,8 +498,6 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/ai/index-article", s.localOnly(s.handleAPIAIIndexArticle))
 	mux.HandleFunc("/api/ai/knowledge/remove", s.localOnly(s.handleAPIAIKnowledgeRemove))
 	mux.HandleFunc("/api/ai/models", s.handleAPIAIModels)
-	mux.HandleFunc("/api/ai/models/pull", s.localOnly(s.handleAPIAIModelPull))
-	mux.HandleFunc("/api/ai/models/delete", s.localOnly(s.handleAPIAIModelDelete))
 	mux.HandleFunc("/api/ai/models/select", s.localOnly(s.handleAPIAIModelSelect))
 	mux.HandleFunc("/api/maps/extract", s.localOnly(s.handleAPIMapsExtract))
 	mux.HandleFunc("/api/maps/pins", s.handleAPIMapPins)

@@ -116,54 +116,6 @@ func (s *Server) handleAPIAIModels(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleAPIAIModelPull(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
-		return
-	}
-	model := strings.TrimSpace(r.FormValue("model"))
-	if model == "" {
-		redirectWithQuery(w, r, "/ask", "err", "Enter a model name (e.g. llama3.2:3b)")
-		return
-	}
-	serverURL := s.fetchSettings()["ai_server_url"]
-
-	if s.queue != nil {
-		metaBytes, _ := json.Marshal(jobs.JobMetadata{FileName: serverURL})
-		err := s.queue.Submit(r.Context(), &jobs.Job{
-			ID:          fmt.Sprintf("job-ollama-%d", time.Now().UnixNano()),
-			Type:        jobs.TypeOllamaPull,
-			Target:      model,
-			Status:      jobs.StatusPending,
-			Progress:    0,
-			ProgressMsg: "Queued Ollama pull for " + model,
-			Metadata:    string(metaBytes),
-		})
-		if err != nil {
-			redirectWithQuery(w, r, "/ask", "err", "Failed to queue pull: "+err.Error())
-			return
-		}
-		http.Redirect(w, r, "/system", http.StatusSeeOther)
-		return
-	}
-	if err := ai.PullOllamaModel(r.Context(), serverURL, model, nil); err != nil {
-		redirectWithQuery(w, r, "/ask", "err", "Pull failed: "+err.Error())
-		return
-	}
-	redirectWithQuery(w, r, "/ask", "msg", "Pulled model "+model)
-}
-
-func (s *Server) handleAPIAIModelDelete(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
-		return
-	}
-	model := strings.TrimSpace(r.FormValue("model"))
-	if err := ai.DeleteOllamaModel(r.Context(), s.fetchSettings()["ai_server_url"], model); err != nil {
-		redirectWithQuery(w, r, "/ask", "err", "Delete model failed: "+err.Error())
-		return
-	}
-	redirectWithQuery(w, r, "/ask", "msg", "Deleted model "+model)
-}
-
 func (s *Server) handleAPIAIModelSelect(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return

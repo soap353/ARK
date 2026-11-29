@@ -460,7 +460,6 @@ func runServer(args []string) {
 	_ = jobStore.ClearCompleted(context.Background())
 	queueMgr := jobs.NewQueueManager(jobStore, jobs.DefaultQueueConfig())
 	queueMgr.RegisterRunner(jobs.TypeIndex, &ai.IndexJobRunner{DB: db})
-	queueMgr.RegisterRunner(jobs.TypeOllamaPull, &ai.OllamaPullRunner{})
 	queueMgr.RegisterRunner(jobs.TypeUSB, jobs.NewUSBRunner(dataDir, func(ctx context.Context, imageNames []string, out io.Writer) error {
 		if dockerCli == nil {
 			return fmt.Errorf("docker unavailable to export images")

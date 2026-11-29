@@ -21,7 +21,6 @@ const (
 	TypeDrugLabels = "druglabels"
 	TypeUSB        = "usb"
 	TypeMapExtract = "map_extract"
-	TypeOllamaPull = "ollama_pull"
 )
 
 // Standard Job Statuses.
@@ -245,7 +244,7 @@ downloadLoop:
 	for {
 		select {
 		case qm.downloadSem <- struct{}{}:
-			job, err := qm.store.AcquireNextPending(ctx, []string{TypeDownload, TypePreset, TypeDrugLabels, TypeMapExtract, TypeOllamaPull})
+			job, err := qm.store.AcquireNextPending(ctx, []string{TypeDownload, TypePreset, TypeDrugLabels, TypeMapExtract})
 			if err != nil || job == nil {
 				<-qm.downloadSem
 				break downloadLoop

@@ -14,8 +14,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"ark/internal/jobs"
 )
 
 var (
@@ -740,95 +738,4 @@ func ListOllamaModels(ctx context.Context, serverURL string) ([]OllamaModel, err
 		})
 	}
 	return out, nil
-}
-
-// PullOllamaModel downloads a model from the Ollama registry with streaming progress callbacks.
-func PullOllamaModel(ctx context.Context, serverURL, model string, onProgress func(pct float64, status string, completed, total int64)) error {
-	base := normalizeOllamaBase(serverURL)
-	body, _ := json.Marshal(map[string]any{
-		"name":   strings.TrimSpace(model),
-		"stream": true,
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/pull", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := sharedStreamClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("ollama /api/pull status %d", resp.StatusCode)
-	}
-
-	scanner := bufio.NewScanner(resp.Body)
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		var chunk struct {
-			Status    string `json:"status"`
-			Error     string `json:"error"`
-			Total     int64  `json:"total"`
-			Completed int64  `json:"completed"`
-		}
-		if err := json.Unmarshal(scanner.Bytes(), &chunk); err != nil {
-			continue
-		}
-		if chunk.Error != "" {
-			return fmt.Errorf("ollama pull error: %s", chunk.Error)
-		}
-		pct := 0.0
-		if chunk.Total > 0 {
-			pct = (float64(chunk.Completed) / float64(chunk.Total)) * 100.0
-		}
-		if onProgress != nil {
-			onProgress(pct, chunk.Status, chunk.Completed, chunk.Total)
-		}
-	}
-	return scanner.Err()
-}
-
-// DeleteOllamaModel deletes an installed model via Ollama's /api/delete API.
-func DeleteOllamaModel(ctx context.Context, serverURL, model string) error {
-	base := normalizeOllamaBase(serverURL)
-	body, _ := json.Marshal(map[string]string{"name": strings.TrimSpace(model)})
-	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, base+"/api/delete", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := sharedOllamaClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("ollama /api/delete status %d", resp.StatusCode)
-	}
-	return nil
-}
-
-// OllamaPullRunner implements jobs.Runner for pulling Ollama models with live progress.
-type OllamaPullRunner struct{}
-
-// Run executes `POST /api/pull` against the AI server URL stored in metadata FileName.
-func (r *OllamaPullRunner) Run(ctx context.Context, job *jobs.Job, progress jobs.ProgressFunc) error {
-	meta := jobs.ParseMetadata(job.Metadata)
-	if progress != nil {
-		progress(2, "Starting Ollama pull for "+job.Target+"...", 0, 0, 0)
-	}
-	err := PullOllamaModel(ctx, meta.FileName, job.Target, func(pct float64, status string, completed, total int64) {
-		if progress != nil {
-			progress(pct, status, completed, total, 0)
-		}
-	})
-	if err != nil {
-		return err
-	}
-	if progress != nil {
-		progress(100, "Model ready: "+job.Target, 0, 0, 0)
-	}
-	return nil
 }
