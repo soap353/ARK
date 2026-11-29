@@ -104,10 +104,9 @@
         </div>
         <div style="flex:1;min-width:160px;">
           <label for="mesh-tx-to" class="form-label" style="font-size:12px;margin-bottom:0.2rem;">To / Destination</label>
-          <input type="text" id="mesh-tx-to" list="mesh-dest-list" class="form-control" value="^all" placeholder="^all (Everyone) or !nodeid" aria-label="Destination node" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;">
-          <datalist id="mesh-dest-list">
-            <option value="^all">Everyone (^all)</option>
-          </datalist>
+          <select id="mesh-tx-to" class="form-control" aria-label="Destination node" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;">
+            <option value="^all" selected>^all (Everyone)</option>
+          </select>
         </div>
         <span id="mesh-byte-counter" class="secondary-text tabular" style="font-size:12px;padding-bottom:0.45rem;">0 / 228 B</span>
       </div>
@@ -357,13 +356,23 @@
     });
 
     var tbody = document.getElementById('mesh-nodes-tbody');
-    var dl = document.getElementById('mesh-dest-list');
-    if (dl) {
-      var opts = '<option value="^all">Everyone (^all)</option>';
+    var toSel = document.getElementById('mesh-tx-to');
+    if (toSel) {
+      var curTo = toSel.value || '^all';
+      var opts = '<option value="^all">^all (Everyone)</option>';
+      var hasCur = (curTo === '^all');
       (lastState.nodes || []).forEach(function(n) {
-        if (n && n.node_id) opts += '<option value="' + esc(n.node_id) + '">' + esc((n.long_name || n.short_name || n.node_id) + ' (' + n.node_id + ')') + '</option>';
+        if (!n || !n.node_id) return;
+        var nm = n.long_name || n.short_name || '';
+        var label = nm && nm !== n.node_id ? (n.node_id + ' (' + nm + ')') : n.node_id;
+        if (n.node_id === curTo) hasCur = true;
+        opts += '<option value="' + esc(n.node_id) + '">' + esc(label) + '</option>';
       });
-      dl.innerHTML = opts;
+      if (!hasCur && curTo) {
+        opts += '<option value="' + esc(curTo) + '">' + esc(curTo) + '</option>';
+      }
+      toSel.innerHTML = opts;
+      toSel.value = curTo;
     }
     if (!tbody) return;
     if (nodes.length === 0) {
@@ -423,7 +432,16 @@
       if (to) to.value = '^all';
     } else if (key.indexOf('dm:') === 0) {
       var to2 = document.getElementById('mesh-tx-to');
-      if (to2) to2.value = key.slice(3);
+      if (to2) {
+        var targetId = key.slice(3);
+        if (!Array.from(to2.options).some(function(o) { return o.value === targetId; })) {
+          var opt = document.createElement('option');
+          opt.value = targetId;
+          opt.textContent = targetId;
+          to2.appendChild(opt);
+        }
+        to2.value = targetId;
+      }
     }
     loadState();
   };
