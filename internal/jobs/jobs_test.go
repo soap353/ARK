@@ -10,11 +10,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"ark/internal/kiwix"
 	_ "modernc.org/sqlite"
 )
 
@@ -364,5 +366,37 @@ func TestAria2cRunnerMultiMirrorMeta4AndClearCompleted(t *testing.T) {
 	counts, _ := store.CountByStatus(ctx)
 	if counts[StatusDone] != 0 || counts[StatusPending] != 1 {
 		t.Errorf("expected done=0 and pending=1 after ClearCompleted, got %+v", counts)
+	}
+}
+
+func TestFindInstalledArchiveSkipsExistingDatedVersions(t *testing.T) {
+	dir := t.TempDir()
+	installed := filepath.Join(dir, "wikibooks_en_all_maxi_2026-10.zim")
+	if err := os.WriteFile(installed, []byte("zim-data"), 0644); err != nil {
+		t.Fatalf("write zim: %v", err)
+	}
+	// .part file must NOT count as installed
+	if err := os.WriteFile(filepath.Join(dir, "wikipedia_en_top_mini_2026-11.zim.part"), []byte("partial"), 0644); err != nil {
+		t.Fatalf("write part: %v", err)
+	}
+
+	got, ok := findInstalledArchive(dir, "wikibooks_en_all_maxi_2026-11.zim", "wikibooks_en_all_maxi")
+	if !ok || got != installed {
+		t.Fatalf("expected existing dated archive %q to match newer date, got ok=%v path=%q", installed, ok, got)
+	}
+	if _, ok := findInstalledArchive(dir, "wikipedia_en_top_mini_2026-11.zim", "wikipedia_en_top_mini"); ok {
+		t.Fatalf("expected .part file not to be treated as installed")
+	}
+
+	// All Wikibooks presets in Get Content must use wikibooks_en_all_maxi (with images), never nopic.
+	for _, col := range kiwix.GetArkCollections() {
+		for _, tier := range col.Tiers {
+			for _, res := range tier.Resources {
+				if strings.Contains(strings.ToLower(res.KiwixQuery+res.FallbackURL), "wikibooks") &&
+					!strings.Contains(strings.ToLower(res.KiwixQuery+res.FallbackURL), "maxi") {
+					t.Errorf("collection %s tier %s still uses non-maxi wikibooks: %+v", col.Slug, tier.Slug, res)
+				}
+			}
+		}
 	}
 }

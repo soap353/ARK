@@ -418,16 +418,16 @@ func GetArkCollections() []ArkCollection {
 			Slug:        "education",
 			Name:        "Education & Reference",
 			Description: "Encyclopedias, textbooks, tutorials, and educational videos for self-directed learning.",
-			SizeRange:   "3 GB - 46.4 GB",
+			SizeRange:   "5.3 GB - 41.1 GB",
 			Tiers: []ArkTier{
 				{
 					Slug:        "education-essential",
 					Name:        "Essential",
-					Description: "Core reference materials - open textbooks and essential educational content. Lightweight, text-focused.",
-					SizeLabel:   "3 GB",
+					Description: "Core reference materials - illustrated open textbooks and essential educational content.",
+					SizeLabel:   "5.3 GB",
 					Recommended: true,
 					Resources: []ContentResource{
-						zimRes("wikibooks_en_all_nopic", "Wikibooks", "Open-content textbooks across subjects (text-focused)", "https://download.kiwix.org/zim/wikibooks/wikibooks_en_all_nopic_2026-10.zim", 3100),
+						zimRes("wikibooks_en_all_maxi", "Wikibooks (With Images)", "Illustrated open-content textbooks across subjects", "https://download.kiwix.org/zim/wikibooks/wikibooks_en_all_maxi_2026-10.zim", 5400),
 					},
 				},
 				{
@@ -449,10 +449,10 @@ func GetArkCollections() []ArkCollection {
 					Slug:         "education-comprehensive",
 					Name:         "Comprehensive",
 					Description:  "Complete educational library with enhanced textbooks and TED talks. Includes Standard.",
-					SizeLabel:    "46.4 GB",
+					SizeLabel:    "41.1 GB",
 					IncludesTier: "education-standard",
 					Resources: []ContentResource{
-						zimRes("wikibooks_en_all_maxi", "Wikibooks (With Images)", "Illustrated open textbooks", "https://download.kiwix.org/zim/wikibooks/wikibooks_en_all_maxi_2026-10.zim", 5400),
+
 						zimRes("ted_mul_ted-conference", "TED Conference", "Full library of TED conference talks", "https://download.kiwix.org/zim/ted/ted_mul_ted-conference_2026-09.zim", 18136),
 						zimRes("libretexts.org_en_human", "LibreTexts Humanities", "History, literature, and humanities textbooks", "https://download.kiwix.org/zim/libretexts/libretexts.org_en_human_2025-01.zim", 3730),
 						zimRes("libretexts.org_en_geo", "LibreTexts Geosciences", "Earth science, geology, and climate texts", "https://download.kiwix.org/zim/libretexts/libretexts.org_en_geo_2026-01.zim", 1127),

@@ -182,11 +182,10 @@ func (r *Aria2cRunner) runResourcePack(ctx context.Context, job *Job, meta JobMe
 		}
 
 		fileName := fileNameFromURL(dlURL)
-		targetPath := filepath.Join(destDir, fileName)
-		if fi, err := os.Stat(targetPath); err == nil && fi.Size() > 0 {
+		if existingPath, ok := findInstalledArchive(destDir, fileName, res.KiwixQuery); ok {
 			completedAny = true
-			if res.Kind == "zim" || strings.HasSuffix(strings.ToLower(fileName), ".zim") {
-				r.registerDownloadedZIM(ctx, destDir, targetPath, res.Title, res.Description)
+			if res.Kind == "zim" || strings.HasSuffix(strings.ToLower(existingPath), ".zim") {
+				r.registerDownloadedZIM(ctx, destDir, existingPath, res.Title, res.Description)
 			}
 			if progress != nil {
 				progress(basePct+spanPct, fmt.Sprintf("[%d/%d] Already installed: %s", idx+1, total, res.Title), 0, 0, 0)
@@ -257,6 +256,59 @@ func (r *Aria2cRunner) downloadSingleURL(ctx context.Context, job *Job, meta Job
 		r.registerDownloadedZIM(ctx, outputDir, filepath.Join(outputDir, fileName), "", "")
 	}
 	return nil
+}
+
+func stripArchiveDateSuffix(name string) string {
+	low := strings.ToLower(strings.TrimSpace(name))
+	ext := filepath.Ext(low)
+	stem := strings.TrimSuffix(low, ext)
+	// Strip trailing _YYYY-MM or _YYYY-MMa version tags (e.g. wikibooks_en_all_maxi_2026-10 -> wikibooks_en_all_maxi).
+	if idx := strings.LastIndexByte(stem, '_'); idx > 0 && len(stem)-idx >= 8 {
+		tail := stem[idx+1:]
+		if len(tail) >= 7 && tail[4] == '-' && tail[0] >= '0' && tail[0] <= '9' && tail[1] >= '0' && tail[1] <= '9' && tail[2] >= '0' && tail[2] <= '9' && tail[3] >= '0' && tail[3] <= '9' && tail[5] >= '0' && tail[5] <= '9' && tail[6] >= '0' && tail[6] <= '9' {
+			return stem[:idx]
+		}
+	}
+	return stem
+}
+
+// findInstalledArchive checks if fileName (or an equivalent dated version with the same base stem / KiwixQuery)
+// is already downloaded in destDir so packages never re-download existing archives.
+func findInstalledArchive(destDir, fileName, kiwixQuery string) (string, bool) {
+	exactPath := filepath.Join(destDir, fileName)
+	if fi, err := os.Stat(exactPath); err == nil && fi.Size() > 0 {
+		return exactPath, true
+	}
+	wantExt := strings.ToLower(filepath.Ext(fileName))
+	wantStem := stripArchiveDateSuffix(fileName)
+	wantQuery := strings.ToLower(strings.TrimSpace(kiwixQuery))
+
+	entries, err := os.ReadDir(destDir)
+	if err != nil {
+		return "", false
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		low := strings.ToLower(name)
+		if strings.HasSuffix(low, ".part") || strings.HasSuffix(low, ".aria2") {
+			continue
+		}
+		if wantExt != "" && filepath.Ext(low) != wantExt {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || info.Size() == 0 {
+			continue
+		}
+		stem := stripArchiveDateSuffix(low)
+		if (wantStem != "" && stem == wantStem) || (wantQuery != "" && stem == wantQuery) {
+			return filepath.Join(destDir, name), true
+		}
+	}
+	return "", false
 }
 
 func fileNameFromURL(rawURL string) string {
