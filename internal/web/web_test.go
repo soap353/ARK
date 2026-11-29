@@ -4383,16 +4383,19 @@ func TestMeshTracerouteTopologyAndLinkBudgetUI(t *testing.T) {
 		t.Errorf("missing expected topology edges (fwd=%v back=%v meshcore=%v): %+v", sawRelayEdge, sawBackEdge, sawMeshCoreEdge, resp.Edges)
 	}
 
-	// 4. Verify /mesh page renders topology graph & multi-protocol link budget UI offline
+	// 4. Verify /mesh page renders topology graph offline without link budget card
 	pageReq := httptest.NewRequest(http.MethodGet, "/mesh", nil)
 	pageReq.RemoteAddr = "127.0.0.1:12345"
 	pageW := httptest.NewRecorder()
 	mux.ServeHTTP(pageW, pageReq)
 	body := pageW.Body.String()
-	for _, want := range []string{`id="mesh-topo-svg"`, `id="mesh-linkbudget-card"`, `id="lb-preset"`, `MeshCore US/CA Narrow`, `Generic LoRa 433 MHz`, `meshRunTraceroute()`} {
+	for _, want := range []string{`id="mesh-topo-svg"`, `id="mesh-topo-card"`, `meshRunTraceroute()`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("expected /mesh to contain %q", want)
 		}
+	}
+	if strings.Contains(body, `id="mesh-linkbudget-card"`) {
+		t.Errorf("expected /mesh not to contain removed linkbudget card")
 	}
 	for _, cdn := range []string{"cdn.jsdelivr.net", "unpkg.com", "cdnjs.cloudflare.com"} {
 		if strings.Contains(body, cdn) {
