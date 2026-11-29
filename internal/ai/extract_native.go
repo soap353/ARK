@@ -26,7 +26,21 @@ const (
 	maxZimArticles  = 120000
 	maxDocTextRunes = 32000
 	minArticleChars = 60
-	maxClusterBytes = 64 * 1024 * 1024
+	maxClusterBytes = 128 * 1024 * 1024
+	maxPDFPages     = 500
+	pdfPagesPerDoc  = 10
+	maxEPUBChapters = 500
+)
+
+type zimMimeKind uint8
+
+const (
+	zimMimeNone zimMimeKind = iota
+	zimMimeHTML
+	zimMimeText
+	zimMimePDF
+	zimMimeEPUB
+	zimMimeVTT
 )
 
 func htmlToPlainText(raw, fallbackTitle string, maxRunes int) (title, text string) {
@@ -72,6 +86,7 @@ type zimEntry struct {
 	Title   string
 	Cluster uint32
 	Blob    uint32
+	Kind    zimMimeKind
 }
 
 // ReadZIMHeader decodes the 80-byte OpenZIM file header.
@@ -101,12 +116,12 @@ func ReadZIMHeader(r io.ReadSeeker) (ZIMHeader, error) {
 	}, nil
 }
 
-func readZIMMimeTypes(r io.ReadSeeker, pos uint64) (map[uint16]bool, error) {
+func readZIMMimeTypes(r io.ReadSeeker, pos uint64) (map[uint16]zimMimeKind, error) {
 	if _, err := r.Seek(int64(pos), io.SeekStart); err != nil {
 		return nil, err
 	}
 	br := bufio.NewReaderSize(r, 8192)
-	htmlMimes := make(map[uint16]bool)
+	mimes := make(map[uint16]zimMimeKind)
 	for id := uint16(0); id < 1024; id++ {
 		s, err := br.ReadString(0)
 		if err != nil {
@@ -116,11 +131,20 @@ func readZIMMimeTypes(r io.ReadSeeker, pos uint64) (map[uint16]bool, error) {
 		if mt == "" {
 			break
 		}
-		if strings.HasPrefix(mt, "text/html") || strings.HasPrefix(mt, "text/plain") {
-			htmlMimes[id] = true
+		switch {
+		case strings.HasPrefix(mt, "text/html"), strings.HasPrefix(mt, "application/xhtml+xml"):
+			mimes[id] = zimMimeHTML
+		case strings.HasPrefix(mt, "text/plain"):
+			mimes[id] = zimMimeText
+		case strings.HasPrefix(mt, "application/pdf"):
+			mimes[id] = zimMimePDF
+		case strings.HasPrefix(mt, "application/epub+zip"):
+			mimes[id] = zimMimeEPUB
+		case strings.HasPrefix(mt, "text/vtt"):
+			mimes[id] = zimMimeVTT
 		}
 	}
-	return htmlMimes, nil
+	return mimes, nil
 }
 
 func readNullString(br *bufio.Reader) (string, error) {
@@ -152,12 +176,12 @@ func extractZIM(ctx context.Context, filePath string) ([]ExtractedDoc, error) {
 		return nil, fmt.Errorf("zim archive contains no articles")
 	}
 
-	htmlMimes, err := readZIMMimeTypes(f, hdr.MimeListPos)
+	mimeKinds, err := readZIMMimeTypes(f, hdr.MimeListPos)
 	if err != nil {
 		return nil, err
 	}
-	if len(htmlMimes) == 0 {
-		return nil, fmt.Errorf("no HTML or text mime types found in %s", filepath.Base(filePath))
+	if len(mimeKinds) == 0 {
+		return nil, fmt.Errorf("no extractable document mime types found in %s", filepath.Base(filePath))
 	}
 
 	urlPtrs := make([]uint64, hdr.ArticleCount)
@@ -214,7 +238,8 @@ func extractZIM(ctx context.Context, filePath string) ([]ExtractedDoc, error) {
 		curPos += 2
 		mimeID := binary.LittleEndian.Uint16(fixedBuf[0:2])
 		// Redirect (0xffff), linktarget (0xfffe), deleted (0xfffd)
-		if mimeID >= 0xfffd || !htmlMimes[mimeID] {
+		kind := mimeKinds[mimeID]
+		if mimeID >= 0xfffd || kind == zimMimeNone {
 			continue
 		}
 		if _, err := io.ReadFull(br, fixedBuf[2:16]); err != nil {
@@ -251,11 +276,12 @@ func extractZIM(ctx context.Context, filePath string) ([]ExtractedDoc, error) {
 			Title:   titleStr,
 			Cluster: clusterNum,
 			Blob:    blobNum,
+			Kind:    kind,
 		})
 	}
 
 	if len(candidates) == 0 {
-		return nil, fmt.Errorf("no extractable HTML articles found in %s", filepath.Base(filePath))
+		return nil, fmt.Errorf("no extractable articles or documents found in %s", filepath.Base(filePath))
 	}
 
 	// If archive exceeds maxZimArticles, sample evenly across all titles/clusters rather than stopping early.
@@ -319,18 +345,64 @@ func extractZIM(ctx context.Context, filePath string) ([]ExtractedDoc, error) {
 			continue
 		}
 		for _, entry := range byCluster[cid] {
+			if ctx.Err() != nil {
+				return docs, ctx.Err()
+			}
 			if int(entry.Blob) >= len(blobs) {
 				continue
 			}
-			_, plain := htmlToPlainText(string(blobs[entry.Blob]), entry.Title, maxDocTextRunes)
-			if len([]rune(plain)) < minArticleChars {
+			blob := blobs[entry.Blob]
+			if len(blob) == 0 {
 				continue
 			}
-			docs = append(docs, ExtractedDoc{
-				Path:  filePath + "#" + entry.URL,
-				Title: entry.Title,
-				Text:  plain,
-			})
+			entryPath := filePath + "#" + entry.URL
+			switch entry.Kind {
+			case zimMimeHTML:
+				_, plain := htmlToPlainText(string(blob), entry.Title, maxDocTextRunes)
+				if len([]rune(plain)) < minArticleChars {
+					continue
+				}
+				docs = append(docs, ExtractedDoc{
+					Path:  entryPath,
+					Title: entry.Title,
+					Text:  plain,
+				})
+			case zimMimeText:
+				lowerURL := strings.ToLower(entry.URL)
+				if strings.HasSuffix(lowerURL, ".handlebars") || strings.HasSuffix(lowerURL, ".hbs") ||
+					strings.HasSuffix(lowerURL, ".js") || strings.HasSuffix(lowerURL, ".css") ||
+					strings.HasSuffix(lowerURL, ".map") || strings.HasSuffix(lowerURL, ".json") {
+					continue
+				}
+				plain := strings.TrimSpace(multiNewline.ReplaceAllString(multiSpaceRe.ReplaceAllString(string(blob), " "), "\n\n"))
+				if runes := []rune(plain); len(runes) > maxDocTextRunes {
+					plain = string(runes[:maxDocTextRunes])
+				}
+				if len([]rune(plain)) < minArticleChars {
+					continue
+				}
+				docs = append(docs, ExtractedDoc{
+					Path:  entryPath,
+					Title: entry.Title,
+					Text:  plain,
+				})
+			case zimMimePDF:
+				pdfDocs := extractPDFBytes(ctx, blob, entryPath, entry.Title)
+				docs = append(docs, pdfDocs...)
+			case zimMimeEPUB:
+				epubDocs := extractEPUBBytes(ctx, blob, entryPath, entry.Title)
+				docs = append(docs, epubDocs...)
+			case zimMimeVTT:
+				plain := extractVTTBytes(blob)
+				if len([]rune(plain)) < minArticleChars {
+					continue
+				}
+				docs = append(docs, ExtractedDoc{
+					Path:  entryPath,
+					Title: entry.Title,
+					Text:  plain,
+				})
+			}
 		}
 	}
 
@@ -508,4 +580,175 @@ func extractPDF(ctx context.Context, filePath string) (docs []ExtractedDoc, err 
 		Title: strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath)),
 		Text:  fullText,
 	}}, nil
+}
+
+// extractPDFBytes extracts text from an in-memory PDF blob (such as a PDF stored inside a ZIM archive),
+// grouping pages into sections so entire manuals (up to maxPDFPages) are searchable.
+func extractPDFBytes(ctx context.Context, blob []byte, entryPath, baseTitle string) (docs []ExtractedDoc) {
+	defer func() {
+		_ = recover()
+	}()
+
+	r, err := pdf.NewReader(bytes.NewReader(blob), int64(len(blob)))
+	if err != nil {
+		return nil
+	}
+	numPages := r.NumPage()
+	if numPages <= 0 {
+		return nil
+	}
+	if numPages > maxPDFPages {
+		numPages = maxPDFPages
+	}
+	title := strings.TrimSpace(baseTitle)
+	if title == "" {
+		title = "PDF Document"
+	}
+
+	readPageText := func(p int) (txt string) {
+		defer func() { _ = recover() }()
+		page := r.Page(p)
+		if page.V.IsNull() {
+			return ""
+		}
+		t, perr := page.GetPlainText(nil)
+		if perr != nil {
+			return ""
+		}
+		return strings.TrimSpace(t)
+	}
+
+	for start := 1; start <= numPages; start += pdfPagesPerDoc {
+		if ctx.Err() != nil {
+			return docs
+		}
+		end := min(start+pdfPagesPerDoc-1, numPages)
+		var b strings.Builder
+		for p := start; p <= end; p++ {
+			if ctx.Err() != nil {
+				return docs
+			}
+			txt := readPageText(p)
+			if txt == "" {
+				continue
+			}
+			b.WriteString(txt)
+			b.WriteString("\n\n")
+		}
+		sectionText := strings.TrimSpace(multiNewline.ReplaceAllString(multiSpaceRe.ReplaceAllString(b.String(), " "), "\n\n"))
+		if len([]rune(sectionText)) < minArticleChars {
+			continue
+		}
+		secTitle := title
+		if numPages > pdfPagesPerDoc {
+			secTitle = fmt.Sprintf("%s (pp. %d–%d)", title, start, end)
+		}
+		docs = append(docs, ExtractedDoc{
+			Path:  entryPath,
+			Title: secTitle,
+			Text:  sectionText,
+		})
+	}
+	return docs
+}
+
+// extractEPUBBytes extracts HTML/XHTML chapters from an in-memory EPUB ZIP blob stored inside a ZIM archive.
+func extractEPUBBytes(ctx context.Context, blob []byte, entryPath, baseTitle string) []ExtractedDoc {
+	zr, err := zip.NewReader(bytes.NewReader(blob), int64(len(blob)))
+	if err != nil {
+		return nil
+	}
+	bookTitle := strings.TrimSpace(baseTitle)
+	var docs []ExtractedDoc
+	for _, zf := range zr.File {
+		if ctx.Err() != nil || len(docs) >= maxEPUBChapters {
+			break
+		}
+		lower := strings.ToLower(zf.Name)
+		if !strings.HasSuffix(lower, ".html") && !strings.HasSuffix(lower, ".xhtml") && !strings.HasSuffix(lower, ".htm") {
+			continue
+		}
+		rc, err := zf.Open()
+		if err != nil {
+			continue
+		}
+		b, readErr := io.ReadAll(io.LimitReader(rc, 2*1024*1024))
+		rc.Close()
+		if readErr != nil {
+			continue
+		}
+		chTitle, plain := htmlToPlainText(string(b), filepath.Base(zf.Name), maxDocTextRunes)
+		if len([]rune(plain)) < minArticleChars {
+			continue
+		}
+		displayTitle := chTitle
+		if bookTitle != "" && chTitle != "" && !strings.Contains(strings.ToLower(chTitle), strings.ToLower(bookTitle)) {
+			displayTitle = bookTitle + " — " + chTitle
+		} else if displayTitle == "" {
+			displayTitle = bookTitle
+		}
+		docs = append(docs, ExtractedDoc{
+			Path:  entryPath,
+			Title: displayTitle,
+			Text:  plain,
+		})
+	}
+	return docs
+}
+
+// extractVTTBytes strips WebVTT headers, cue timestamps, and formatting tags into clean transcript prose.
+func extractVTTBytes(blob []byte) string {
+	var b strings.Builder
+	sc := bufio.NewScanner(bytes.NewReader(blob))
+	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	inNote := false
+	prevLine := ""
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			inNote = false
+			continue
+		}
+		if inNote {
+			continue
+		}
+		if strings.HasPrefix(line, "WEBVTT") || strings.HasPrefix(line, "Kind:") || strings.HasPrefix(line, "Language:") || strings.HasPrefix(line, "STYLE") {
+			continue
+		}
+		if strings.HasPrefix(line, "NOTE") {
+			inNote = true
+			continue
+		}
+		if strings.Contains(line, "-->") {
+			continue
+		}
+		// Skip pure numeric cue identifiers
+		isNum := true
+		for _, ch := range line {
+			if ch < '0' || ch > '9' {
+				isNum = false
+				break
+			}
+		}
+		if isNum {
+			continue
+		}
+		cleaned := strings.TrimSpace(html.UnescapeString(htmlTagRe.ReplaceAllString(line, "")))
+		if cleaned == "" || cleaned == prevLine {
+			continue
+		}
+		prevLine = cleaned
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(cleaned)
+		if b.Len() >= maxDocTextRunes*2 {
+			break
+		}
+	}
+	out := strings.TrimSpace(multiSpaceRe.ReplaceAllString(b.String(), " "))
+	if runes := []rune(out); len(runes) > maxDocTextRunes {
+		out = string(runes[:maxDocTextRunes])
+	}
+	return out
 }

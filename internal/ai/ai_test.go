@@ -379,3 +379,50 @@ func TestIndexArchiveDocsDoesNotDeadlockSingleConnPool(t *testing.T) {
 		t.Fatalf("expected 150 chunks and >=2 progress callbacks, got n=%d calls=%d", n, progressCalls)
 	}
 }
+
+func TestExtractVTTAndEmbeddedEPUBAndRealZIMs(t *testing.T) {
+	vtt := []byte("WEBVTT\nKind: captions\nLanguage: en\n\nNOTE ignore this\n\n1\n00:00:01.000 --> 00:00:03.000\n<v Speaker>Hello world,</v>\n\n2\n00:00:03.000 --> 00:00:05.000\nHello world,\nthis is a <i>clean</i> subtitle transcript for offline search indexing.\n")
+	gotVTT := extractVTTBytes(vtt)
+	if !strings.Contains(gotVTT, "Hello world,") || !strings.Contains(gotVTT, "clean subtitle transcript") || strings.Contains(gotVTT, "-->") || strings.Contains(gotVTT, "ignore this") {
+		t.Fatalf("unexpected VTT output: %q", gotVTT)
+	}
+
+	// Verify in-memory EPUB extraction
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	ch, _ := zw.Create("OEBPS/ch1.xhtml")
+	_, _ = ch.Write([]byte("<html><head><title>First Aid</title></head><body><p>" + strings.Repeat("Apply firm direct pressure with clean gauze to control severe bleeding. ", 3) + "</p></body></html>"))
+	_ = zw.Close()
+
+	epubDocs := extractEPUBBytes(t.Context(), buf.Bytes(), "/tmp/books.zim#book1.epub", "Field Manual")
+	if len(epubDocs) != 1 || !strings.Contains(epubDocs[0].Title, "Field Manual") || !strings.Contains(epubDocs[0].Text, "direct pressure") {
+		t.Fatalf("unexpected extractEPUBBytes output: %+v", epubDocs)
+	}
+
+	// Verify real local ZIMs if present in workspace data/zim/
+	zimDir := filepath.Join("..", "..", "data", "zim")
+	for _, name := range []string{
+		"zimgit-medicine_en_2024-08.zim",
+		"irp.fas.org_en_military-medicine_2026-10.zim",
+		"ted_mul_competition_2026-09.zim",
+		"gutenberg_en_lcc-pd_2026-11a.zim",
+	} {
+		fp := filepath.Join(zimDir, name)
+		if _, err := os.Stat(fp); err != nil {
+			continue
+		}
+		docs, err := ExtractFile(t.Context(), fp)
+		if err != nil {
+			t.Errorf("ExtractFile(%s) failed: %v", name, err)
+			continue
+		}
+		chunks := 0
+		for _, d := range docs {
+			chunks += len(ChunkText(d.Text, 3200, 300))
+		}
+		t.Logf("REAL ZIM %-46s -> docs=%4d chunks=%5d sample=%q", name, len(docs), chunks, docs[0].Title)
+		if chunks < 50 {
+			t.Errorf("expected >=50 chunks from %s, got %d", name, chunks)
+		}
+	}
+}

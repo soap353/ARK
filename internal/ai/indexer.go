@@ -408,7 +408,7 @@ func indexArchiveDocs(ctx context.Context, db *sql.DB, sourceType, sourcePath, t
 			displayTitle := itemTitle + " (" + archiveTitle + ")"
 			chunks := ChunkText(doc.Text, 3200, 300)
 			for ci, chunkText := range chunks {
-				chunkID := deterministicChunkID(fmt.Sprintf("%s#%s#%d", sourcePath, doc.Path, ci))
+				chunkID := deterministicChunkID(fmt.Sprintf("%s#%s#%d#%d", sourcePath, doc.Path, totalChunks, ci))
 				if _, err := stmtChunk.ExecContext(ctx, chunkID, docID, doc.Path, displayTitle, totalChunks, chunkText, archiveHash); err != nil {
 					stmtFTS.Close()
 					stmtChunk.Close()
