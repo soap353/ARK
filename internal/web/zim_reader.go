@@ -790,8 +790,8 @@ func (a *zimArchive) searchLargeZIMByTitlePtr(q string, terms []string, limit in
 }
 
 const (
-	maxFlatTitlesPerArchive = 24 << 20 // 24 MiB cap per archive (fits ~450k Wikipedia titles)
-	maxFlatTitlesGlobal     = 32 << 20 // 32 MiB total RAM budget across all open ZIMs
+	maxFlatTitlesPerArchive = 48 << 20 // 48 MiB cap per archive (fits full 877k wikipedia_en_top_mini)
+	maxFlatTitlesGlobal     = 64 << 20 // 64 MiB total RAM budget across all open ZIMs
 )
 
 func evictFlatTitleCaches(keep *zimArchive) {
