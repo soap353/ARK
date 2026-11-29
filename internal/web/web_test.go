@@ -4143,3 +4143,154 @@ func TestAdminIPsHostOnlyPeerDownloadAndAISettingsFix(t *testing.T) {
 		t.Errorf("expected revoked IP /system to be 403, got %d", sysAfterW.Code)
 	}
 }
+
+func TestMeshUpgradesHistoryOutboxExportAndSidebar(t *testing.T) {
+	tmpDir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(tmpDir, "mesh_upgrades.db"))
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	_, _ = db.Exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`)
+
+	srv, err := NewServer(db, tmpDir)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	mux := http.NewServeMux()
+	if err := srv.RegisterRoutes(mux); err != nil {
+		t.Fatalf("RegisterRoutes: %v", err)
+	}
+
+	// 1. Sidebar includes Mesh link with unread badge & /static/mesh-engine.js
+	homeReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	homeReq.RemoteAddr = "127.0.0.1:12345"
+	homeW := httptest.NewRecorder()
+	mux.ServeHTTP(homeW, homeReq)
+	for _, want := range []string{`href="/mesh"`, `id="nav-mesh-badge"`, `id="nav-mesh-dot"`, `/static/mesh-engine.js`} {
+		if !strings.Contains(homeW.Body.String(), want) {
+			t.Errorf("expected Home layout to contain %q", want)
+		}
+	}
+
+	// 2. Post node with telemetry -> records node + history + GeoJSON
+	nForm := url.Values{
+		"node_id": {"!11223344"}, "short_name": {"OUT"}, "long_name": {"Outpost 1"},
+		"protocol": {"meshtastic"}, "lat": {"44.1234"}, "lng": {"-72.5678"},
+		"battery": {"88"}, "snr": {"6.5"}, "rssi": {"-92"}, "hops": {"1"}, "temp": {"19.5"},
+	}
+	nReq := httptest.NewRequest(http.MethodPost, "/api/mesh/node", strings.NewReader(nForm.Encode()))
+	nReq.RemoteAddr = "127.0.0.1:12345"
+	nReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	nW := httptest.NewRecorder()
+	mux.ServeHTTP(nW, nReq)
+	if nW.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/node status=%d: %s", nW.Code, nW.Body.String())
+	}
+
+	histW := httptest.NewRecorder()
+	mux.ServeHTTP(histW, httptest.NewRequest(http.MethodGet, "/api/mesh/node/history?node_id=!11223344", nil))
+	if histW.Code != http.StatusOK || !strings.Contains(histW.Body.String(), `"temp":19.5`) {
+		t.Errorf("expected node history with temp 19.5, got %d: %s", histW.Code, histW.Body.String())
+	}
+
+	geoW := httptest.NewRecorder()
+	mux.ServeHTTP(geoW, httptest.NewRequest(http.MethodGet, "/api/mesh/geojson", nil))
+	if geoW.Code != http.StatusOK || !strings.Contains(geoW.Body.String(), "Outpost 1") {
+		t.Errorf("expected /api/mesh/geojson to include Outpost 1, got %d: %s", geoW.Code, geoW.Body.String())
+	}
+
+	// 3. RX deduplication + unread count + mark-read
+	rxForm := url.Values{
+		"protocol": {"meshtastic"}, "direction": {"rx"}, "channel": {"0"},
+		"from_id": {"!11223344"}, "from_name": {"Outpost 1"}, "to_id": {"^all"},
+		"body": {"Supply drop arrived"}, "packet_id": {"999001"},
+	}
+	for i := 0; i < 2; i++ {
+		rReq := httptest.NewRequest(http.MethodPost, "/api/mesh/message", strings.NewReader(rxForm.Encode()))
+		rReq.RemoteAddr = "127.0.0.1:12345"
+		rReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rW := httptest.NewRecorder()
+		mux.ServeHTTP(rW, rReq)
+		if i == 1 && !strings.Contains(rW.Body.String(), `"duplicate":true`) {
+			t.Errorf("expected duplicate packet_id to be deduplicated, got %s", rW.Body.String())
+		}
+	}
+
+	unrW := httptest.NewRecorder()
+	mux.ServeHTTP(unrW, httptest.NewRequest(http.MethodGet, "/api/mesh/unread", nil))
+	if !strings.Contains(unrW.Body.String(), `"unread":1`) {
+		t.Errorf("expected unread=1, got %s", unrW.Body.String())
+	}
+
+	readReq := httptest.NewRequest(http.MethodPost, "/api/mesh/read", nil)
+	readReq.RemoteAddr = "127.0.0.1:12345"
+	readW := httptest.NewRecorder()
+	mux.ServeHTTP(readW, readReq)
+	if !strings.Contains(readW.Body.String(), `"unread":0`) {
+		t.Errorf("expected unread=0 after mark read, got %s", readW.Body.String())
+	}
+
+	// 4. TX delivery ACK status update
+	txForm := url.Values{
+		"protocol": {"meshtastic"}, "direction": {"tx"}, "channel": {"0"},
+		"from_id": {"!aabbccdd"}, "from_name": {"This Node"}, "to_id": {"!11223344"},
+		"body": {"Copy that"}, "packet_id": {"777888"}, "status": {"sent"},
+	}
+	txReq := httptest.NewRequest(http.MethodPost, "/api/mesh/message", strings.NewReader(txForm.Encode()))
+	txReq.RemoteAddr = "127.0.0.1:12345"
+	txReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	mux.ServeHTTP(httptest.NewRecorder(), txReq)
+
+	ackForm := url.Values{"packet_id": {"777888"}, "status": {"acked"}}
+	ackReq := httptest.NewRequest(http.MethodPost, "/api/mesh/message/status", strings.NewReader(ackForm.Encode()))
+	ackReq.RemoteAddr = "127.0.0.1:12345"
+	ackReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	ackW := httptest.NewRecorder()
+	mux.ServeHTTP(ackW, ackReq)
+	if !strings.Contains(ackW.Body.String(), `"updated":1`) {
+		t.Errorf("expected ACK status update=1, got %s", ackW.Body.String())
+	}
+
+	// 5. Admin IP remote send queue -> host outbox claim & ack
+	_, _ = db.Exec(`INSERT INTO lan_clients (ip, is_admin) VALUES ('192.168.1.77', 1)`)
+	sendForm := url.Values{"protocol": {"meshtastic"}, "channel": {"0"}, "to": {"^all"}, "body": {"Hello from tablet"}}
+	sendReq := httptest.NewRequest(http.MethodPost, "/api/mesh/send", strings.NewReader(sendForm.Encode()))
+	sendReq.RemoteAddr = "192.168.1.77:54321"
+	sendReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	sendW := httptest.NewRecorder()
+	mux.ServeHTTP(sendW, sendReq)
+	if sendW.Code != http.StatusOK || !strings.Contains(sendW.Body.String(), `"ok":true`) {
+		t.Fatalf("expected admin /api/mesh/send 200, got %d: %s", sendW.Code, sendW.Body.String())
+	}
+
+	// Admin IP cannot poll host-only outbox
+	obAdminReq := httptest.NewRequest(http.MethodGet, "/api/mesh/outbox?connected=1", nil)
+	obAdminReq.RemoteAddr = "192.168.1.77:54322"
+	obAdminW := httptest.NewRecorder()
+	mux.ServeHTTP(obAdminW, obAdminReq)
+	if obAdminW.Code != http.StatusForbidden {
+		t.Errorf("expected admin IP /api/mesh/outbox to return 403, got %d", obAdminW.Code)
+	}
+
+	// Host claims pending outbox item
+	obHostReq := httptest.NewRequest(http.MethodGet, "/api/mesh/outbox?connected=1", nil)
+	obHostReq.RemoteAddr = "127.0.0.1:12345"
+	obHostW := httptest.NewRecorder()
+	mux.ServeHTTP(obHostW, obHostReq)
+	if obHostW.Code != http.StatusOK || !strings.Contains(obHostW.Body.String(), "Hello from tablet") {
+		t.Errorf("expected host /api/mesh/outbox to claim queued message, got %d: %s", obHostW.Code, obHostW.Body.String())
+	}
+
+	// 6. CSV & GPX exports
+	for _, expURL := range []string{"/api/mesh/export?kind=messages&format=csv", "/api/mesh/export?kind=nodes&format=gpx"} {
+		eReq := httptest.NewRequest(http.MethodGet, expURL, nil)
+		eReq.RemoteAddr = "127.0.0.1:12345"
+		eW := httptest.NewRecorder()
+		mux.ServeHTTP(eW, eReq)
+		if eW.Code != http.StatusOK || eW.Body.Len() == 0 {
+			t.Errorf("expected export %s to return 200 non-empty, got %d", expURL, eW.Code)
+		}
+	}
+}

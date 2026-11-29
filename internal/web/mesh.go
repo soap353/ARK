@@ -1,42 +1,104 @@
-// Offline LoRa mesh radio page (/mesh), message persistence, and serial/USB device status APIs.
+// Offline LoRa mesh radio page (/mesh): message/node persistence, delivery status, unread tracking,
+// node health history, remote send queue (admin IPs -> host radio), AI helpers, GeoJSON/CSV/GPX export.
 package web
 
 import (
+	"context"
+	"database/sql"
+	"encoding/csv"
 	"fmt"
+	"html"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
+	"unicode/utf8"
+
+	"ark/internal/ai"
+)
+
+const (
+	meshTimeLayout      = "2006-01-02 15:04:05"
+	meshMaxMessages     = 5000
+	meshHistoryKeepDays = 30
+	meshOutboxTTL       = 10 * time.Minute
+	meshHostFreshWindow = 12 * time.Second
+	meshHistoryMinGap   = 60 * time.Second
+)
+
+var (
+	meshMu        sync.Mutex
+	meshHostSeen  time.Time
+	meshHostConn  bool
+	meshInserts   atomic.Int64
+	meshAlterOnce sync.Once
 )
 
 // MeshMessageView represents a persisted LoRa / Meshtastic / MeshCore message.
 type MeshMessageView struct {
-	ID         string  `json:"id"`
-	Protocol   string  `json:"protocol"`
-	Direction  string  `json:"direction"` // "rx" or "tx"
-	Channel    string  `json:"channel"`
-	FromID     string  `json:"from_id"`
-	FromName   string  `json:"from_name"`
-	ToID       string  `json:"to_id"`
-	Body       string  `json:"body"`
-	SNR        float64 `json:"snr"`
-	RSSI       int     `json:"rssi"`
-	CreatedAt  string  `json:"created_at"`
+	ID        string  `json:"id"`
+	Protocol  string  `json:"protocol"`
+	Direction string  `json:"direction"` // "rx" or "tx"
+	Channel   string  `json:"channel"`
+	FromID    string  `json:"from_id"`
+	FromName  string  `json:"from_name"`
+	ToID      string  `json:"to_id"`
+	Body      string  `json:"body"`
+	SNR       float64 `json:"snr"`
+	RSSI      int     `json:"rssi"`
+	PacketID  string  `json:"packet_id"`
+	Status    string  `json:"status"` // tx: "sent" | "acked" | "failed"; rx: ""
+	Unread    bool    `json:"unread"`
+	CreatedAt string  `json:"created_at"`
 }
 
 // MeshNodeView represents a discovered LoRa / Meshtastic / MeshCore radio node.
 type MeshNodeView struct {
-	NodeID    string  `json:"node_id"`
-	ShortName string  `json:"short_name"`
-	LongName  string  `json:"long_name"`
-	Hardware  string  `json:"hardware"`
-	Protocol  string  `json:"protocol"`
-	Lat       float64 `json:"lat"`
-	Lng       float64 `json:"lng"`
-	Battery   int     `json:"battery"`
-	SNR       float64 `json:"snr"`
-	RSSI      int     `json:"rssi"`
-	LastHeard string  `json:"last_heard"`
+	NodeID    string   `json:"node_id"`
+	ShortName string   `json:"short_name"`
+	LongName  string   `json:"long_name"`
+	Hardware  string   `json:"hardware"`
+	Protocol  string   `json:"protocol"`
+	Lat       float64  `json:"lat"`
+	Lng       float64  `json:"lng"`
+	Battery   int      `json:"battery"`
+	SNR       float64  `json:"snr"`
+	RSSI      int      `json:"rssi"`
+	Hops      int      `json:"hops"`
+	Voltage   float64  `json:"voltage"`
+	Temp      *float64 `json:"temp,omitempty"`
+	Humidity  *float64 `json:"humidity,omitempty"`
+	Pressure  *float64 `json:"pressure,omitempty"`
+	LastHeard string   `json:"last_heard"`
+}
+
+// MeshHistoryPoint is one time-series sample of a node's link/battery/position health.
+type MeshHistoryPoint struct {
+	TS       string   `json:"ts"`
+	SNR      float64  `json:"snr"`
+	RSSI     int      `json:"rssi"`
+	Battery  int      `json:"battery"`
+	Hops     int      `json:"hops"`
+	Lat      float64  `json:"lat"`
+	Lng      float64  `json:"lng"`
+	Voltage  float64  `json:"voltage"`
+	Temp     *float64 `json:"temp,omitempty"`
+	Humidity *float64 `json:"humidity,omitempty"`
+	Pressure *float64 `json:"pressure,omitempty"`
+}
+
+// MeshOutboxItem is a message queued by an admin client for transmission by the host's radio.
+type MeshOutboxItem struct {
+	ID        string `json:"id"`
+	Protocol  string `json:"protocol"`
+	Channel   string `json:"channel"`
+	ToID      string `json:"to_id"`
+	Body      string `json:"body"`
+	Status    string `json:"status"`
+	Error     string `json:"error,omitempty"`
+	CreatedAt string `json:"created_at"`
 }
 
 func (s *Server) ensureMeshTables() {
@@ -55,6 +117,9 @@ func (s *Server) ensureMeshTables() {
 			body TEXT NOT NULL DEFAULT '',
 			snr REAL NOT NULL DEFAULT 0,
 			rssi INTEGER NOT NULL DEFAULT 0,
+			packet_id TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL DEFAULT '',
+			is_read INTEGER NOT NULL DEFAULT 1,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
 		CREATE INDEX IF NOT EXISTS idx_mesh_messages_created ON mesh_messages(created_at DESC);
@@ -69,25 +134,103 @@ func (s *Server) ensureMeshTables() {
 			battery INTEGER NOT NULL DEFAULT -1,
 			snr REAL NOT NULL DEFAULT 0,
 			rssi INTEGER NOT NULL DEFAULT 0,
+			hops INTEGER NOT NULL DEFAULT -1,
+			voltage REAL NOT NULL DEFAULT 0,
+			temp REAL,
+			humidity REAL,
+			pressure REAL,
 			last_heard DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
+		CREATE TABLE IF NOT EXISTS mesh_node_history (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			node_id TEXT NOT NULL,
+			ts DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			snr REAL NOT NULL DEFAULT 0,
+			rssi INTEGER NOT NULL DEFAULT 0,
+			battery INTEGER NOT NULL DEFAULT -1,
+			hops INTEGER NOT NULL DEFAULT -1,
+			lat REAL NOT NULL DEFAULT 0,
+			lng REAL NOT NULL DEFAULT 0,
+			voltage REAL NOT NULL DEFAULT 0,
+			temp REAL,
+			humidity REAL,
+			pressure REAL
+		);
+		CREATE INDEX IF NOT EXISTS idx_mesh_hist_node_ts ON mesh_node_history(node_id, ts DESC);
+		CREATE TABLE IF NOT EXISTS mesh_outbox (
+			id TEXT PRIMARY KEY,
+			protocol TEXT NOT NULL DEFAULT 'meshtastic',
+			channel TEXT NOT NULL DEFAULT '0',
+			to_id TEXT NOT NULL DEFAULT '^all',
+			body TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL DEFAULT 'pending',
+			error TEXT NOT NULL DEFAULT '',
+			requested_by TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
 	`)
+	// Upgrade databases created by earlier Ark versions (errors for existing columns are expected).
+	meshAlterOnce.Do(func() {
+		for _, stmt := range []string{
+			`ALTER TABLE mesh_messages ADD COLUMN packet_id TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE mesh_messages ADD COLUMN status TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE mesh_messages ADD COLUMN is_read INTEGER NOT NULL DEFAULT 1`,
+			`ALTER TABLE mesh_nodes ADD COLUMN hops INTEGER NOT NULL DEFAULT -1`,
+			`ALTER TABLE mesh_nodes ADD COLUMN voltage REAL NOT NULL DEFAULT 0`,
+			`ALTER TABLE mesh_nodes ADD COLUMN temp REAL`,
+			`ALTER TABLE mesh_nodes ADD COLUMN humidity REAL`,
+			`ALTER TABLE mesh_nodes ADD COLUMN pressure REAL`,
+		} {
+			_, _ = s.db.Exec(stmt)
+		}
+	})
 }
 
-func (s *Server) listMeshMessages(limit int) []MeshMessageView {
+func escapeLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
+}
+
+// meshThreadWhere maps a client thread key ("ch:<n>" or "dm:<id>") to a SQL predicate.
+func meshThreadWhere(thread string) (string, []any) {
+	thread = strings.TrimSpace(thread)
+	switch {
+	case strings.HasPrefix(thread, "ch:"):
+		return `channel = ? AND (to_id = '^all' OR to_id = '')`, []any{strings.TrimPrefix(thread, "ch:")}
+	case strings.HasPrefix(thread, "dm:"):
+		id := strings.TrimPrefix(thread, "dm:")
+		return `(from_id = ? OR to_id = ?) AND to_id != '^all' AND to_id != ''`, []any{id, id}
+	}
+	return "", nil
+}
+
+func (s *Server) listMeshMessages(limit int, query, thread string) []MeshMessageView {
 	if s.db == nil {
 		return []MeshMessageView{}
 	}
-	if limit <= 0 || limit > 300 {
+	if limit <= 0 || limit > 500 {
 		limit = 150
 	}
 	s.ensureMeshTables()
-	rows, err := s.db.Query(`
-		SELECT id, protocol, direction, channel, from_id, from_name, to_id, body, snr, rssi, created_at
-		FROM mesh_messages
-		ORDER BY created_at DESC, rowid DESC
-		LIMIT ?
-	`, limit)
+	var where []string
+	var args []any
+	if q := strings.TrimSpace(query); q != "" {
+		like := "%" + escapeLike(q) + "%"
+		where = append(where, `(body LIKE ? ESCAPE '\' OR from_name LIKE ? ESCAPE '\' OR from_id LIKE ? ESCAPE '\')`)
+		args = append(args, like, like, like)
+	}
+	if tw, ta := meshThreadWhere(thread); tw != "" {
+		where = append(where, tw)
+		args = append(args, ta...)
+	}
+	sqlStr := `SELECT id, protocol, direction, channel, from_id, from_name, to_id, body, snr, rssi, packet_id, status, is_read, created_at FROM mesh_messages`
+	if len(where) > 0 {
+		sqlStr += ` WHERE ` + strings.Join(where, ` AND `)
+	}
+	sqlStr += ` ORDER BY created_at DESC, rowid DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := s.db.Query(sqlStr, args...)
 	if err != nil {
 		return []MeshMessageView{}
 	}
@@ -95,11 +238,21 @@ func (s *Server) listMeshMessages(limit int) []MeshMessageView {
 	out := make([]MeshMessageView, 0)
 	for rows.Next() {
 		var m MeshMessageView
-		if err := rows.Scan(&m.ID, &m.Protocol, &m.Direction, &m.Channel, &m.FromID, &m.FromName, &m.ToID, &m.Body, &m.SNR, &m.RSSI, &m.CreatedAt); err == nil {
+		var isRead int
+		if err := rows.Scan(&m.ID, &m.Protocol, &m.Direction, &m.Channel, &m.FromID, &m.FromName, &m.ToID, &m.Body, &m.SNR, &m.RSSI, &m.PacketID, &m.Status, &isRead, &m.CreatedAt); err == nil {
+			m.Unread = m.Direction == "rx" && isRead == 0
 			out = append(out, m)
 		}
 	}
 	return out
+}
+
+func nullFloatPtr(n sql.NullFloat64) *float64 {
+	if !n.Valid {
+		return nil
+	}
+	v := n.Float64
+	return &v
 }
 
 func (s *Server) listMeshNodes() []MeshNodeView {
@@ -108,7 +261,7 @@ func (s *Server) listMeshNodes() []MeshNodeView {
 	}
 	s.ensureMeshTables()
 	rows, err := s.db.Query(`
-		SELECT node_id, short_name, long_name, hardware, protocol, lat, lng, battery, snr, rssi, last_heard
+		SELECT node_id, short_name, long_name, hardware, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, humidity, pressure, last_heard
 		FROM mesh_nodes
 		ORDER BY last_heard DESC
 		LIMIT 200
@@ -120,18 +273,54 @@ func (s *Server) listMeshNodes() []MeshNodeView {
 	out := make([]MeshNodeView, 0)
 	for rows.Next() {
 		var n MeshNodeView
-		if err := rows.Scan(&n.NodeID, &n.ShortName, &n.LongName, &n.Hardware, &n.Protocol, &n.Lat, &n.Lng, &n.Battery, &n.SNR, &n.RSSI, &n.LastHeard); err == nil {
+		var temp, hum, pres sql.NullFloat64
+		if err := rows.Scan(&n.NodeID, &n.ShortName, &n.LongName, &n.Hardware, &n.Protocol, &n.Lat, &n.Lng, &n.Battery, &n.SNR, &n.RSSI, &n.Hops, &n.Voltage, &temp, &hum, &pres, &n.LastHeard); err == nil {
+			n.Temp, n.Humidity, n.Pressure = nullFloatPtr(temp), nullFloatPtr(hum), nullFloatPtr(pres)
 			out = append(out, n)
 		}
 	}
 	return out
 }
 
+func (s *Server) meshUnreadCount() int {
+	if s.db == nil {
+		return 0
+	}
+	s.ensureMeshTables()
+	var n int
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM mesh_messages WHERE direction = 'rx' AND is_read = 0`).Scan(&n)
+	return n
+}
+
+func (s *Server) meshOutboxPending() int {
+	if s.db == nil {
+		return 0
+	}
+	var n int
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM mesh_outbox WHERE status IN ('pending','sending')`).Scan(&n)
+	return n
+}
+
+func meshHostRadioOnline() bool {
+	meshMu.Lock()
+	defer meshMu.Unlock()
+	return meshHostConn && time.Since(meshHostSeen) < meshHostFreshWindow
+}
+
+func (s *Server) pruneMesh() {
+	if s.db == nil {
+		return
+	}
+	_, _ = s.db.Exec(`DELETE FROM mesh_messages WHERE rowid NOT IN (SELECT rowid FROM mesh_messages ORDER BY created_at DESC, rowid DESC LIMIT ?)`, meshMaxMessages)
+	_, _ = s.db.Exec(`DELETE FROM mesh_node_history WHERE ts < ?`, time.Now().AddDate(0, 0, -meshHistoryKeepDays).Format(meshTimeLayout))
+	_, _ = s.db.Exec(`DELETE FROM mesh_outbox WHERE status IN ('sent','failed') AND updated_at < ?`, time.Now().AddDate(0, 0, -7).Format(meshTimeLayout))
+}
+
 func (s *Server) handleMeshPage(w http.ResponseWriter, r *http.Request) {
 	s.ensureMeshTables()
 	data := PageData{
 		Title:        "Meshtastic / LoRa Bridge",
-		ActiveNav:    "apps",
+		ActiveNav:    "mesh",
 		SessionToken: s.sessionStart.Format(time.RFC3339),
 	}
 	s.render(w, r, "mesh.html", data)
@@ -142,11 +331,26 @@ func (s *Server) handleAPIMeshState(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	limit := 150
+	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 {
+		limit = v
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":       true,
-		"messages": s.listMeshMessages(150),
-		"nodes":    s.listMeshNodes(),
+		"ok":             true,
+		"messages":       s.listMeshMessages(limit, r.URL.Query().Get("q"), r.URL.Query().Get("thread")),
+		"nodes":          s.listMeshNodes(),
+		"unread":         s.meshUnreadCount(),
+		"outbox_pending": s.meshOutboxPending(),
+		"host_radio":     meshHostRadioOnline(),
 	})
+}
+
+func (s *Server) handleAPIMeshUnread(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "unread": s.meshUnreadCount(), "host_radio": meshHostRadioOnline()})
 }
 
 func (s *Server) handleAPIMeshMessage(w http.ResponseWriter, r *http.Request) {
@@ -161,7 +365,7 @@ func (s *Server) handleAPIMeshMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(body) > 2000 {
-		body = body[:2000]
+		body = truncateUTF8Bytes(body, 2000)
 	}
 	protocol := strings.TrimSpace(r.FormValue("protocol"))
 	if protocol == "" {
@@ -178,37 +382,118 @@ func (s *Server) handleAPIMeshMessage(w http.ResponseWriter, r *http.Request) {
 	fromID := strings.TrimSpace(r.FormValue("from_id"))
 	fromName := strings.TrimSpace(r.FormValue("from_name"))
 	toID := strings.TrimSpace(r.FormValue("to_id"))
+	packetID := strings.TrimSpace(r.FormValue("packet_id"))
+	status := strings.TrimSpace(r.FormValue("status"))
+	if direction == "tx" && status == "" {
+		status = "sent"
+	}
+	if direction == "rx" {
+		status = ""
+	}
 	snr, _ := strconv.ParseFloat(strings.TrimSpace(r.FormValue("snr")), 64)
 	rssi, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("rssi")))
 
+	// Radios replay queued packets after a reconnect; never store the same received packet twice.
+	if s.db != nil && direction == "rx" && packetID != "" {
+		var exists int
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM mesh_messages WHERE direction = 'rx' AND from_id = ? AND packet_id = ? AND body = ?`, fromID, packetID, body).Scan(&exists)
+		if exists > 0 {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "duplicate": true})
+			return
+		}
+	}
+
 	id := fmt.Sprintf("mesh-%d", time.Now().UnixNano())
-	now := time.Now().Format("2006-01-02 15:04:05")
+	now := time.Now().Format(meshTimeLayout)
+	isRead := 1
+	if direction == "rx" {
+		isRead = 0
+	}
 	if s.db != nil {
 		_, err := s.db.Exec(`
-			INSERT INTO mesh_messages (id, protocol, direction, channel, from_id, from_name, to_id, body, snr, rssi, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`, id, protocol, direction, channel, fromID, fromName, toID, body, snr, rssi, now)
+			INSERT INTO mesh_messages (id, protocol, direction, channel, from_id, from_name, to_id, body, snr, rssi, packet_id, status, is_read, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`, id, protocol, direction, channel, fromID, fromName, toID, body, snr, rssi, packetID, status, isRead, now)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 			return
+		}
+		if meshInserts.Add(1)%100 == 0 {
+			s.pruneMesh()
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true,
 		"message": MeshMessageView{
-			ID:        id,
-			Protocol:  protocol,
-			Direction: direction,
-			Channel:   channel,
-			FromID:    fromID,
-			FromName:  fromName,
-			ToID:      toID,
-			Body:      body,
-			SNR:       snr,
-			RSSI:      rssi,
-			CreatedAt: now,
+			ID: id, Protocol: protocol, Direction: direction, Channel: channel,
+			FromID: fromID, FromName: fromName, ToID: toID, Body: body,
+			SNR: snr, RSSI: rssi, PacketID: packetID, Status: status,
+			Unread: direction == "rx", CreatedAt: now,
 		},
 	})
+}
+
+func (s *Server) handleAPIMeshMessageStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.ensureMeshTables()
+	status := strings.TrimSpace(r.FormValue("status"))
+	if status != "acked" && status != "failed" && status != "sent" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "status must be sent, acked, or failed"})
+		return
+	}
+	packetID := strings.TrimSpace(r.FormValue("packet_id"))
+	id := strings.TrimSpace(r.FormValue("id"))
+	if packetID == "" && id == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "packet_id or id is required"})
+		return
+	}
+	var res sql.Result
+	var err error
+	if id != "" {
+		res, err = s.db.Exec(`UPDATE mesh_messages SET status = ? WHERE direction = 'tx' AND id = ?`, status, id)
+	} else {
+		// Never downgrade an already acked message back to failed/sent.
+		res, err = s.db.Exec(`UPDATE mesh_messages SET status = ? WHERE direction = 'tx' AND packet_id = ? AND status != 'acked'`, status, packetID)
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	n, _ := res.RowsAffected()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "updated": n})
+}
+
+func (s *Server) handleAPIMeshRead(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.ensureMeshTables()
+	sqlStr := `UPDATE mesh_messages SET is_read = 1 WHERE direction = 'rx' AND is_read = 0`
+	var args []any
+	if tw, ta := meshThreadWhere(r.FormValue("thread")); tw != "" {
+		sqlStr += ` AND ` + tw
+		args = ta
+	}
+	if s.db != nil {
+		_, _ = s.db.Exec(sqlStr, args...)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "unread": s.meshUnreadCount()})
+}
+
+func parseOptFloat(raw string) sql.NullFloat64 {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return sql.NullFloat64{}
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return sql.NullFloat64{}
+	}
+	return sql.NullFloat64{Float64: v, Valid: true}
 }
 
 func (s *Server) handleAPIMeshNode(w http.ResponseWriter, r *http.Request) {
@@ -218,33 +503,46 @@ func (s *Server) handleAPIMeshNode(w http.ResponseWriter, r *http.Request) {
 	}
 	s.ensureMeshTables()
 	nodeID := strings.TrimSpace(r.FormValue("node_id"))
-	if nodeID == "" {
+	if nodeID == "" || len(nodeID) > 64 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "node_id is required"})
 		return
 	}
-	shortName := strings.TrimSpace(r.FormValue("short_name"))
-	longName := strings.TrimSpace(r.FormValue("long_name"))
-	hardware := strings.TrimSpace(r.FormValue("hardware"))
+	shortName := truncateUTF8Bytes(strings.TrimSpace(r.FormValue("short_name")), 32)
+	longName := truncateUTF8Bytes(strings.TrimSpace(r.FormValue("long_name")), 80)
+	hardware := truncateUTF8Bytes(strings.TrimSpace(r.FormValue("hardware")), 48)
 	protocol := strings.TrimSpace(r.FormValue("protocol"))
 	if protocol == "" {
 		protocol = "meshtastic"
 	}
 	lat, _ := strconv.ParseFloat(strings.TrimSpace(r.FormValue("lat")), 64)
 	lng, _ := strconv.ParseFloat(strings.TrimSpace(r.FormValue("lng")), 64)
+	if lat < -90 || lat > 90 || lng < -180 || lng > 180 {
+		lat, lng = 0, 0
+	}
 	battery := -1
 	if bs := strings.TrimSpace(r.FormValue("battery")); bs != "" {
 		if v, err := strconv.Atoi(bs); err == nil {
 			battery = v
 		}
 	}
+	hops := -1
+	if hs := strings.TrimSpace(r.FormValue("hops")); hs != "" {
+		if v, err := strconv.Atoi(hs); err == nil && v >= 0 && v <= 15 {
+			hops = v
+		}
+	}
 	snr, _ := strconv.ParseFloat(strings.TrimSpace(r.FormValue("snr")), 64)
 	rssi, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("rssi")))
-	now := time.Now().Format("2006-01-02 15:04:05")
+	voltage, _ := strconv.ParseFloat(strings.TrimSpace(r.FormValue("voltage")), 64)
+	temp := parseOptFloat(r.FormValue("temp"))
+	hum := parseOptFloat(r.FormValue("humidity"))
+	pres := parseOptFloat(r.FormValue("pressure"))
+	now := time.Now().Format(meshTimeLayout)
 
 	if s.db != nil {
 		_, err := s.db.Exec(`
-			INSERT INTO mesh_nodes (node_id, short_name, long_name, hardware, protocol, lat, lng, battery, snr, rssi, last_heard)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO mesh_nodes (node_id, short_name, long_name, hardware, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, humidity, pressure, last_heard)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(node_id) DO UPDATE SET
 				short_name = CASE WHEN excluded.short_name != '' THEN excluded.short_name ELSE mesh_nodes.short_name END,
 				long_name  = CASE WHEN excluded.long_name  != '' THEN excluded.long_name  ELSE mesh_nodes.long_name  END,
@@ -255,14 +553,432 @@ func (s *Server) handleAPIMeshNode(w http.ResponseWriter, r *http.Request) {
 				battery    = CASE WHEN excluded.battery >= 0 THEN excluded.battery ELSE mesh_nodes.battery END,
 				snr        = CASE WHEN excluded.snr != 0 THEN excluded.snr ELSE mesh_nodes.snr END,
 				rssi       = CASE WHEN excluded.rssi != 0 THEN excluded.rssi ELSE mesh_nodes.rssi END,
+				hops       = CASE WHEN excluded.hops >= 0 THEN excluded.hops ELSE mesh_nodes.hops END,
+				voltage    = CASE WHEN excluded.voltage > 0 THEN excluded.voltage ELSE mesh_nodes.voltage END,
+				temp       = CASE WHEN excluded.temp IS NOT NULL THEN excluded.temp ELSE mesh_nodes.temp END,
+				humidity   = CASE WHEN excluded.humidity IS NOT NULL THEN excluded.humidity ELSE mesh_nodes.humidity END,
+				pressure   = CASE WHEN excluded.pressure IS NOT NULL THEN excluded.pressure ELSE mesh_nodes.pressure END,
 				last_heard = excluded.last_heard
-		`, nodeID, shortName, longName, hardware, protocol, lat, lng, battery, snr, rssi, now)
+		`, nodeID, shortName, longName, hardware, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, hum, pres, now)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
+		s.recordMeshHistory(nodeID, now, snr, rssi, battery, hops, lat, lng, voltage, temp, hum, pres)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// recordMeshHistory appends a health sample for a node at most once per meshHistoryMinGap.
+func (s *Server) recordMeshHistory(nodeID, now string, snr float64, rssi, battery, hops int, lat, lng, voltage float64, temp, hum, pres sql.NullFloat64) {
+	hasData := snr != 0 || rssi != 0 || battery >= 0 || hops >= 0 || lat != 0 || lng != 0 || voltage > 0 || temp.Valid || hum.Valid || pres.Valid
+	if !hasData {
+		return
+	}
+	var last string
+	_ = s.db.QueryRow(`SELECT COALESCE(MAX(ts), '') FROM mesh_node_history WHERE node_id = ?`, nodeID).Scan(&last)
+	if last != "" {
+		if t, err := time.ParseInLocation(meshTimeLayout, last, time.Local); err == nil {
+			if nt, err2 := time.ParseInLocation(meshTimeLayout, now, time.Local); err2 == nil && nt.Sub(t) < meshHistoryMinGap {
+				return
+			}
+		}
+	}
+	_, _ = s.db.Exec(`
+		INSERT INTO mesh_node_history (node_id, ts, snr, rssi, battery, hops, lat, lng, voltage, temp, humidity, pressure)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, nodeID, now, snr, rssi, battery, hops, lat, lng, voltage, temp, hum, pres)
+}
+
+func (s *Server) loadMeshHistory(nodeID string, limit int, since time.Time) []MeshHistoryPoint {
+	out := []MeshHistoryPoint{}
+	if s.db == nil || nodeID == "" {
+		return out
+	}
+	s.ensureMeshTables()
+	if limit <= 0 || limit > 1000 {
+		limit = 300
+	}
+	rows, err := s.db.Query(`
+		SELECT ts, snr, rssi, battery, hops, lat, lng, voltage, temp, humidity, pressure
+		FROM (
+			SELECT * FROM mesh_node_history WHERE node_id = ? AND ts >= ? ORDER BY ts DESC, id DESC LIMIT ?
+		) ORDER BY ts ASC, id ASC
+	`, nodeID, since.Format(meshTimeLayout), limit)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p MeshHistoryPoint
+		var temp, hum, pres sql.NullFloat64
+		if rows.Scan(&p.TS, &p.SNR, &p.RSSI, &p.Battery, &p.Hops, &p.Lat, &p.Lng, &p.Voltage, &temp, &hum, &pres) == nil {
+			p.Temp, p.Humidity, p.Pressure = nullFloatPtr(temp), nullFloatPtr(hum), nullFloatPtr(pres)
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (s *Server) handleAPIMeshNodeHistory(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	days := 7
+	if v, err := strconv.Atoi(r.URL.Query().Get("days")); err == nil && v > 0 && v <= meshHistoryKeepDays {
+		days = v
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	pts := s.loadMeshHistory(strings.TrimSpace(r.URL.Query().Get("node_id")), limit, time.Now().AddDate(0, 0, -days))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "points": pts})
+}
+
+// handleAPIMeshGeoJSON returns node points and position trails for the offline /maps viewer.
+func (s *Server) handleAPIMeshGeoJSON(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	nodes := s.listMeshNodes()
+	features := make([]map[string]any, 0, len(nodes))
+	now := time.Now()
+	for _, n := range nodes {
+		if n.Lat == 0 && n.Lng == 0 {
+			continue
+		}
+		ageMin := -1
+		if t, err := time.ParseInLocation(meshTimeLayout, n.LastHeard, time.Local); err == nil {
+			ageMin = int(now.Sub(t).Minutes())
+			if ageMin < 0 {
+				ageMin = 0
+			}
+		}
+		name := n.LongName
+		if name == "" {
+			name = n.ShortName
+		}
+		if name == "" {
+			name = n.NodeID
+		}
+		features = append(features, map[string]any{
+			"type":     "Feature",
+			"geometry": map[string]any{"type": "Point", "coordinates": []float64{n.Lng, n.Lat}},
+			"properties": map[string]any{
+				"kind": "node", "node_id": n.NodeID, "name": name, "battery": n.Battery,
+				"snr": n.SNR, "hops": n.Hops, "age_min": ageMin, "last_heard": n.LastHeard,
+			},
+		})
+		pts := s.loadMeshHistory(n.NodeID, 200, now.AddDate(0, 0, -7))
+		var coords [][]float64
+		for _, p := range pts {
+			if p.Lat == 0 && p.Lng == 0 {
+				continue
+			}
+			c := []float64{p.Lng, p.Lat}
+			if len(coords) == 0 || coords[len(coords)-1][0] != c[0] || coords[len(coords)-1][1] != c[1] {
+				coords = append(coords, c)
+			}
+		}
+		if len(coords) >= 2 {
+			features = append(features, map[string]any{
+				"type":       "Feature",
+				"geometry":   map[string]any{"type": "LineString", "coordinates": coords},
+				"properties": map[string]any{"kind": "trail", "node_id": n.NodeID, "name": name},
+			})
+		}
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	writeJSON(w, http.StatusOK, map[string]any{"type": "FeatureCollection", "features": features})
+}
+
+func meshByteLimit(protocol string) int {
+	switch protocol {
+	case "meshtastic":
+		return 228
+	case "meshcore":
+		return 160
+	}
+	return 200
+}
+
+// handleAPIMeshSend queues a message from an admin client for transmission by the host's radio.
+func (s *Server) handleAPIMeshSend(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.ensureMeshTables()
+	body := strings.TrimSpace(r.FormValue("body"))
+	protocol := strings.TrimSpace(r.FormValue("protocol"))
+	if protocol == "" {
+		protocol = "meshtastic"
+	}
+	if body == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "message body is required"})
+		return
+	}
+	if limit := meshByteLimit(protocol); len([]byte(body)) > limit {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": fmt.Sprintf("message is %d bytes; the %s limit is %d bytes", len([]byte(body)), protocol, limit)})
+		return
+	}
+	channel := strings.TrimSpace(r.FormValue("channel"))
+	if channel == "" {
+		channel = "0"
+	}
+	to := strings.TrimSpace(r.FormValue("to"))
+	if to == "" {
+		to = "^all"
+	}
+	if s.db == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "database unavailable"})
+		return
+	}
+	id := fmt.Sprintf("out-%d", time.Now().UnixNano())
+	now := time.Now().Format(meshTimeLayout)
+	if _, err := s.db.Exec(`INSERT INTO mesh_outbox (id, protocol, channel, to_id, body, status, requested_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+		id, protocol, channel, to, body, displayClientIP(clientHostFromReq(r)), now, now); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "host_radio": meshHostRadioOnline()})
+}
+
+// handleAPIMeshOutbox is polled by the host browser's radio engine; it records a heartbeat and claims pending sends.
+func (s *Server) handleAPIMeshOutbox(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.ensureMeshTables()
+	connected := r.URL.Query().Get("connected") == "1"
+	meshMu.Lock()
+	meshHostSeen = time.Now()
+	meshHostConn = connected
+	meshMu.Unlock()
+	items := []MeshOutboxItem{}
+	if !connected || s.db == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "items": items})
+		return
+	}
+	_, _ = s.db.Exec(`UPDATE mesh_outbox SET status = 'failed', error = 'expired before the host radio was online', updated_at = ? WHERE status = 'pending' AND created_at < ?`,
+		time.Now().Format(meshTimeLayout), time.Now().Add(-meshOutboxTTL).Format(meshTimeLayout))
+	var ids []string
+	if rows, err := s.db.Query(`SELECT id FROM mesh_outbox WHERE status = 'pending' ORDER BY created_at ASC, rowid ASC LIMIT 5`); err == nil {
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				ids = append(ids, id)
+			}
+		}
+		rows.Close()
+	}
+	for _, id := range ids {
+		res, err := s.db.Exec(`UPDATE mesh_outbox SET status = 'sending', updated_at = ? WHERE id = ? AND status = 'pending'`, time.Now().Format(meshTimeLayout), id)
+		if err != nil {
+			continue
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			continue
+		}
+		var it MeshOutboxItem
+		if err := s.db.QueryRow(`SELECT id, protocol, channel, to_id, body, status, error, created_at FROM mesh_outbox WHERE id = ?`, id).
+			Scan(&it.ID, &it.Protocol, &it.Channel, &it.ToID, &it.Body, &it.Status, &it.Error, &it.CreatedAt); err == nil {
+			items = append(items, it)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "items": items})
+}
+
+func (s *Server) handleAPIMeshOutboxAck(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.ensureMeshTables()
+	id := strings.TrimSpace(r.FormValue("id"))
+	status := strings.TrimSpace(r.FormValue("status"))
+	if id == "" || (status != "sent" && status != "failed") {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "id and status (sent|failed) are required"})
+		return
+	}
+	errMsg := truncateUTF8Bytes(strings.TrimSpace(r.FormValue("error")), 300)
+	if s.db != nil {
+		_, _ = s.db.Exec(`UPDATE mesh_outbox SET status = ?, error = ?, updated_at = ? WHERE id = ?`, status, errMsg, time.Now().Format(meshTimeLayout), id)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// truncateUTF8Bytes trims s to at most max bytes without splitting a multi-byte rune.
+func truncateUTF8Bytes(s string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
+}
+
+// handleAPIMeshAI summarizes recent mesh traffic or drafts a reply that fits a LoRa packet.
+func (s *Server) handleAPIMeshAI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	mode := strings.TrimSpace(r.FormValue("mode"))
+	if mode != "summarize" && mode != "draft" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "mode must be summarize or draft"})
+		return
+	}
+	settings := s.fetchSettings()
+	conn := ai.LoadConnFromDB(r.Context(), s.db)
+	if conn.BaseURL == "" {
+		conn.BaseURL = settings["ai_server_url"]
+	}
+	if conn.ChatModel == "" {
+		conn.ChatModel = settings["ai_chat_model"]
+	}
+	if conn.BaseURL == "" || conn.ChatModel == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "Configure an AI server and chat model in Settings first."})
+		return
+	}
+	msgs := s.listMeshMessages(40, "", r.FormValue("thread"))
+	if len(msgs) == 0 {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "text": "No mesh messages to work with yet."})
+		return
+	}
+	var transcript strings.Builder
+	for i := len(msgs) - 1; i >= 0; i-- {
+		m := msgs[i]
+		who := m.FromName
+		if who == "" {
+			who = m.FromID
+		}
+		if m.Direction == "tx" {
+			who = "Me"
+		}
+		fmt.Fprintf(&transcript, "[%s] %s: %s\n", m.CreatedAt, who, m.Body)
+	}
+	maxBytes := meshByteLimit(strings.TrimSpace(r.FormValue("protocol")))
+	var sys, user string
+	if mode == "summarize" {
+		sys = "You summarize off-grid LoRa mesh radio chatter for the operator. Be concise: 3-6 short bullet points. Call out any request for help, SOS, location, or time-sensitive plan first. Do not invent facts."
+		user = "Summarize this mesh conversation:\n\n" + transcript.String()
+	} else {
+		sys = fmt.Sprintf("You write a single reply to send over a LoRa radio. Maximum %d bytes, plain text, no quotes, no markdown, no preamble. Be brief and clear.", maxBytes)
+		user = "Conversation (oldest first, 'Me' is the operator):\n\n" + transcript.String() + "\nWrite the operator's next reply."
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	text, err := conn.ChatStream(ctx, []ai.Msg{{Role: "system", Content: sys}, {Role: "user", Content: user}}, nil)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "AI request failed: " + err.Error()})
+		return
+	}
+	text = strings.TrimSpace(text)
+	if mode == "draft" {
+		text = strings.Trim(text, "\"'` \n")
+		text = truncateUTF8Bytes(strings.ReplaceAll(text, "\n", " "), maxBytes)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "text": text})
+}
+
+func csvSafe(s string) string {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		return "'" + s
+	}
+	return s
+}
+
+// handleAPIMeshExport downloads messages or nodes as CSV/JSON, or nodes + position trails as GPX.
+func (s *Server) handleAPIMeshExport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	kind := r.URL.Query().Get("kind")
+	format := r.URL.Query().Get("format")
+	stamp := time.Now().Format("20060102-150405")
+	switch {
+	case kind == "messages" && (format == "csv" || format == ""):
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="mesh-messages-`+stamp+`.csv"`)
+		cw := csv.NewWriter(w)
+		_ = cw.Write([]string{"time", "direction", "protocol", "channel", "from_id", "from_name", "to_id", "body", "snr", "rssi", "status"})
+		msgs := s.listMeshMessages(500, "", "")
+		for i := len(msgs) - 1; i >= 0; i-- {
+			m := msgs[i]
+			_ = cw.Write([]string{m.CreatedAt, m.Direction, m.Protocol, m.Channel, csvSafe(m.FromID), csvSafe(m.FromName), csvSafe(m.ToID), csvSafe(m.Body),
+				strconv.FormatFloat(m.SNR, 'f', 2, 64), strconv.Itoa(m.RSSI), m.Status})
+		}
+		cw.Flush()
+	case kind == "nodes" && (format == "csv" || format == ""):
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="mesh-nodes-`+stamp+`.csv"`)
+		cw := csv.NewWriter(w)
+		_ = cw.Write([]string{"node_id", "short_name", "long_name", "hardware", "protocol", "lat", "lng", "battery", "snr", "rssi", "hops", "last_heard"})
+		for _, n := range s.listMeshNodes() {
+			_ = cw.Write([]string{csvSafe(n.NodeID), csvSafe(n.ShortName), csvSafe(n.LongName), csvSafe(n.Hardware), n.Protocol,
+				strconv.FormatFloat(n.Lat, 'f', 6, 64), strconv.FormatFloat(n.Lng, 'f', 6, 64), strconv.Itoa(n.Battery),
+				strconv.FormatFloat(n.SNR, 'f', 2, 64), strconv.Itoa(n.RSSI), strconv.Itoa(n.Hops), n.LastHeard})
+		}
+		cw.Flush()
+	case format == "json":
+		w.Header().Set("Content-Disposition", `attachment; filename="mesh-`+stamp+`.json"`)
+		writeJSON(w, http.StatusOK, map[string]any{"messages": s.listMeshMessages(500, "", ""), "nodes": s.listMeshNodes()})
+	case kind == "nodes" && format == "gpx":
+		w.Header().Set("Content-Type", "application/gpx+xml; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="mesh-nodes-`+stamp+`.gpx"`)
+		var b strings.Builder
+		b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<gpx version="1.1" creator="Ark" xmlns="http://www.topografix.com/GPX/1/1">` + "\n")
+		nodes := s.listMeshNodes()
+		for _, n := range nodes {
+			if n.Lat == 0 && n.Lng == 0 {
+				continue
+			}
+			name := n.LongName
+			if name == "" {
+				name = n.ShortName
+			}
+			if name == "" {
+				name = n.NodeID
+			}
+			fmt.Fprintf(&b, "  <wpt lat=\"%.6f\" lon=\"%.6f\"><name>%s</name><desc>%s last heard %s</desc></wpt>\n",
+				n.Lat, n.Lng, html.EscapeString(name), html.EscapeString(n.NodeID), html.EscapeString(n.LastHeard))
+		}
+		for _, n := range nodes {
+			pts := s.loadMeshHistory(n.NodeID, 1000, time.Now().AddDate(0, 0, -meshHistoryKeepDays))
+			var seg strings.Builder
+			count := 0
+			for _, p := range pts {
+				if p.Lat == 0 && p.Lng == 0 {
+					continue
+				}
+				iso := p.TS
+				if t, err := time.ParseInLocation(meshTimeLayout, p.TS, time.Local); err == nil {
+					iso = t.UTC().Format("2006-01-02T15:04:05Z")
+				}
+				fmt.Fprintf(&seg, "      <trkpt lat=\"%.6f\" lon=\"%.6f\"><time>%s</time></trkpt>\n", p.Lat, p.Lng, iso)
+				count++
+			}
+			if count >= 2 {
+				name := n.LongName
+				if name == "" {
+					name = n.NodeID
+				}
+				fmt.Fprintf(&b, "  <trk><name>%s</name><trkseg>\n%s  </trkseg></trk>\n", html.EscapeString(name), seg.String())
+			}
+		}
+		b.WriteString("</gpx>\n")
+		_, _ = w.Write([]byte(b.String()))
+	default:
+		http.Error(w, "unsupported export; use kind=messages|nodes with format=csv|json|gpx", http.StatusBadRequest)
+	}
 }
 
 func (s *Server) handleAPIMeshClear(w http.ResponseWriter, r *http.Request) {
@@ -274,6 +990,8 @@ func (s *Server) handleAPIMeshClear(w http.ResponseWriter, r *http.Request) {
 	if s.db != nil {
 		_, _ = s.db.Exec(`DELETE FROM mesh_messages`)
 		_, _ = s.db.Exec(`DELETE FROM mesh_nodes`)
+		_, _ = s.db.Exec(`DELETE FROM mesh_node_history`)
+		_, _ = s.db.Exec(`DELETE FROM mesh_outbox`)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

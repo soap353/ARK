@@ -83,6 +83,12 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
               <span>Feed</span>
             </a>
+            <a href="/mesh" class="sidebar-link {{ if eq .ActiveNav "mesh" }}active{{ end }}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.5" fill="currentColor"/></svg>
+              <span>Mesh</span>
+              <span id="nav-mesh-dot" style="display:none;width:8px;height:8px;border-radius:9999px;background:#22c55e;margin-left:auto;flex-shrink:0;" title="Radio connected"></span>
+              <span id="nav-mesh-badge" class="badge badge-accent tabular" style="display:none;font-size:11px;padding:0.05rem 0.45rem;margin-left:0.35rem;">0</span>
+            </a>
           </div>
         </div>
 
@@ -115,6 +121,7 @@
 
   <script>
     window.ARK_IS_LOCAL = {{ if .IsLocal }}true{{ else }}false{{ end }};
+    window.ARK_IS_HOST = {{ if .IsHost }}true{{ else }}false{{ end }};
     function toggleSidebar() {
       var sb = document.getElementById('ark-sidebar');
       var bd = document.getElementById('sidebar-backdrop');
@@ -369,6 +376,7 @@
         });
     });
   </script>
+  <script src="/static/mesh-engine.js" defer></script>
 </body>
 </html>
 {{ end }}

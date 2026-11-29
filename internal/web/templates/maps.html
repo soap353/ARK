@@ -608,6 +608,8 @@
         fitAllInstalled();
       }
       updateCoordsReadout();
+      loadMeshOverlay();
+      setInterval(loadMeshOverlay, 15000);
     });
     map.on('mousemove', function(e) { updateCoordsReadout(e.lngLat); });
     map.on('zoom', function() { updateCoordsReadout(); });
@@ -708,6 +710,57 @@
       marker._pinId = pin.id;
       markerInstances.push(marker);
     });
+  }
+
+  var meshMarkers = [];
+  function loadMeshOverlay() {
+    if (!map || !window.maplibregl) return;
+    fetch('/api/mesh/geojson')
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(fc) {
+        if (!fc || !Array.isArray(fc.features)) return;
+        var trails = {
+          type: 'FeatureCollection',
+          features: fc.features.filter(function(f) { return f && f.properties && f.properties.kind === 'trail'; })
+        };
+        if (map.getSource('ark-mesh-trails')) {
+          map.getSource('ark-mesh-trails').setData(trails);
+        } else if (trails.features.length > 0 && map.isStyleLoaded()) {
+          map.addSource('ark-mesh-trails', { type: 'geojson', data: trails });
+          map.addLayer({
+            id: 'ark-mesh-trails-line',
+            type: 'line',
+            source: 'ark-mesh-trails',
+            paint: { 'line-color': '#2A4338', 'line-width': 2, 'line-dasharray': [2, 2], 'line-opacity': 0.75 }
+          });
+        }
+        meshMarkers.forEach(function(m) { m.remove(); });
+        meshMarkers = [];
+        fc.features.forEach(function(f) {
+          if (!f || !f.properties || f.properties.kind !== 'node' || !f.geometry || !f.geometry.coordinates) return;
+          var p = f.properties;
+          var lng = f.geometry.coordinates[0], lat = f.geometry.coordinates[1];
+          var el = document.createElement('div');
+          el.className = 'ark-map-marker';
+          el.style.backgroundColor = '#1E7E6C';
+          el.style.borderColor = '#FDFBF7';
+          el.title = 'LoRa Node: ' + (p.name || p.node_id);
+          var ageTxt = p.age_min >= 0 ? (p.age_min < 2 ? 'just now' : (p.age_min < 60 ? p.age_min + 'm ago' : Math.floor(p.age_min / 60) + 'h ago')) : (p.last_heard || '');
+          var meta = [];
+          if (p.battery >= 0) meta.push('Batt ' + p.battery + '%');
+          if (p.snr) meta.push('SNR ' + Number(p.snr).toFixed(1) + ' dB');
+          if (p.hops >= 0) meta.push(p.hops + ' hops');
+          var popupHTML =
+            '<div style="font-weight:700;font-size:14px;margin-bottom:2px;">' + escapeHTML(p.name || p.node_id) + '</div>' +
+            '<div style="font-size:11px;color:#525B54;margin-bottom:4px;">LoRa Node ' + escapeHTML(p.node_id) + (ageTxt ? ' &bull; ' + escapeHTML(ageTxt) : '') + '</div>' +
+            (meta.length ? '<div style="font-size:12px;margin-bottom:4px;">' + escapeHTML(meta.join(' • ')) + '</div>' : '') +
+            '<a href="/mesh" style="font-size:12px;font-weight:600;">Open Mesh Radio &rarr;</a>';
+          var popup = new maplibregl.Popup({ offset: 18, focusAfterOpen: false }).setHTML(popupHTML);
+          var mk = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).setPopup(popup).addTo(map);
+          meshMarkers.push(mk);
+        });
+      })
+      .catch(function() {});
   }
 
   function renderPinsList() {
