@@ -16,8 +16,6 @@
 </div>
 {{ end }}
 
-<div id="lib-toast" class="card" style="display: none; border-color: var(--color-accent); padding: 0.85rem 1.25rem;"></div>
-
 <div id="zim-updates-panel" class="card" style="display: none; border-color: var(--color-accent);">
   <div class="card-header" style="margin-bottom: 0.5rem;">
     <h3 style="margin: 0;">ZIM Content Update Check</h3>
@@ -142,34 +140,12 @@
     if (ev.key === 'Escape') hideMenu();
   });
 
-  function showToast(htmlContent, isError) {
-    var toast = document.getElementById('lib-toast');
-    toast.style.display = 'block';
-    toast.style.borderColor = isError ? 'var(--color-error)' : 'var(--color-accent)';
-    toast.innerHTML = htmlContent;
-  }
-
-  function pollIndexJob(jobId, title) {
-    fetch('/api/jobs/status?id=' + encodeURIComponent(jobId))
-      .then(function(r) { return r.json(); })
-      .then(function(j) {
-        if (!j.ok) return;
-        if (j.status === 'done') {
-          showToast('<strong>Added to AI:</strong> ' + escapeHTML(title) + ' (' + escapeHTML(j.progress_msg || 'Completed') + ') &mdash; <a href="/ask" style="font-weight:700;">Open Ask AI &rarr;</a>', false);
-          return;
-        }
-        if (j.status === 'failed' || j.status === 'cancelled') {
-          showToast('<strong>Add to AI failed:</strong> ' + escapeHTML(j.error_msg || 'Indexing job did not complete.'), true);
-          return;
-        }
-        var pct = Math.round(j.progress || 0);
-        showToast('<strong>Indexing ' + escapeHTML(title) + ':</strong> ' + escapeHTML(j.progress_msg || j.status) + (pct > 0 ? ' (' + pct + '%)' : ''), false);
-        setTimeout(function() { pollIndexJob(jobId, title); }, 700);
-      })
-      .catch(function() {});
-  }
-
   var escapeHTML = window.arkEscapeHTML;
+  function notifyAI(msg, isError) {
+    if (typeof window.arkShowDownloadToast === 'function') {
+      window.arkShowDownloadToast(msg, !!isError);
+    }
+  }
 
   if (aiBtn) aiBtn.addEventListener('click', function() {
     if (!activeTile) return;
@@ -178,7 +154,7 @@
     hideMenu();
     if (!rel) return;
 
-    showToast('<strong>Queueing ' + escapeHTML(title) + ' for AI indexing...</strong>', false);
+    notifyAI('Queueing ' + title + ' for AI indexing...', false);
 
     fetch('/api/ai/index', {
       method: 'POST',
@@ -191,16 +167,16 @@
       .then(function(r) { return r.json(); })
       .then(function(data) {
         if (data.ok) {
-          showToast('<strong>' + escapeHTML(data.msg || ('Queued ' + title + ' for AI indexing')) + '</strong>', false);
-          if (data.job_id) {
-            setTimeout(function() { pollIndexJob(data.job_id, title); }, 600);
+          notifyAI(data.msg || ('Indexing ' + title + ' into AI knowledge base...'), false);
+          if (data.job_id && typeof window.arkTrackIndexJob === 'function') {
+            window.arkTrackIndexJob(data.job_id, title);
           }
         } else {
-          showToast('<strong>Error:</strong> ' + escapeHTML(data.error || 'Could not queue indexing job.'), true);
+          notifyAI('Error: ' + (data.error || 'Could not queue indexing job.'), true);
         }
       })
       .catch(function(err) {
-        showToast('<strong>Error:</strong> ' + escapeHTML(err.message), true);
+        notifyAI('Error: ' + err.message, true);
       });
   });
 

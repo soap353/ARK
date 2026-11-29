@@ -124,13 +124,15 @@
       }
     }
 
-    function arkShowDownloadToast(text) {
+    function arkShowDownloadToast(text, isError) {
       var wrap = document.getElementById('ark-dl-toast-wrap');
       if (!wrap) return;
       var badge = document.createElement('div');
       badge.className = 'ark-dl-toast';
+      if (isError) badge.style.borderColor = 'var(--color-error)';
       var dot = document.createElement('span');
       dot.className = 'ark-dl-toast-dot';
+      if (isError) dot.style.background = 'var(--color-error)';
       var txt = document.createElement('span');
       txt.textContent = text;
       badge.appendChild(dot);
@@ -143,6 +145,65 @@
         }, 300);
       }, 4700);
     }
+    window.arkShowDownloadToast = arkShowDownloadToast;
+
+    var _arkIndexStorageKey = 'ark_active_index_jobs';
+    function _arkReadIndexJobs() {
+      try {
+        var raw = localStorage.getItem(_arkIndexStorageKey);
+        var arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) { return []; }
+    }
+    function _arkWriteIndexJobs(arr) {
+      try {
+        if (!arr || arr.length === 0) localStorage.removeItem(_arkIndexStorageKey);
+        else localStorage.setItem(_arkIndexStorageKey, JSON.stringify(arr));
+      } catch (e) {}
+    }
+    function _arkRemoveIndexJob(jobId) {
+      _arkWriteIndexJobs(_arkReadIndexJobs().filter(function(j) { return j && j.id !== jobId; }));
+    }
+    function _arkPollIndexJob(jobId, title, onDone) {
+      fetch('/api/jobs/status?id=' + encodeURIComponent(jobId))
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(j) {
+          if (!j || !j.ok) {
+            _arkRemoveIndexJob(jobId);
+            return;
+          }
+          if (j.status === 'done') {
+            _arkRemoveIndexJob(jobId);
+            arkShowDownloadToast('Added to AI: ' + title + (j.progress_msg ? ' (' + j.progress_msg + ')' : ''), false);
+            if (typeof onDone === 'function') onDone(j);
+            return;
+          }
+          if (j.status === 'failed' || j.status === 'cancelled') {
+            _arkRemoveIndexJob(jobId);
+            arkShowDownloadToast('Add to AI failed: ' + (j.error_msg || 'Indexing job did not complete.'), true);
+            if (typeof onDone === 'function') onDone(j);
+            return;
+          }
+          setTimeout(function() { _arkPollIndexJob(jobId, title, onDone); }, 1200);
+        })
+        .catch(function() {
+          setTimeout(function() { _arkPollIndexJob(jobId, title, onDone); }, 2500);
+        });
+    }
+    function arkTrackIndexJob(jobId, title, onDone) {
+      if (!jobId) return;
+      var list = _arkReadIndexJobs().filter(function(j) { return j && j.id !== jobId; });
+      list.push({ id: jobId, title: title || jobId });
+      _arkWriteIndexJobs(list);
+      setTimeout(function() { _arkPollIndexJob(jobId, title || jobId, onDone); }, 1000);
+    }
+    window.arkTrackIndexJob = arkTrackIndexJob;
+
+    document.addEventListener('DOMContentLoaded', function() {
+      _arkReadIndexJobs().forEach(function(j) {
+        if (j && j.id) _arkPollIndexJob(j.id, j.title || j.id);
+      });
+    });
 
     var _arkSyncTimer = null;
     function arkSyncDownloadButtons() {

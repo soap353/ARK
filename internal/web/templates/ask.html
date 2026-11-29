@@ -113,11 +113,59 @@
     <span class="secondary-text">{{ len .RAGDocs }} source(s) indexed</span>
   </div>
 
-  <form action="/api/ai/index" method="POST" style="display: flex; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+  <form id="ask-index-form" action="/api/ai/index" method="POST" style="display: flex; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
     <input type="hidden" name="redirect" value="/ask#knowledge">
     <input type="text" name="path" class="form-control" placeholder="File path inside Ark data or workspace (e.g. README.md, guide.html, manual.pdf)" style="flex: 1; min-width: 240px;" required>
     <button type="submit" class="btn btn-primary">Queue Index Job</button>
   </form>
+  <script>
+    (function() {
+      var form = document.getElementById('ask-index-form');
+      if (!form) return;
+      form.addEventListener('submit', function(ev) {
+        ev.preventDefault();
+        var pathInput = form.querySelector('input[name="path"]');
+        var btn = form.querySelector('button[type="submit"]');
+        var pathVal = pathInput ? pathInput.value.trim() : '';
+        if (!pathVal) return;
+        if (btn) btn.disabled = true;
+        if (typeof window.arkShowDownloadToast === 'function') {
+          window.arkShowDownloadToast('Queueing ' + pathVal + ' for AI indexing...', false);
+        }
+        fetch('/api/ai/index', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Accept': 'application/json'
+          },
+          body: 'path=' + encodeURIComponent(pathVal) + '&ajax=1'
+        })
+          .then(function(r) { return r.json(); })
+          .then(function(data) {
+            if (btn) btn.disabled = false;
+            if (data && data.ok) {
+              if (pathInput) pathInput.value = '';
+              if (typeof window.arkShowDownloadToast === 'function') {
+                window.arkShowDownloadToast(data.msg || ('Indexing ' + pathVal + ' into AI knowledge base...'), false);
+              }
+              if (data.job_id && typeof window.arkTrackIndexJob === 'function') {
+                window.arkTrackIndexJob(data.job_id, pathVal, function(j) {
+                  if (j && j.status === 'done') window.location.reload();
+                });
+              }
+            } else if (typeof window.arkShowDownloadToast === 'function') {
+              window.arkShowDownloadToast('Error: ' + ((data && data.error) || 'Could not queue indexing job.'), true);
+            }
+          })
+          .catch(function(err) {
+            if (btn) btn.disabled = false;
+            if (typeof window.arkShowDownloadToast === 'function') {
+              window.arkShowDownloadToast('Error: ' + err.message, true);
+            }
+          });
+      });
+    })();
+  </script>
 
   {{ if .RAGDocs }}
   <div class="table-wrapper">

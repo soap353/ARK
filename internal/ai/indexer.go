@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"ark/internal/jobs"
 )
@@ -351,78 +352,107 @@ func indexArchiveDocs(ctx context.Context, db *sql.DB, sourceType, sourcePath, t
 		progress(35.0, fmt.Sprintf("Indexing %d extracted articles into FTS search...", len(docs)))
 	}
 
-	tx, err := db.BeginTx(ctx, nil)
+	// Clear old chunks in a short transaction before batching inserts so the single
+	// SQLite connection is never held across the entire archive.
+	clearTx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
-	_, _ = tx.ExecContext(ctx, `DELETE FROM rag_chunks WHERE doc_id = ?`, docID)
-	_, _ = tx.ExecContext(ctx, `DELETE FROM rag_fts WHERE doc_id = ?`, docID)
-
-	stmtChunk, err := tx.PrepareContext(ctx, `
-		INSERT INTO rag_chunks (id, doc_id, source_path, title, chunk_index, content, content_hash, embed_model)
-		VALUES (?, ?, ?, ?, ?, ?, ?, '')
-	`)
-	if err != nil {
-		_ = tx.Rollback()
+	if _, err := clearTx.ExecContext(ctx, `DELETE FROM rag_chunks WHERE doc_id = ?`, docID); err != nil {
+		_ = clearTx.Rollback()
 		return 0, err
 	}
-	defer stmtChunk.Close()
-
-	stmtFTS, err := tx.PrepareContext(ctx, `
-		INSERT INTO rag_fts (chunk_id, doc_id, source_path, title, content)
-		VALUES (?, ?, ?, ?, ?)
-	`)
-	if err != nil {
-		_ = tx.Rollback()
+	if _, err := clearTx.ExecContext(ctx, `DELETE FROM rag_fts WHERE doc_id = ?`, docID); err != nil {
+		_ = clearTx.Rollback()
 		return 0, err
 	}
-	defer stmtFTS.Close()
+	if err := clearTx.Commit(); err != nil {
+		return 0, err
+	}
 
+	const batchArticles = 100
 	totalChunks := 0
-	for i, doc := range docs {
-		if i%500 == 0 {
-			if ctx.Err() != nil {
-				_ = tx.Rollback()
+	for start := 0; start < len(docs); start += batchArticles {
+		if ctx.Err() != nil {
+			return totalChunks, ctx.Err()
+		}
+		end := min(start+batchArticles, len(docs))
+
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return totalChunks, err
+		}
+		stmtChunk, err := tx.PrepareContext(ctx, `
+			INSERT INTO rag_chunks (id, doc_id, source_path, title, chunk_index, content, content_hash, embed_model)
+			VALUES (?, ?, ?, ?, ?, ?, ?, '')
+		`)
+		if err != nil {
+			_ = tx.Rollback()
+			return totalChunks, err
+		}
+		stmtFTS, err := tx.PrepareContext(ctx, `
+			INSERT INTO rag_fts (chunk_id, doc_id, source_path, title, content)
+			VALUES (?, ?, ?, ?, ?)
+		`)
+		if err != nil {
+			stmtChunk.Close()
+			_ = tx.Rollback()
+			return totalChunks, err
+		}
+
+		for _, doc := range docs[start:end] {
+			itemTitle := doc.Title
+			if itemTitle == "" {
+				itemTitle = archiveTitle
+			}
+			displayTitle := itemTitle + " (" + archiveTitle + ")"
+			chunks := ChunkText(doc.Text, 3200, 300)
+			for ci, chunkText := range chunks {
+				chunkID := deterministicChunkID(fmt.Sprintf("%s#%s#%d", sourcePath, doc.Path, ci))
+				if _, err := stmtChunk.ExecContext(ctx, chunkID, docID, doc.Path, displayTitle, totalChunks, chunkText, archiveHash); err != nil {
+					stmtFTS.Close()
+					stmtChunk.Close()
+					_ = tx.Rollback()
+					return totalChunks, err
+				}
+				if _, err := stmtFTS.ExecContext(ctx, chunkID, docID, doc.Path, displayTitle, chunkText); err != nil {
+					stmtFTS.Close()
+					stmtChunk.Close()
+					_ = tx.Rollback()
+					return totalChunks, err
+				}
+				totalChunks++
+			}
+		}
+		stmtFTS.Close()
+		stmtChunk.Close()
+		if err := tx.Commit(); err != nil {
+			return totalChunks, err
+		}
+
+		// Report progress and yield briefly outside the transaction so concurrent
+		// HTTP requests can acquire the SQLite connection without freezing.
+		if progress != nil {
+			pct := 35.0 + (float64(end)/float64(len(docs)))*60.0
+			progress(pct, fmt.Sprintf("Indexed %d / %d articles (%d chunks)...", end, len(docs), totalChunks))
+		}
+		if end < len(docs) {
+			select {
+			case <-ctx.Done():
 				return totalChunks, ctx.Err()
+			case <-time.After(5 * time.Millisecond):
 			}
-			if progress != nil {
-				pct := 35.0 + (float64(i)/float64(len(docs)))*60.0
-				progress(pct, fmt.Sprintf("Indexed %d / %d articles (%d chunks)...", i, len(docs), totalChunks))
-			}
-		}
-		itemTitle := doc.Title
-		if itemTitle == "" {
-			itemTitle = archiveTitle
-		}
-		displayTitle := itemTitle + " (" + archiveTitle + ")"
-		chunks := ChunkText(doc.Text, 3200, 300)
-		for ci, chunkText := range chunks {
-			chunkID := deterministicChunkID(fmt.Sprintf("%s#%s#%d", sourcePath, doc.Path, ci))
-			if _, err := stmtChunk.ExecContext(ctx, chunkID, docID, doc.Path, displayTitle, totalChunks, chunkText, archiveHash); err != nil {
-				_ = tx.Rollback()
-				return totalChunks, err
-			}
-			if _, err := stmtFTS.ExecContext(ctx, chunkID, docID, doc.Path, displayTitle, chunkText); err != nil {
-				_ = tx.Rollback()
-				return totalChunks, err
-			}
-			totalChunks++
 		}
 	}
 
-	_, err = tx.ExecContext(ctx, `
+	if _, err := db.ExecContext(ctx, `
 		INSERT INTO rag_documents (id, source_type, source_path, title, indexed_pages, qdrant_collection, indexed_at)
 		VALUES (?, ?, ?, ?, ?, '', CURRENT_TIMESTAMP)
 		ON CONFLICT(id) DO UPDATE SET
 			title = excluded.title,
 			indexed_pages = excluded.indexed_pages,
 			indexed_at = CURRENT_TIMESTAMP
-	`, docID, sourceType, sourcePath, archiveTitle, totalChunks)
-	if err != nil {
-		_ = tx.Rollback()
-		return totalChunks, err
-	}
-	if err := tx.Commit(); err != nil {
+	`, docID, sourceType, sourcePath, archiveTitle, totalChunks); err != nil {
 		return totalChunks, err
 	}
 	if progress != nil {

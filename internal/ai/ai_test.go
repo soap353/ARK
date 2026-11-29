@@ -339,3 +339,43 @@ func TestChatSessionsAutoTitlePinAnd2DayExpiry(t *testing.T) {
 		t.Errorf("expected 0 sessions after delete, got %+v", listAfter)
 	}
 }
+
+func TestIndexArchiveDocsDoesNotDeadlockSingleConnPool(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "single_conn.db"))
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := EnsureSchema(ctx, db); err != nil {
+		t.Fatalf("EnsureSchema: %v", err)
+	}
+
+	docs := make([]ExtractedDoc, 150)
+	for i := range docs {
+		docs[i] = ExtractedDoc{
+			Path:  fmt.Sprintf("article-%03d.html", i),
+			Title: fmt.Sprintf("Article %d", i),
+			Text:  strings.Repeat("Water purification and emergency shelter guidance for offline resilience. ", 3),
+		}
+	}
+
+	progressCalls := 0
+	n, err := indexArchiveDocs(ctx, db, "zim", "/tmp/sample.zim", "Sample Archive", docs, func(pct float64, msg string) {
+		progressCalls++
+		var count int
+		if qErr := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rag_chunks`).Scan(&count); qErr != nil {
+			t.Errorf("progress callback DB query failed (connection held?): %v", qErr)
+		}
+	})
+	if err != nil {
+		t.Fatalf("indexArchiveDocs failed: %v", err)
+	}
+	if n != 150 || progressCalls < 2 {
+		t.Fatalf("expected 150 chunks and >=2 progress callbacks, got n=%d calls=%d", n, progressCalls)
+	}
+}
