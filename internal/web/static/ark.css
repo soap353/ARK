@@ -673,6 +673,14 @@ code {
   color: var(--color-accent-hover);
 }
 
+dialog {
+  margin: auto;
+}
+
+dialog::backdrop {
+  background: rgba(27, 46, 38, 0.45);
+}
+
 dialog.app-modal {
   margin: auto;
   padding: 0;

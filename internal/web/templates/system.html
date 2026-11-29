@@ -331,7 +331,7 @@
 </section>
 
 {{ if .IsHost }}
-<dialog id="grant-admin-modal" style="border: 1px solid var(--color-border); border-radius: var(--border-radius); background: var(--color-surface); color: var(--color-text-primary); padding: 1.35rem 1.5rem; max-width: 440px; width: calc(100% - 2rem); box-shadow: 0 18px 48px rgba(0,0,0,0.28);">
+<dialog id="grant-admin-modal" class="app-modal" style="padding: 1.35rem 1.5rem; max-width: 440px;">
   <h3 style="margin: 0 0 0.5rem;">Grant Admin Access?</h3>
   <p id="grant-admin-desc" class="secondary-text" style="margin: 0 0 1rem; font-size: 14px; line-height: 1.5;"></p>
   <form action="/api/lan/clients/admin" method="POST" style="display: flex; justify-content: flex-end; gap: 0.6rem; margin: 0;">

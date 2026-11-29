@@ -369,6 +369,14 @@
           arkSubmitDownloadAjax(form, action);
         });
     });
+    document.addEventListener('click', function(ev) {
+      var dlg = ev.target;
+      if (!dlg || dlg.tagName !== 'DIALOG' || !dlg.open) return;
+      var r = dlg.getBoundingClientRect();
+      if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) {
+        dlg.close();
+      }
+    });
   </script>
   <script src="/static/mesh-engine.js" defer></script>
 </body>
