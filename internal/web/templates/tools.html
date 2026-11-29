@@ -417,12 +417,15 @@
 </div>
 
 <script>
+var ARK_CALC_TAB_KEY = 'ark_tools_active_tab';
 function showCalcTab(name) {
+  if (!name || !document.getElementById('tab-' + name)) name = 'graph';
   document.querySelectorAll('.calc-panel').forEach(function(el) {
     el.style.display = (el.id === 'tab-' + name) ? 'block' : 'none';
   });
   var sel = document.getElementById('calc-select');
   if (sel && sel.value !== name) sel.value = name;
+  try { localStorage.setItem(ARK_CALC_TAB_KEY, name); } catch (e) {}
   if (name === 'graph' && window.gcDraw) {
     setTimeout(window.gcDraw, 10);
   }
@@ -2231,7 +2234,6 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
   }
 
   function saveToolsState() {
-    if (!sessionToken) return;
     try {
       var fields = {};
       FIELD_IDS.forEach(function(id) {
@@ -2262,53 +2264,55 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
   }
 
   function restoreToolsState() {
-    if (!sessionToken) return;
+    var saved = null;
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      var saved = JSON.parse(raw);
-      if (!saved || saved.sessionToken !== sessionToken) {
-        localStorage.removeItem(STORAGE_KEY);
-        return;
-      }
-      if (saved.fields) {
-        if (saved.fields['unit-cat']) {
-          var uc = document.getElementById('unit-cat');
-          if (uc) { uc.value = saved.fields['unit-cat']; populateUnits(); }
-        }
-        FIELD_IDS.forEach(function(id) {
-          var el = document.getElementById(id);
-          if (el && saved.fields.hasOwnProperty(id)) el.value = saved.fields[id];
-        });
-      }
-      if (saved.checks) {
-        CHECK_IDS.forEach(function(id) {
-          var el = document.getElementById(id);
-          if (el && saved.checks.hasOwnProperty(id)) el.checked = !!saved.checks[id];
-        });
-        state.integral.show = !!saved.checks['gc-int-show'];
-      }
-      if (saved.graph && Array.isArray(saved.graph.exprs) && saved.graph.exprs.length > 0) {
-        state.xmin = saved.graph.xmin; state.xmax = saved.graph.xmax;
-        state.ymin = saved.graph.ymin; state.ymax = saved.graph.ymax;
-        state.trigGrid = !!saved.graph.trigGrid;
-        state.activeExprId = saved.graph.activeExprId || saved.graph.exprs[0].id;
-        state.nextId = saved.graph.nextId || (saved.graph.exprs.length + 1);
-        state.exprs = saved.graph.exprs.map(function(e) {
-          return { id: e.id, text: e.text || '', color: e.color || PALETTE[0], visible: e.visible !== false, showDeriv: !!e.showDeriv, min: e.min, max: e.max, step: e.step, playing: false };
-        });
-        if (saved.graph.angleMode === 'DEG') gcSetAngleMode('DEG');
-      }
-      calcDosage();
-      calcSolar();
-      calcRadio();
-      calcCoords();
-      calcUnits();
-      if (window.celUpdate) window.celUpdate();
-      if (saved.activeTab && saved.activeTab !== 'graph') {
-        showCalcTab(saved.activeTab);
-      }
+      if (raw) saved = JSON.parse(raw);
     } catch (e) {}
+    if (saved) {
+      try {
+        if (saved.fields) {
+          if (saved.fields['unit-cat']) {
+            var uc = document.getElementById('unit-cat');
+            if (uc) { uc.value = saved.fields['unit-cat']; populateUnits(); }
+          }
+          FIELD_IDS.forEach(function(id) {
+            var el = document.getElementById(id);
+            if (el && saved.fields.hasOwnProperty(id)) el.value = saved.fields[id];
+          });
+        }
+        if (saved.checks) {
+          CHECK_IDS.forEach(function(id) {
+            var el = document.getElementById(id);
+            if (el && saved.checks.hasOwnProperty(id)) el.checked = !!saved.checks[id];
+          });
+          state.integral.show = !!saved.checks['gc-int-show'];
+        }
+        if (saved.graph && Array.isArray(saved.graph.exprs) && saved.graph.exprs.length > 0) {
+          state.xmin = saved.graph.xmin; state.xmax = saved.graph.xmax;
+          state.ymin = saved.graph.ymin; state.ymax = saved.graph.ymax;
+          state.trigGrid = !!saved.graph.trigGrid;
+          state.activeExprId = saved.graph.activeExprId || saved.graph.exprs[0].id;
+          state.nextId = saved.graph.nextId || (saved.graph.exprs.length + 1);
+          state.exprs = saved.graph.exprs.map(function(e) {
+            return { id: e.id, text: e.text || '', color: e.color || PALETTE[0], visible: e.visible !== false, showDeriv: !!e.showDeriv, min: e.min, max: e.max, step: e.step, playing: false };
+          });
+          if (saved.graph.angleMode === 'DEG') gcSetAngleMode('DEG');
+        }
+        calcDosage();
+        calcSolar();
+        calcRadio();
+        calcCoords();
+        calcUnits();
+        if (window.celUpdate) window.celUpdate();
+      } catch (e) {}
+    }
+    var persistedTab = '';
+    try { persistedTab = localStorage.getItem(ARK_CALC_TAB_KEY) || ''; } catch (e) {}
+    if (!persistedTab && saved && saved.activeTab) persistedTab = saved.activeTab;
+    if (persistedTab && persistedTab !== 'graph') {
+      showCalcTab(persistedTab);
+    }
   }
 
   window.arkSaveToolsState = saveToolsState;
