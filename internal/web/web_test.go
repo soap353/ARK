@@ -4295,3 +4295,108 @@ func TestMeshUpgradesHistoryOutboxExportAndSidebar(t *testing.T) {
 		}
 	}
 }
+
+func TestMeshTracerouteTopologyAndLinkBudgetUI(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+	srv, err := NewServer(db, t.TempDir())
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	mux := http.NewServeMux()
+	if err := srv.RegisterRoutes(mux); err != nil {
+		t.Fatalf("RegisterRoutes: %v", err)
+	}
+
+	// 1. Record a Meshtastic multi-hop traceroute with outward + return SNRs
+	mtForm := url.Values{
+		"protocol":      {"meshtastic"},
+		"from_id":       {"!aabbccdd"},
+		"to_id":         {"!11223344"},
+		"route_towards": {`["!55667788"]`},
+		"snr_towards":   {`[6.5,-4.0]`},
+		"route_back":    {`["!55667788"]`},
+		"snr_back":      {`[5.0,8.25]`},
+		"rtt_ms":        {"1420"},
+	}
+	mtReq := httptest.NewRequest(http.MethodPost, "/api/mesh/traceroute", strings.NewReader(mtForm.Encode()))
+	mtReq.RemoteAddr = "127.0.0.1:12345"
+	mtReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	mtW := httptest.NewRecorder()
+	mux.ServeHTTP(mtW, mtReq)
+	if mtW.Code != http.StatusOK || !strings.Contains(mtW.Body.String(), `"rtt_ms":1420`) {
+		t.Fatalf("expected 200 for Meshtastic traceroute, got %d: %s", mtW.Code, mtW.Body.String())
+	}
+
+	// 2. Record a MeshCore traceroute
+	mcForm := url.Values{
+		"protocol":      {"meshcore"},
+		"from_id":       {"meshcore-self"},
+		"to_id":         {"a1b2c3d4"},
+		"route_towards": {`["#9F"]`},
+		"snr_towards":   {`[4.5,1.25]`},
+		"snr_back":      {`[3.0]`},
+		"rtt_ms":        {"890"},
+	}
+	mcReq := httptest.NewRequest(http.MethodPost, "/api/mesh/traceroute", strings.NewReader(mcForm.Encode()))
+	mcReq.RemoteAddr = "127.0.0.1:12345"
+	mcReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	mcW := httptest.NewRecorder()
+	mux.ServeHTTP(mcW, mcReq)
+	if mcW.Code != http.StatusOK || !strings.Contains(mcW.Body.String(), `"protocol":"meshcore"`) {
+		t.Fatalf("expected 200 for MeshCore traceroute, got %d: %s", mcW.Code, mcW.Body.String())
+	}
+
+	// 3. Query /api/mesh/traceroutes and verify both traces and topology edges are computed
+	getW := httptest.NewRecorder()
+	mux.ServeHTTP(getW, httptest.NewRequest(http.MethodGet, "/api/mesh/traceroutes?local_id=!aabbccdd", nil))
+	if getW.Code != http.StatusOK {
+		t.Fatalf("GET /api/mesh/traceroutes status=%d body=%s", getW.Code, getW.Body.String())
+	}
+	var resp struct {
+		OK          bool                 `json:"ok"`
+		Traceroutes []MeshTracerouteView `json:"traceroutes"`
+		Edges       []MeshTopologyEdge   `json:"edges"`
+	}
+	if err := json.Unmarshal(getW.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode traceroutes response: %v", err)
+	}
+	if !resp.OK || len(resp.Traceroutes) != 2 {
+		t.Fatalf("expected 2 traceroutes, got %+v", resp.Traceroutes)
+	}
+	var sawRelayEdge, sawBackEdge, sawMeshCoreEdge bool
+	for _, e := range resp.Edges {
+		if e.From == "!aabbccdd" && e.To == "!55667788" && e.Kind == "trace_fwd" && e.HasSNR && e.SNR == 6.5 {
+			sawRelayEdge = true
+		}
+		if e.From == "!55667788" && e.To == "!aabbccdd" && e.Kind == "trace_back" && e.HasSNR && e.SNR == 8.25 {
+			sawBackEdge = true
+		}
+		if e.From == "meshcore-self" && e.To == "#9F" && e.Protocol == "meshcore" {
+			sawMeshCoreEdge = true
+		}
+	}
+	if !sawRelayEdge || !sawBackEdge || !sawMeshCoreEdge {
+		t.Errorf("missing expected topology edges (fwd=%v back=%v meshcore=%v): %+v", sawRelayEdge, sawBackEdge, sawMeshCoreEdge, resp.Edges)
+	}
+
+	// 4. Verify /mesh page renders topology graph & multi-protocol link budget UI offline
+	pageReq := httptest.NewRequest(http.MethodGet, "/mesh", nil)
+	pageReq.RemoteAddr = "127.0.0.1:12345"
+	pageW := httptest.NewRecorder()
+	mux.ServeHTTP(pageW, pageReq)
+	body := pageW.Body.String()
+	for _, want := range []string{`id="mesh-topo-svg"`, `id="mesh-linkbudget-card"`, `id="lb-preset"`, `MeshCore US/CA Narrow`, `Generic LoRa 433 MHz`, `meshRunTraceroute()`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("expected /mesh to contain %q", want)
+		}
+	}
+	for _, cdn := range []string{"cdn.jsdelivr.net", "unpkg.com", "cdnjs.cloudflare.com"} {
+		if strings.Contains(body, cdn) {
+			t.Errorf("unexpected external CDN reference %q in /mesh", cdn)
+		}
+	}
+}

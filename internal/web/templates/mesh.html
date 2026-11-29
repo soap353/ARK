@@ -162,6 +162,165 @@
   </div>
 </div>
 
+<!-- Traceroute & Mesh Topology Graph -->
+<div class="card" id="mesh-topo-card" style="margin-top:0.25rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+    <div>
+      <h2 style="margin:0;font-size:17px;">Traceroute &amp; Mesh Topology</h2>
+      <div class="secondary-text" style="font-size:12.5px;">Works with Meshtastic (RouteDiscovery), MeshCore (Trace Path), and Generic LoRa serial radios.</div>
+    </div>
+    <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
+      <select id="mesh-trace-target" aria-label="Traceroute destination" style="min-height:34px;min-width:190px;max-width:260px;font-size:13px;padding:0.2rem 0.45rem;border:1px solid var(--color-border);border-radius:6px;background:var(--color-surface);color:var(--color-text);">
+        <option value="">Select destination node...</option>
+      </select>
+      <input id="mesh-trace-path" type="text" placeholder="Relay hex path (e.g. A1,B2)" title="Optional MeshCore 1-byte relay hop hashes" style="display:none;min-height:34px;width:185px;font-size:12.5px;padding:0.2rem 0.5rem;border:1px solid var(--color-border);border-radius:6px;background:var(--color-surface);color:var(--color-text);">
+      {{if .IsLocal}}
+      <button type="button" id="mesh-trace-run" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" onclick="meshRunTraceroute()">Run Traceroute</button>
+      {{end}}
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem 0.65rem;font-size:13px;" onclick="loadTraceroutes()">Refresh</button>
+    </div>
+  </div>
+  <div id="mesh-trace-status" class="secondary-text" style="font-size:12.5px;margin-bottom:0.55rem;min-height:1em;"></div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;align-items:start;">
+    <div>
+      <div style="border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg);padding:0.35rem;overflow:hidden;">
+        <svg id="mesh-topo-svg" viewBox="0 0 640 300" style="width:100%;height:auto;display:block;min-height:220px;" role="img" aria-label="Mesh topology graph"></svg>
+      </div>
+      <div class="secondary-text" style="display:flex;gap:0.85rem;flex-wrap:wrap;font-size:11.5px;margin-top:0.4rem;">
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#2D7A4F;vertical-align:middle;margin-right:3px;"></span>SNR &gt; 0 dB</span>
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#C27828;vertical-align:middle;margin-right:3px;"></span>-10 to 0 dB</span>
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#B83A2D;vertical-align:middle;margin-right:3px;"></span>&lt; -10 dB</span>
+        <span>Dashed = return path &bull; Click any node for health</span>
+      </div>
+    </div>
+
+    <div style="max-height:270px;overflow-y:auto;display:flex;flex-direction:column;gap:0.45rem;" id="mesh-trace-list">
+      <div class="secondary-text" style="font-size:13px;padding:1rem;text-align:center;">No traceroutes recorded yet.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Range, Line-of-Sight & Link Budget Helper -->
+<div class="card" id="mesh-linkbudget-card" style="margin-top:0.25rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+    <div>
+      <h2 style="margin:0;font-size:17px;">Range, Line-of-Sight &amp; LoRa Link Budget</h2>
+      <div class="secondary-text" style="font-size:12.5px;">4/3 Earth radio horizon, 1st Fresnel zone clearance, and Semtech SX1262/SX1276 LoRa link budget for Meshtastic, MeshCore, and custom radios.</div>
+    </div>
+    <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
+      <select id="lb-preset" aria-label="LoRa radio preset" onchange="lbApplyPreset()" style="min-height:34px;font-size:13px;padding:0.2rem 0.5rem;border:1px solid var(--color-border);border-radius:6px;background:var(--color-surface);color:var(--color-text);">
+        <optgroup label="Meshtastic">
+          <option value="mt-longfast" selected>Meshtastic LongFast (SF11 / 250 kHz / 906.875 MHz)</option>
+          <option value="mt-longmod">Meshtastic LongModerate (SF11 / 125 kHz / 906.875 MHz)</option>
+          <option value="mt-longslow">Meshtastic LongSlow (SF12 / 125 kHz / 906.875 MHz)</option>
+          <option value="mt-medfast">Meshtastic MediumFast (SF9 / 250 kHz / 906.875 MHz)</option>
+          <option value="mt-shortfast">Meshtastic ShortFast (SF7 / 250 kHz / 906.875 MHz)</option>
+          <option value="mt-shortturbo">Meshtastic ShortTurbo (SF7 / 500 kHz / 906.875 MHz)</option>
+        </optgroup>
+        <optgroup label="MeshCore">
+          <option value="mc-us">MeshCore US/CA Narrow (SF11 / 62.5 kHz / 910.525 MHz)</option>
+          <option value="mc-eu">MeshCore EU/UK Narrow (SF11 / 62.5 kHz / 869.525 MHz)</option>
+          <option value="mc-long">MeshCore Long (SF11 / 250 kHz / 915 MHz)</option>
+          <option value="mc-fast">MeshCore Fast (SF10 / 250 kHz / 915 MHz)</option>
+        </optgroup>
+        <optgroup label="Generic / Custom LoRa">
+          <option value="lora-433">Generic LoRa 433 MHz (SF10 / 125 kHz)</option>
+          <option value="lora-868">Generic LoRa 868 MHz (SF10 / 125 kHz)</option>
+          <option value="lora-915">Generic LoRa 915 MHz (SF10 / 125 kHz)</option>
+          <option value="lora-2400">Generic LoRa 2.4 GHz (SF10 / 812.5 kHz)</option>
+          <option value="custom">Custom Parameters</option>
+        </optgroup>
+      </select>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem 0.65rem;font-size:12.5px;" onclick="lbUseMyGPS()">Use My GPS</button>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0.85rem;margin-bottom:0.85rem;">
+    <div style="padding:0.75rem;border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg);">
+      <div style="font-weight:700;font-size:13px;margin-bottom:0.5rem;">Site A (Origin / Local)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.45rem;">
+        <label style="font-size:12px;">Lat
+          <input id="lb-lat1" type="number" step="any" placeholder="37.7749" oninput="lbCalc()" style="width:100%;min-height:32px;padding:0.2rem 0.4rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+        </label>
+        <label style="font-size:12px;">Lng
+          <input id="lb-lng1" type="number" step="any" placeholder="-122.4194" oninput="lbCalc()" style="width:100%;min-height:32px;padding:0.2rem 0.4rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+        </label>
+        <label style="font-size:12px;">Antenna Height (m)
+          <input id="lb-h1" type="number" step="0.5" min="0" value="2" oninput="lbCalc()" style="width:100%;min-height:32px;padding:0.2rem 0.4rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+        </label>
+        <label style="font-size:12px;">TX Gain (dBi)
+          <input id="lb-gtx" type="number" step="0.5" value="2.15" oninput="lbCalc()" style="width:100%;min-height:32px;padding:0.2rem 0.4rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+        </label>
+      </div>
+    </div>
+
+    <div style="padding:0.75rem;border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;margin-bottom:0.5rem;">
+        <span style="font-weight:700;font-size:13px;">Site B (Target)</span>
+        <select id="lb-target-node" aria-label="Fill target from discovered node" onchange="lbSelectNode()" style="max-width:185px;min-height:26px;font-size:11.5px;padding:0.1rem 0.35rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+          <option value="">Manual coordinates</option>
+        </select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.45rem;">
+        <label style="font-size:12px;">Lat
+          <input id="lb-lat2" type="number" step="any" placeholder="37.8044" oninput="lbManualCoord()" style="width:100%;min-height:32px;padding:0.2rem 0.4rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+        </label>
+        <label style="font-size:12px;">Lng
+          <input id="lb-lng2" type="number" step="any" placeholder="-122.2712" oninput="lbManualCoord()" style="width:100%;min-height:32px;padding:0.2rem 0.4rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+        </label>
+        <label style="font-size:12px;">Antenna Height (m)
+          <input id="lb-h2" type="number" step="0.5" min="0" value="2" oninput="lbCalc()" style="width:100%;min-height:32px;padding:0.2rem 0.4rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+        </label>
+        <label style="font-size:12px;">RX Gain (dBi)
+          <input id="lb-grx" type="number" step="0.5" value="2.15" oninput="lbCalc()" style="width:100%;min-height:32px;padding:0.2rem 0.4rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+        </label>
+      </div>
+    </div>
+
+    <div style="padding:0.75rem;border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg);">
+      <div style="font-weight:700;font-size:13px;margin-bottom:0.5rem;">RF &amp; Modem Parameters</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.45rem;">
+        <label style="font-size:12px;">Freq (MHz)
+          <input id="lb-freq" type="number" step="0.001" value="906.875" oninput="lbMarkCustom();lbCalc()" style="width:100%;min-height:32px;padding:0.2rem 0.4rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+        </label>
+        <label style="font-size:12px;">TX Power (dBm)
+          <input id="lb-txp" type="number" step="1" min="-10" max="40" value="22" oninput="lbCalc()" style="width:100%;min-height:32px;padding:0.2rem 0.4rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+        </label>
+        <label style="font-size:12px;">Spreading Factor
+          <select id="lb-sf" onchange="lbMarkCustom();lbCalc()" style="width:100%;min-height:32px;padding:0.2rem 0.35rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+            <option value="7">SF7 (-7.5 dB)</option>
+            <option value="8">SF8 (-10.0 dB)</option>
+            <option value="9">SF9 (-12.5 dB)</option>
+            <option value="10">SF10 (-15.0 dB)</option>
+            <option value="11" selected>SF11 (-17.5 dB)</option>
+            <option value="12">SF12 (-20.0 dB)</option>
+          </select>
+        </label>
+        <label style="font-size:12px;">Bandwidth (kHz)
+          <select id="lb-bw" onchange="lbMarkCustom();lbCalc()" style="width:100%;min-height:32px;padding:0.2rem 0.35rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+            <option value="31.25">31.25 kHz</option>
+            <option value="62.5">62.5 kHz</option>
+            <option value="125">125 kHz</option>
+            <option value="250" selected>250 kHz</option>
+            <option value="500">500 kHz</option>
+            <option value="812.5">812.5 kHz (2.4G)</option>
+          </select>
+        </label>
+        <label style="font-size:12px;">Cable Loss (dB)
+          <input id="lb-loss" type="number" step="0.5" min="0" value="1" oninput="lbCalc()" style="width:100%;min-height:32px;padding:0.2rem 0.4rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+        </label>
+        <label style="font-size:12px;">RX Noise Fig (dB)
+          <input id="lb-nf" type="number" step="0.5" min="1" max="15" value="6" oninput="lbCalc()" style="width:100%;min-height:32px;padding:0.2rem 0.4rem;border:1px solid var(--color-border);border-radius:5px;background:var(--color-surface);color:var(--color-text);">
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div id="lb-results" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.6rem;"></div>
+  <div id="lb-measured-compare" class="secondary-text" style="font-size:12.5px;margin-top:0.65rem;"></div>
+</div>
+
 <!-- Raw Packet / Serial Console -->
 <details class="card" style="margin-top:0.25rem;">
   <summary style="cursor:pointer;font-weight:700;font-size:15px;">Raw Radio Packet &amp; Serial Console</summary>
@@ -374,6 +533,7 @@
       toSel.innerHTML = opts;
       toSel.value = curTo;
     }
+    syncExtraNodeSelects();
     if (!tbody) return;
     if (nodes.length === 0) {
       tbody.innerHTML = '<tr><td colspan="4" class="secondary-text" style="text-align:center;padding:1.5rem;">No matching nodes heard yet.</td></tr>';
@@ -537,6 +697,8 @@
     document.getElementById('mesh-modal-sub').textContent = node.node_id + ' · ' + node.protocol + (node.hardware ? ' · ' + node.hardware : '') + ' · Last heard ' + (fmtAge(parseAgeMin(node.last_heard)) || node.last_heard);
     var actions = document.getElementById('mesh-modal-actions');
     actions.innerHTML = '<button type="button" class="btn btn-primary" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" onclick="meshSelectThread(\'dm:' + esc(node.node_id) + '\');document.getElementById(\'mesh-node-modal\').close();">Direct Message</button>' +
+      (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" onclick="meshQuickTrace(\'' + esc(node.node_id) + '\')">Run Traceroute</button>' : '') +
+      '<button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" onclick="meshOpenLinkBudgetFor(\'' + esc(node.node_id) + '\')">Link Budget &amp; LOS</button>' +
       ((node.lat || node.lng) ? '<a class="btn" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" href="/maps?lat=' + encodeURIComponent(node.lat.toFixed(6)) + '&lng=' + encodeURIComponent(node.lng.toFixed(6)) + '&zoom=13">View on Map</a>' : '');
     var chart = document.getElementById('mesh-modal-chart');
     var tbody = document.getElementById('mesh-modal-tbody');
@@ -583,9 +745,413 @@
   window.meshDisconnect = function() { if (getEng()) getEng().disconnect(false); };
   window.meshRequestConfig = function() { if (getEng()) getEng().requestConfig(); };
   window.meshClearLog = async function() {
-    if (!confirm('Clear all saved mesh messages, node history, and discovered nodes?')) return;
+    if (!confirm('Clear all saved mesh messages, node history, traceroutes, and discovered nodes?')) return;
     await fetch('/api/mesh/clear', { method: 'POST' }).catch(function() {});
     loadState();
+    loadTraceroutes();
+  };
+
+  // ---- Traceroute & Mesh Topology Graph -------------------------------------------------------------------
+  var lastTopo = { traceroutes: [], edges: [], nodes: [] };
+  function getLocalNodeId() {
+    var eng = getEng();
+    if (eng && eng.state.myNodeNum) return eng.fmtNodeID(eng.state.myNodeNum);
+    var mcSelf = (lastState.nodes || []).find(function(n) { return n.node_id === 'meshcore-self'; });
+    if (mcSelf) return 'meshcore-self';
+    return 'local';
+  }
+  function updateTraceProtoUI() {
+    var proto = (document.getElementById('mesh-proto') || {}).value || 'meshtastic';
+    var pathEl = document.getElementById('mesh-trace-path');
+    if (pathEl) pathEl.style.display = proto === 'meshcore' ? '' : 'none';
+  }
+  function syncExtraNodeSelects() {
+    var nodes = lastState.nodes || [];
+    var trSel = document.getElementById('mesh-trace-target');
+    if (trSel) {
+      var curTr = trSel.value || '';
+      var opts = '<option value="">Select destination node...</option>';
+      nodes.forEach(function(n) {
+        if (!n || !n.node_id) return;
+        var nm = n.long_name || n.short_name || '';
+        var label = nm && nm !== n.node_id ? (n.node_id + ' (' + nm + ')') : n.node_id;
+        opts += '<option value="' + esc(n.node_id) + '">' + esc(label) + '</option>';
+      });
+      trSel.innerHTML = opts;
+      if (curTr) trSel.value = curTr;
+    }
+    var lbSel = document.getElementById('lb-target-node');
+    if (lbSel) {
+      var curLb = lbSel.value || '';
+      var lOpts = '<option value="">Manual coordinates</option>';
+      nodes.forEach(function(n) {
+        if (!n || !n.node_id) return;
+        var nm = n.long_name || n.short_name || '';
+        var gpsTag = (n.lat || n.lng) ? '' : ' [no GPS]';
+        var label = (nm && nm !== n.node_id ? (n.node_id + ' (' + nm + ')') : n.node_id) + gpsTag;
+        lOpts += '<option value="' + esc(n.node_id) + '">' + esc(label) + '</option>';
+      });
+      lbSel.innerHTML = lOpts;
+      if (curLb) lbSel.value = curLb;
+    }
+  }
+  function snrColor(snr, hasSNR) {
+    if (!hasSNR) return '#7A8A82';
+    if (snr > 0) return '#2D7A4F';
+    if (snr >= -10) return '#C27828';
+    return '#B83A2D';
+  }
+  function renderTopologySVG(nodes, edges, localId) {
+    var svg = document.getElementById('mesh-topo-svg');
+    if (!svg) return;
+    var nodeMap = {};
+    (nodes || []).forEach(function(n) { if (n && n.node_id) nodeMap[n.node_id] = n; });
+    var ids = {};
+    if (localId) ids[localId] = true;
+    (nodes || []).forEach(function(n) { if (n && n.node_id) ids[n.node_id] = true; });
+    (edges || []).forEach(function(e) { if (e.from) ids[e.from] = true; if (e.to) ids[e.to] = true; });
+    var allIds = Object.keys(ids);
+    if (allIds.length === 0 || (allIds.length === 1 && allIds[0] === 'local' && (!edges || !edges.length))) {
+      svg.innerHTML = '<text x="320" y="152" text-anchor="middle" fill="var(--color-text-muted, #6B7872)" font-size="13">Connect a radio or run a traceroute to map mesh topology.</text>';
+      return;
+    }
+
+    // Partition nodes: local at center, 1-hop / directly edged on inner ring, others on outer ring.
+    var directSet = {};
+    (edges || []).forEach(function(e) {
+      if (e.from === localId) directSet[e.to] = true;
+      if (e.to === localId) directSet[e.from] = true;
+    });
+    var inner = [], outer = [];
+    allIds.forEach(function(id) {
+      if (id === localId) return;
+      var n = nodeMap[id];
+      if (directSet[id] || (n && n.hops === 0)) inner.push(id);
+      else outer.push(id);
+    });
+
+    var pos = {};
+    var cx = 320, cy = 150;
+    if (ids[localId]) pos[localId] = { x: cx, y: cy };
+    inner.forEach(function(id, idx) {
+      var a = (2 * Math.PI * idx) / Math.max(1, inner.length) - Math.PI / 2;
+      pos[id] = { x: cx + Math.cos(a) * 145, y: cy + Math.sin(a) * 86 };
+    });
+    outer.forEach(function(id, idx) {
+      var a = (2 * Math.PI * idx) / Math.max(1, outer.length) - Math.PI / 2 + 0.35;
+      pos[id] = { x: cx + Math.cos(a) * 260, y: cy + Math.sin(a) * 124 };
+    });
+
+    var edgeLookup = {};
+    (edges || []).forEach(function(e) { edgeLookup[e.from + '->' + e.to] = true; });
+    var parts = [
+      '<defs>' +
+        '<marker id="topo-arrow-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#2D7A4F"/></marker>' +
+        '<marker id="topo-arrow-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#C27828"/></marker>' +
+        '<marker id="topo-arrow-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#B83A2D"/></marker>' +
+        '<marker id="topo-arrow-n" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#7A8A82"/></marker>' +
+      '</defs>'
+    ];
+
+    (edges || []).forEach(function(e) {
+      var p1 = pos[e.from], p2 = pos[e.to];
+      if (!p1 || !p2) return;
+      var col = snrColor(e.snr, e.has_snr);
+      var mk = !e.has_snr ? 'n' : (e.snr > 0 ? 'g' : (e.snr >= -10 ? 'a' : 'r'));
+      var dash = e.kind === 'trace_back' ? ' stroke-dasharray="5,4"' : '';
+      var dx = p2.x - p1.x, dy = p2.y - p1.y;
+      var dist = Math.hypot(dx, dy) || 1;
+      var ux = dx / dist, uy = dy / dist;
+      var sx = p1.x + ux * 17, sy = p1.y + uy * 17;
+      var ex = p2.x - ux * 19, ey = p2.y - uy * 19;
+      var hasRev = !!edgeLookup[e.to + '->' + e.from];
+      var curve = hasRev ? (e.kind === 'trace_back' ? 22 : -22) : 0;
+      var mx = (sx + ex) / 2 - uy * curve;
+      var my = (sy + ey) / 2 + ux * curve;
+      parts.push('<path d="M' + sx.toFixed(1) + ',' + sy.toFixed(1) + ' Q' + mx.toFixed(1) + ',' + my.toFixed(1) + ' ' + ex.toFixed(1) + ',' + ey.toFixed(1) + '" fill="none" stroke="' + col + '" stroke-width="' + (e.kind === 'direct' ? '1.6' : '2.2') + '"' + dash + ' marker-end="url(#topo-arrow-' + mk + ')" opacity="0.9"/>');
+      if (e.has_snr) {
+        var lx = (sx + 2 * mx + ex) / 4;
+        var ly = (sy + 2 * my + ey) / 4 - 3;
+        parts.push('<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="middle" fill="' + col + '" font-size="10" font-weight="700">' + e.snr.toFixed(1) + 'dB</text>');
+      }
+    });
+
+    allIds.forEach(function(id) {
+      var p = pos[id];
+      if (!p) return;
+      var n = nodeMap[id];
+      var isMe = id === localId;
+      var label = isMe ? (n && (n.short_name || n.long_name) ? (n.short_name || n.long_name) : 'This Node') : ((n && (n.short_name || n.long_name)) || id);
+      if (label.length > 14) label = label.slice(0, 13) + '\u2026';
+      var fill = isMe ? '#2A4338' : 'var(--color-surface, #fff)';
+      var stroke = isMe ? '#C25E28' : '#2A4338';
+      var textFill = isMe ? '#fff' : 'var(--color-text, #1B2620)';
+      var clickable = n ? (' style="cursor:pointer;" onclick="meshOpenNodeModal(\'' + esc(id) + '\')"') : '';
+      parts.push('<g' + clickable + '><title>' + esc(id + (n && n.long_name ? (' (' + n.long_name + ')') : '')) + '</title>' +
+        '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (isMe ? 17 : 14) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.2"/>' +
+        '<text x="' + p.x.toFixed(1) + '" y="' + (p.y + 4).toFixed(1) + '" text-anchor="middle" fill="' + textFill + '" font-size="9.5" font-weight="700">' + esc(label.slice(0, 5)) + '</text>' +
+        '<text x="' + p.x.toFixed(1) + '" y="' + (p.y + (isMe ? 30 : 27)).toFixed(1) + '" text-anchor="middle" fill="var(--color-text, #1B2620)" font-size="10.5">' + esc(label) + '</text>' +
+      '</g>');
+    });
+    svg.innerHTML = parts.join('');
+  }
+  function fmtHopChain(start, relays, end, snrs, nodeMap) {
+    var chain = [];
+    if (start) chain.push(start);
+    (relays || []).forEach(function(r) { chain.push(r); });
+    if (end && (!chain.length || chain[chain.length - 1] !== end)) chain.push(end);
+    return chain.map(function(id, idx) {
+      var n = nodeMap[id];
+      var lbl = (n && (n.short_name || n.long_name)) ? (n.short_name || n.long_name) : id;
+      var snrTxt = '';
+      if (idx > 0 && snrs && (idx - 1) < snrs.length) {
+        var sv = snrs[idx - 1];
+        if (sv > -30 && sv < 30) snrTxt = ' <span class="tabular" style="color:' + snrColor(sv, true) + ';font-weight:600;">(' + sv.toFixed(1) + ' dB)</span>';
+      }
+      return '<strong>' + esc(lbl) + '</strong>' + snrTxt;
+    }).join(' &rarr; ');
+  }
+  function renderTracerouteList(traces, nodes) {
+    var el = document.getElementById('mesh-trace-list');
+    if (!el) return;
+    if (!traces || !traces.length) {
+      el.innerHTML = '<div class="secondary-text" style="font-size:13px;padding:1rem;text-align:center;">No traceroutes recorded yet.</div>';
+      return;
+    }
+    var nodeMap = {};
+    (nodes || []).forEach(function(n) { if (n && n.node_id) nodeMap[n.node_id] = n; });
+    el.innerHTML = traces.slice(0, 15).map(function(tr) {
+      var fwd = fmtHopChain(tr.from_id || 'local', tr.route_towards, tr.to_id, tr.snr_towards, nodeMap);
+      var hasBack = (tr.route_back && tr.route_back.length) || (tr.snr_back && tr.snr_back.length);
+      var back = hasBack ? ('<div style="font-size:12px;margin-top:0.2rem;"><span class="secondary-text">Return:</span> ' + fmtHopChain(tr.to_id, tr.route_back, tr.from_id || 'local', tr.snr_back, nodeMap) + '</div>') : '';
+      return '<div style="padding:0.55rem 0.65rem;border:1px solid var(--color-border);border-radius:7px;background:var(--color-surface);">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.25rem;">' +
+          '<span class="badge" style="font-size:10px;">' + esc(tr.protocol) + '</span>' +
+          '<span class="secondary-text tabular" style="font-size:11px;">' + (tr.rtt_ms > 0 ? (tr.rtt_ms + ' ms &bull; ') : '') + esc(tr.created_at) + '</span>' +
+        '</div>' +
+        '<div style="font-size:12.5px;"><span class="secondary-text">Out:</span> ' + fwd + '</div>' +
+        back +
+      '</div>';
+    }).join('');
+  }
+  window.loadTraceroutes = function() {
+    var localId = getLocalNodeId();
+    fetch('/api/mesh/traceroutes?local_id=' + encodeURIComponent(localId))
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(d) {
+        if (!d || !d.ok) return;
+        lastTopo = d;
+        renderTopologySVG(d.nodes || lastState.nodes || [], d.edges || [], localId);
+        renderTracerouteList(d.traceroutes || [], d.nodes || lastState.nodes || []);
+      }).catch(function() {});
+  };
+  window.meshRunTraceroute = async function() {
+    var eng = getEng();
+    var target = (document.getElementById('mesh-trace-target') || {}).value || '';
+    var pathHex = (document.getElementById('mesh-trace-path') || {}).value || '';
+    var status = document.getElementById('mesh-trace-status');
+    if (!target) { if (status) status.textContent = 'Select a destination node first.'; return; }
+    if (!eng || !eng.state.connected) { if (status) status.textContent = 'Connect a USB or Bluetooth radio on this host to run a live traceroute.'; return; }
+    try {
+      if (status) status.textContent = 'Sending traceroute to ' + target + '... waiting for reply.';
+      await eng.sendTraceroute(target, pathHex);
+      if (status) status.textContent = 'Traceroute request sent to ' + target + '. Results appear automatically when the remote node replies.';
+    } catch (err) {
+      if (status) status.textContent = 'Traceroute failed: ' + err.message;
+    }
+  };
+  window.meshQuickTrace = function(nodeId) {
+    var dlg = document.getElementById('mesh-node-modal');
+    if (dlg) dlg.close();
+    var sel = document.getElementById('mesh-trace-target');
+    if (sel) sel.value = nodeId;
+    var card = document.getElementById('mesh-topo-card');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    var eng = getEng();
+    if (eng && eng.state.connected) meshRunTraceroute();
+  };
+
+  // ---- Range, Line-of-Sight & LoRa Link Budget Helper -----------------------------------------------------
+  var LB_PRESETS = {
+    'mt-longfast':   { freq: 906.875, sf: 11, bw: 250,   txp: 22 },
+    'mt-longmod':    { freq: 906.875, sf: 11, bw: 125,   txp: 22 },
+    'mt-longslow':   { freq: 906.875, sf: 12, bw: 125,   txp: 22 },
+    'mt-medfast':    { freq: 906.875, sf: 9,  bw: 250,   txp: 22 },
+    'mt-shortfast':  { freq: 906.875, sf: 7,  bw: 250,   txp: 22 },
+    'mt-shortturbo': { freq: 906.875, sf: 7,  bw: 500,   txp: 22 },
+    'mc-us':         { freq: 910.525, sf: 11, bw: 62.5,  txp: 22 },
+    'mc-eu':         { freq: 869.525, sf: 11, bw: 62.5,  txp: 14 },
+    'mc-long':       { freq: 915.0,   sf: 11, bw: 250,   txp: 22 },
+    'mc-fast':       { freq: 915.0,   sf: 10, bw: 250,   txp: 22 },
+    'lora-433':      { freq: 433.175, sf: 10, bw: 125,   txp: 20 },
+    'lora-868':      { freq: 868.1,   sf: 10, bw: 125,   txp: 14 },
+    'lora-915':      { freq: 915.0,   sf: 10, bw: 125,   txp: 22 },
+    'lora-2400':     { freq: 2400.0,  sf: 10, bw: 812.5, txp: 12 }
+  };
+  var LORA_SNR_MIN = { 7: -7.5, 8: -10.0, 9: -12.5, 10: -15.0, 11: -17.5, 12: -20.0 };
+  var COMPASS16 = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+  var lbSelectedNodeObj = null;
+
+  window.lbApplyPreset = function() {
+    var k = (document.getElementById('lb-preset') || {}).value;
+    var p = LB_PRESETS[k];
+    if (!p) return;
+    document.getElementById('lb-freq').value = String(p.freq);
+    document.getElementById('lb-sf').value = String(p.sf);
+    document.getElementById('lb-bw').value = String(p.bw);
+    document.getElementById('lb-txp').value = String(p.txp);
+    lbCalc();
+  };
+  window.lbMarkCustom = function() {
+    var sel = document.getElementById('lb-preset');
+    if (sel) sel.value = 'custom';
+  };
+  window.lbManualCoord = function() {
+    lbSelectedNodeObj = null;
+    var sel = document.getElementById('lb-target-node');
+    if (sel) sel.value = '';
+    lbCalc();
+  };
+  window.lbSelectNode = function() {
+    var id = (document.getElementById('lb-target-node') || {}).value || '';
+    var n = (lastState.nodes || []).find(function(x) { return x.node_id === id; }) || null;
+    lbSelectedNodeObj = n;
+    if (n && (n.lat || n.lng)) {
+      document.getElementById('lb-lat2').value = n.lat.toFixed(6);
+      document.getElementById('lb-lng2').value = n.lng.toFixed(6);
+    }
+    lbCalc();
+  };
+  window.lbUseMyGPS = async function() {
+    var eng = getEng();
+    if (eng) {
+      var pos = await eng.getPosition();
+      if (pos) {
+        document.getElementById('lb-lat1').value = pos.lat.toFixed(6);
+        document.getElementById('lb-lng1').value = pos.lng.toFixed(6);
+        lbCalc();
+        return;
+      }
+    }
+    var myId = getLocalNodeId();
+    var me = (lastState.nodes || []).find(function(n) { return n.node_id === myId && (n.lat || n.lng); });
+    if (me) {
+      document.getElementById('lb-lat1').value = me.lat.toFixed(6);
+      document.getElementById('lb-lng1').value = me.lng.toFixed(6);
+      lbCalc();
+    }
+  };
+  window.meshOpenLinkBudgetFor = function(nodeId) {
+    var dlg = document.getElementById('mesh-node-modal');
+    if (dlg) dlg.close();
+    var sel = document.getElementById('lb-target-node');
+    if (sel) { sel.value = nodeId; lbSelectNode(); }
+    if (!document.getElementById('lb-lat1').value) lbUseMyGPS();
+    var card = document.getElementById('mesh-linkbudget-card');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  function lbMetricBox(label, value, sub, tone) {
+    var border = tone === 'ok' ? '#2D7A4F' : (tone === 'warn' ? '#C27828' : (tone === 'err' ? '#B83A2D' : 'var(--color-border)'));
+    return '<div style="padding:0.55rem 0.7rem;border:1px solid ' + border + ';border-radius:7px;background:var(--color-surface);">' +
+      '<div class="secondary-text" style="font-size:11px;">' + label + '</div>' +
+      '<div class="tabular" style="font-size:16px;font-weight:700;margin-top:0.1rem;">' + value + '</div>' +
+      (sub ? '<div class="secondary-text tabular" style="font-size:11px;margin-top:0.1rem;">' + sub + '</div>' : '') +
+    '</div>';
+  }
+
+  window.lbCalc = function() {
+    var out = document.getElementById('lb-results');
+    var cmp = document.getElementById('lb-measured-compare');
+    if (!out) return;
+    var freq = parseFloat(document.getElementById('lb-freq').value) || 906.875;
+    var sf = parseInt(document.getElementById('lb-sf').value, 10) || 11;
+    var bwKHz = parseFloat(document.getElementById('lb-bw').value) || 250;
+    var txp = parseFloat(document.getElementById('lb-txp').value); if (isNaN(txp)) txp = 22;
+    var gtx = parseFloat(document.getElementById('lb-gtx').value) || 0;
+    var grx = parseFloat(document.getElementById('lb-grx').value) || 0;
+    var loss = parseFloat(document.getElementById('lb-loss').value) || 0;
+    var nf = parseFloat(document.getElementById('lb-nf').value) || 6;
+    var h1 = Math.max(0, parseFloat(document.getElementById('lb-h1').value) || 0);
+    var h2 = Math.max(0, parseFloat(document.getElementById('lb-h2').value) || 0);
+
+    // Semtech SX1262/SX1276 LoRa receiver sensitivity & system link budget
+    var snrMin = LORA_SNR_MIN[sf] != null ? LORA_SNR_MIN[sf] : -17.5;
+    var noiseFloor = -174 + 10 * Math.log10(bwKHz * 1000) + nf;
+    var rxSens = noiseFloor + snrMin;
+    var eirp = txp + gtx;
+    var mapl = txp + gtx + grx - loss - rxSens;
+    var maxRangeKm = Math.pow(10, (mapl - 32.44 - 20 * Math.log10(freq)) / 20);
+    var pracRangeKm = Math.pow(10, (mapl - 10 - 32.44 - 20 * Math.log10(freq)) / 20);
+
+    // 4/3 Earth atmospheric refraction radio horizon (Reff = 8494.678 km)
+    var Re = 6371.0088;
+    var Reff = Re * (4 / 3);
+    var horizonKm = Math.sqrt(2 * Reff * (h1 / 1000)) + Math.sqrt(2 * Reff * (h2 / 1000));
+
+    var lat1 = parseFloat(document.getElementById('lb-lat1').value);
+    var lng1 = parseFloat(document.getElementById('lb-lng1').value);
+    var lat2 = parseFloat(document.getElementById('lb-lat2').value);
+    var lng2 = parseFloat(document.getElementById('lb-lng2').value);
+    var hasCoords = !isNaN(lat1) && !isNaN(lng1) && !isNaN(lat2) && !isNaN(lng2);
+
+    var cards = [];
+    if (hasCoords) {
+      var r = Math.PI / 180;
+      var dLat = (lat2 - lat1) * r, dLng = (lng2 - lng1) * r;
+      var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      var distKm = Math.max(0.001, 2 * Re * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+      var distMi = distKm * 0.621371192;
+      var yB = Math.sin(dLng) * Math.cos(lat2 * r);
+      var xB = Math.cos(lat1 * r) * Math.sin(lat2 * r) - Math.sin(lat1 * r) * Math.cos(lat2 * r) * Math.cos(dLng);
+      var bearing = ((Math.atan2(yB, xB) * 180 / Math.PI) + 360) % 360;
+      var compass = COMPASS16[Math.round(bearing / 22.5) % 16];
+
+      var bulgeM = ((distKm * 1000) * (distKm * 1000)) / (8 * Reff * 1000);
+      var midRayM = (h1 + h2) / 2 - bulgeM;
+      var f1M = 8.656 * Math.sqrt(distKm / (freq / 1000));
+      var f60M = 0.6 * f1M;
+      var losText = 'Clear LOS (\u226560% F1)', losTone = 'ok';
+      if (distKm > horizonKm) { losText = 'Beyond Radio Horizon'; losTone = 'err'; }
+      else if (midRayM <= 0) { losText = 'Earth Curvature Blocked'; losTone = 'err'; }
+      else if (midRayM < f60M) { losText = 'Marginal Fresnel (<60%)'; losTone = 'warn'; }
+
+      var fspl = 32.44 + 20 * Math.log10(distKm) + 20 * Math.log10(freq);
+      var predRssi = txp + gtx + grx - loss - fspl;
+      var margin = predRssi - rxSens;
+      var marginTone = margin >= 15 ? 'ok' : (margin >= 5 ? 'warn' : 'err');
+
+      cards.push(lbMetricBox('Distance &amp; Bearing', distKm.toFixed(2) + ' km', distMi.toFixed(2) + ' mi &bull; ' + Math.round(bearing) + '&deg; ' + compass));
+      cards.push(lbMetricBox('Line-of-Sight (4/3 Earth)', losText, 'Horizon ' + horizonKm.toFixed(1) + ' km &bull; Bulge ' + bulgeM.toFixed(1) + ' m', losTone));
+      cards.push(lbMetricBox('1st Fresnel Zone (Mid)', f1M.toFixed(1) + ' m', '60% clear: ' + f60M.toFixed(1) + ' m &bull; Ray: ' + midRayM.toFixed(1) + ' m', losTone));
+      cards.push(lbMetricBox('Free-Space Path Loss', fspl.toFixed(1) + ' dB', 'Pred RSSI: ' + predRssi.toFixed(1) + ' dBm'));
+      cards.push(lbMetricBox('Free-Space Link Margin', (margin >= 0 ? '+' : '') + margin.toFixed(1) + ' dB', 'Sens ' + rxSens.toFixed(1) + ' dBm &bull; MAPL ' + mapl.toFixed(1) + ' dB', marginTone));
+      cards.push(lbMetricBox('Max Free-Space Range', pracRangeKm.toFixed(1) + ' km', '10 dB margin (' + maxRangeKm.toFixed(1) + ' km @ 0 dB)'));
+
+      if (cmp) {
+        if (lbSelectedNodeObj && (lbSelectedNodeObj.rssi || lbSelectedNodeObj.snr)) {
+          var notes = [];
+          if (lbSelectedNodeObj.rssi) {
+            var extraLoss = predRssi - lbSelectedNodeObj.rssi;
+            notes.push('Measured RSSI: <strong>' + lbSelectedNodeObj.rssi + ' dBm</strong> vs free-space <strong>' + predRssi.toFixed(1) + ' dBm</strong> (&approx; ' + (extraLoss >= 0 ? extraLoss.toFixed(1) + ' dB' : '0 dB') + ' terrain/foliage/building loss)');
+          }
+          if (lbSelectedNodeObj.snr) {
+            var snrMargin = lbSelectedNodeObj.snr - snrMin;
+            notes.push('Measured SNR: <strong>' + lbSelectedNodeObj.snr.toFixed(1) + ' dB</strong> (margin <strong>' + (snrMargin >= 0 ? '+' : '') + snrMargin.toFixed(1) + ' dB</strong> above SF' + sf + ' floor of ' + snrMin.toFixed(1) + ' dB)');
+          }
+          cmp.innerHTML = notes.join(' &bull; ');
+        } else {
+          cmp.textContent = 'Note: Free-space calculations assume unobstructed air; trees, hills, and buildings add 10\u201340+ dB of attenuation.';
+        }
+      }
+    } else {
+      cards.push(lbMetricBox('RX Sensitivity (SF' + sf + ')', rxSens.toFixed(1) + ' dBm', 'Noise floor ' + noiseFloor.toFixed(1) + ' dBm &bull; SNR ' + snrMin.toFixed(1) + ' dB'));
+      cards.push(lbMetricBox('System Link Budget (MAPL)', mapl.toFixed(1) + ' dB', 'EIRP ' + eirp.toFixed(1) + ' dBm &bull; Loss ' + loss.toFixed(1) + ' dB'));
+      cards.push(lbMetricBox('Radio Horizon (4/3 Earth)', horizonKm.toFixed(1) + ' km', 'h1=' + h1 + 'm, h2=' + h2 + 'm above terrain'));
+      cards.push(lbMetricBox('Max Free-Space Range', pracRangeKm.toFixed(1) + ' km', '10 dB margin (' + maxRangeKm.toFixed(1) + ' km @ 0 dB)'));
+      if (cmp) cmp.textContent = 'Enter Site A and Site B GPS coordinates (or pick a discovered node) to compute exact distance, bearing, Fresnel zone clearance, FSPL, and link margin.';
+    }
+    out.innerHTML = cards.join('');
   };
 
   document.addEventListener('DOMContentLoaded', function() {
@@ -599,11 +1165,12 @@
       eng.on(function(ev, detail) {
         if (ev === 'status' || ev === 'mynode') renderStatusUI();
         if (ev === 'log') renderRawConsole();
-        if (ev === 'data') loadState();
-        if (ev === 'proto' && protoEl && detail.proto) { protoEl.value = detail.proto; updateByteCounter(); }
+        if (ev === 'data') { loadState(); loadTraceroutes(); }
+        if (ev === 'traceroute') { loadTraceroutes(); }
+        if (ev === 'proto' && protoEl && detail.proto) { protoEl.value = detail.proto; updateByteCounter(); updateTraceProtoUI(); }
       });
     }
-    if (protoEl) protoEl.addEventListener('change', function() { if (eng) eng.setProto(this.value); updateByteCounter(); });
+    if (protoEl) protoEl.addEventListener('change', function() { if (eng) eng.setProto(this.value); updateByteCounter(); updateTraceProtoUI(); });
     if (baudEl) baudEl.addEventListener('change', function() { if (eng) eng.setBaud(parseInt(this.value, 10) || 115200); });
     var bodyEl = document.getElementById('mesh-tx-body');
     if (bodyEl) bodyEl.addEventListener('input', updateByteCounter);
@@ -611,9 +1178,12 @@
     if (searchEl) searchEl.addEventListener('input', loadState);
 
     updateByteCounter();
+    updateTraceProtoUI();
     renderStatusUI();
     renderRawConsole();
+    lbCalc();
     loadState();
+    loadTraceroutes();
     setInterval(loadState, 4000);
   });
 })();

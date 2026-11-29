@@ -511,6 +511,8 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/mesh/unread", s.handleAPIMeshUnread)
 	mux.HandleFunc("/api/mesh/geojson", s.handleAPIMeshGeoJSON)
 	mux.HandleFunc("/api/mesh/node/history", s.handleAPIMeshNodeHistory)
+	mux.HandleFunc("/api/mesh/traceroutes", s.handleAPIMeshTraceroutes)
+	mux.HandleFunc("/api/mesh/traceroute", s.localOnly(s.handleAPIMeshTraceroute))
 	mux.HandleFunc("/api/mesh/message", s.localOnly(s.handleAPIMeshMessage))
 	mux.HandleFunc("/api/mesh/message/status", s.localOnly(s.handleAPIMeshMessageStatus))
 	mux.HandleFunc("/api/mesh/read", s.localOnly(s.handleAPIMeshRead))

@@ -25,6 +25,7 @@
   var serialPort = null, serialReader = null, serialWriter = null, serialKeepReading = false;
   var bleDevice = null, bleServer = null, bleWriteChar = null, bleFromRadioChar = null, bleFromNumChar = null, bleMode = null;
   var rxBuf = new Uint8Array(0);
+  var pendingTraces = {};
   var manualDisconnect = false;
   var listeners = [];
   var textDec = new TextDecoder('utf-8', { fatal: false });
@@ -154,6 +155,23 @@
       if (bc) bc.postMessage({ type: 'data' });
     });
   }
+  function persistTraceroute(tr) {
+    return postForm('/api/mesh/traceroute', {
+      protocol: tr.protocol || S.proto,
+      from_id: tr.from_id || '',
+      to_id: tr.to_id || '',
+      route_towards: JSON.stringify(tr.route_towards || []),
+      snr_towards: JSON.stringify(tr.snr_towards || []),
+      route_back: JSON.stringify(tr.route_back || []),
+      snr_back: JSON.stringify(tr.snr_back || []),
+      rtt_ms: tr.rtt_ms || 0
+    }).then(function (res) {
+      emit('traceroute', { traceroute: (res && res.traceroute) || tr });
+      emit('data', {});
+      if (bc) bc.postMessage({ type: 'data' });
+      return res;
+    });
+  }
 
   // ---- minimal protobuf codec (Meshtastic) ------------------------------------------------------------------
   function pbVarint(v) {
@@ -248,6 +266,51 @@
     if (isBytes(u[3])) out.short_name = textDec.decode(u[3][0]);
     if (u[5]) out.hardware = 'HW#' + u[5][0];
     return out;
+  }
+  function decodeRepeatedFixed32(arr) {
+    var out = [];
+    if (!arr) return out;
+    arr.forEach(function (item) {
+      if (item instanceof Uint8Array) {
+        for (var i = 0; i + 4 <= item.length; i += 4) {
+          out.push(new DataView(item.buffer, item.byteOffset + i, 4).getUint32(0, true));
+        }
+      } else if (typeof item === 'number') {
+        out.push(item >>> 0);
+      }
+    });
+    return out;
+  }
+  function decodeRepeatedInt32(arr) {
+    var out = [];
+    if (!arr) return out;
+    arr.forEach(function (item) {
+      if (item instanceof Uint8Array) {
+        var i = 0;
+        while (i < item.length) {
+          var lo = 0, shift = 0;
+          while (i < item.length) {
+            var b = item[i++];
+            if (shift < 32) lo |= ((b & 0x7f) << shift);
+            if ((b & 0x80) === 0) break;
+            shift += 7;
+          }
+          out.push(lo | 0);
+        }
+      } else if (typeof item === 'number') {
+        out.push(item | 0);
+      }
+    });
+    return out;
+  }
+  function decodeRouteDiscovery(bytes) {
+    var rd = pbDecode(bytes);
+    return {
+      route_towards: decodeRepeatedFixed32(rd[1]).map(fmtNodeID).filter(Boolean),
+      snr_towards: decodeRepeatedInt32(rd[2]).map(function (v) { return v === -128 ? -32 : r1(v / 4.0); }),
+      route_back: decodeRepeatedFixed32(rd[3]).map(fmtNodeID).filter(Boolean),
+      snr_back: decodeRepeatedInt32(rd[4]).map(function (v) { return v === -128 ? -32 : r1(v / 4.0); })
+    };
   }
 
   function handleMeshtasticProtobuf(payload) {
@@ -349,11 +412,28 @@
         markAck(reqId, reason === 0 ? 'acked' : 'failed');
         logRaw('RX', 'Meshtastic ' + (reason === 0 ? 'ACK' : 'NAK(' + reason + ')') + ' for packet ' + reqId);
       }
+    } else if (portnum === 70 && !isSelf) { // TRACEROUTE_APP (RouteDiscovery response)
+      var trReqId = dataMsg[6] && dataMsg[6][0] instanceof Uint8Array ? String(u8ToUint32LE(dataMsg[6][0])) : '';
+      var rd = pay ? decodeRouteDiscovery(pay) : { route_towards: [], snr_towards: [], route_back: [], snr_back: [] };
+      // Append final hop SNR to snr_back if packet SNR is present and snr_back has room.
+      if (snrVal && rd.snr_back.length === rd.route_back.length) rd.snr_back.push(r1(snrVal));
+      var pend = trReqId ? pendingTraces['mt:' + trReqId] : null;
+      if (pend) delete pendingTraces['mt:' + trReqId];
+      var rtt = pend ? Math.max(0, Date.now() - pend.sentAt) : 0;
+      var originId = S.myNodeNum ? fmtNodeID(S.myNodeNum) : (toNum !== 0xffffffff ? fmtNodeID(toNum) : 'local');
+      persistTraceroute({
+        protocol: 'meshtastic', from_id: originId, to_id: fid,
+        route_towards: rd.route_towards, snr_towards: rd.snr_towards,
+        route_back: rd.route_back, snr_back: rd.snr_back, rtt_ms: rtt
+      });
+      logRaw('RX', 'Meshtastic TRACEROUTE from ' + fid + ' fwd=' + JSON.stringify(rd.route_towards) + ' back=' + JSON.stringify(rd.route_back) + (rtt ? ' (' + rtt + 'ms)' : ''));
     }
   }
 
-  function buildMeshtasticToRadio(portnum, payloadBytes, destNum, chNum, wantAck) {
-    var dataPb = concatU8([pbUint(1, portnum), pbBytes(2, payloadBytes)]);
+  function buildMeshtasticToRadio(portnum, payloadBytes, destNum, chNum, wantAck, wantResponse) {
+    var dParts = [pbUint(1, portnum), pbBytes(2, payloadBytes)];
+    if (wantResponse) dParts.push(pbUint(3, 1));
+    var dataPb = concatU8(dParts);
     var pktId = (Math.floor(Math.random() * 0x7fffffff) + 1) >>> 0;
     var parts = [pbFixed32(2, destNum), pbBytes(4, dataPb), pbFixed32(6, pktId)];
     if (wantAck) parts.push(pbUint(10, 1));
@@ -451,9 +531,38 @@
       rxBuf = rxBuf.slice(nl3 + 1);
       if (gline) {
         logRaw('RX', gline);
-        persistMessage({ protocol: 'generic', direction: 'rx', channel: '0', from_id: 'radio', from_name: 'LoRa Radio', to_id: '^all', body: gline, snr: 0, rssi: 0 });
+        var trMatch = gline.match(/^(?:TRACE|ROUTE|PONG)\s*[: ]\s*(.+)$/i);
+        if (trMatch) {
+          parseGenericTracerouteLine(trMatch[1]);
+        } else {
+          persistMessage({ protocol: 'generic', direction: 'rx', channel: '0', from_id: 'radio', from_name: 'LoRa Radio', to_id: '^all', body: gline, snr: 0, rssi: 0 });
+        }
       }
     }
+  }
+
+  function parseGenericTracerouteLine(rest) {
+    var snrList = [];
+    var snrMatch = rest.match(/SNR\s*[=:]\s*([-\d.,\s]+)/i);
+    if (snrMatch) {
+      snrMatch[1].split(/[,\s]+/).forEach(function (v) {
+        var f = parseFloat(v);
+        if (!isNaN(f)) snrList.push(r1(f));
+      });
+    }
+    var pathPart = rest.replace(/(?:SNR|RSSI|RTT)\s*[=:]\s*[-\d.,a-zA-Z]+/gi, '').trim();
+    var hops = pathPart.split(/\s*(?:->|=>|>|,)\s*/).map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!hops.length) return;
+    var toId = hops[hops.length - 1];
+    var fromId = hops.length > 1 ? hops[0] : 'local';
+    var relays = hops.length > 2 ? hops.slice(1, -1) : [];
+    var pend = pendingTraces['gen:' + toId] || pendingTraces['gen:*'];
+    if (pend) { delete pendingTraces['gen:' + toId]; delete pendingTraces['gen:*']; }
+    var rtt = pend ? Math.max(0, Date.now() - pend.sentAt) : 0;
+    persistTraceroute({
+      protocol: 'generic', from_id: fromId, to_id: toId,
+      route_towards: relays, snr_towards: snrList, route_back: [], snr_back: [], rtt_ms: rtt
+    });
   }
 
   function sendMeshCorePacket(payload) {
@@ -511,6 +620,40 @@
       var info = textDec.decode(payload.slice(1)).replace(/[^\x20-\x7E]/g, ' ').trim();
       if (info) persistNode({ node_id: 'meshcore-self', short_name: 'MC', long_name: info.slice(0, 32), hardware: 'MeshCore', protocol: 'meshcore', lat: 0, lng: 0, battery: -1, snr: 0, rssi: 0 });
       requestNextMeshCoreMsg();
+      return;
+    }
+    if (code === 0x89 && payload.length >= 12) { // PUSH_CODE_TRACE_DATA
+      // Layout: [0x89, reserved(1), path_len(1), flags(1), tag(4 LE), auth(4 LE), path_hashes(path_len*hashSz), path_snrs(path_len), final_snr(1)]
+      var pathLen = payload[2];
+      var flags = payload[3];
+      var hashSz = 1 << (flags & 0x03);
+      var tag = new DataView(payload.buffer, payload.byteOffset + 4, 4).getUint32(0, true);
+      var hashStart = 12;
+      var hashBytes = pathLen * hashSz;
+      var snrStart = hashStart + hashBytes;
+      var knownIds = Object.keys(S.nodeNames || {});
+      var hops = [];
+      for (var h = 0; h < pathLen && hashStart + (h + 1) * hashSz <= payload.length; h++) {
+        var hHex = hexStr(payload.slice(hashStart + h * hashSz, hashStart + (h + 1) * hashSz)).replace(/\s+/g, '').toLowerCase();
+        var matched = knownIds.find(function (id) { return id.replace(/^!/, '').toLowerCase().indexOf(hHex) === 0; });
+        hops.push(matched || ('#' + hHex.toUpperCase()));
+      }
+      var snrs = [];
+      for (var s = 0; s < pathLen && snrStart + s < payload.length; s++) {
+        snrs.push(r1(((payload[snrStart + s] << 24) >> 24) / 4.0));
+      }
+      var finalSnr = (snrStart + pathLen < payload.length) ? r1(((payload[snrStart + pathLen] << 24) >> 24) / 4.0) : null;
+      var pendMc = pendingTraces['mc:' + tag];
+      if (pendMc) delete pendingTraces['mc:' + tag];
+      var rttMc = pendMc ? Math.max(0, Date.now() - pendMc.sentAt) : 0;
+      var targetId = (pendMc && pendMc.to) || (hops.length ? hops[hops.length - 1] : 'meshcore-target');
+      var relays = hops.length > 1 ? hops.slice(0, -1) : [];
+      persistTraceroute({
+        protocol: 'meshcore', from_id: 'meshcore-self', to_id: targetId,
+        route_towards: relays, snr_towards: snrs,
+        route_back: [], snr_back: finalSnr != null ? [finalSnr] : [], rtt_ms: rttMc
+      });
+      logRaw('RX', 'MeshCore TRACE tag=' + tag + ' hops=' + JSON.stringify(hops) + ' snr=' + JSON.stringify(snrs) + (finalSnr != null ? ' final=' + finalSnr + 'dB' : ''));
     }
   }
 
@@ -781,6 +924,55 @@
     return { packetId: packetId, response: res };
   }
 
+  async function sendTraceroute(targetId, customPathHex) {
+    if (!S.connected) throw new Error('Connect a USB or Bluetooth radio before running a traceroute.');
+    var target = String(targetId || '').trim();
+    if (!target || target === '^all') throw new Error('Select a specific destination node for traceroute.');
+    if (S.proto === 'meshtastic') {
+      var destNum = parseDest(target);
+      if (destNum === 0xffffffff) throw new Error('Invalid Meshtastic node ID (expected hex like !1234abcd).');
+      var built = buildMeshtasticToRadio(70, new Uint8Array(0), destNum, 0, true, true);
+      pendingTraces['mt:' + built.packetId] = { to: target, sentAt: Date.now() };
+      await writeRaw(S.transport === 'usb' ? wrapMeshtasticSerial(built.bytes) : built.bytes);
+      logRaw('TX', 'Meshtastic TRACEROUTE -> ' + target + ' (pkt ' + built.packetId + ')');
+      return { protocol: 'meshtastic', id: built.packetId };
+    }
+    if (S.proto === 'meshcore') {
+      // CMD_SEND_TRACE_PATH (0x24): [0x24, tag(4 LE), auth(4 LE), flags(1=0x00), path_hashes...]
+      var pathBytes = [];
+      var rawPath = String(customPathHex || '').trim();
+      if (rawPath) {
+        rawPath.split(/[\s,;>->]+/).forEach(function (tok) {
+          var clean = tok.replace(/^0x|^!|^#/i, '').replace(/[^0-9a-fA-F]/g, '');
+          for (var i = 0; i + 2 <= clean.length; i += 2) pathBytes.push(parseInt(clean.slice(i, i + 2), 16) & 0xff);
+        });
+      }
+      if (!pathBytes.length) {
+        var cleanT = target.replace(/^0x|^!|^#/i, '').replace(/[^0-9a-fA-F]/g, '');
+        if (cleanT.length >= 2) pathBytes.push(parseInt(cleanT.slice(0, 2), 16) & 0xff);
+      }
+      if (!pathBytes.length) throw new Error('Provide a hex node ID or relay path (e.g. A1,B2) for MeshCore trace.');
+      var tag = (Math.floor(Math.random() * 0x7fffffff) + 1) >>> 0;
+      var buf = new Uint8Array(10 + pathBytes.length);
+      buf[0] = 0x24;
+      var dv = new DataView(buf.buffer);
+      dv.setUint32(1, tag, true);
+      dv.setUint32(5, 0, true); // auth_code = 0
+      buf[9] = 0x00; // flags: 1-byte hop hashes
+      for (var j = 0; j < pathBytes.length; j++) buf[10 + j] = pathBytes[j];
+      pendingTraces['mc:' + tag] = { to: target, sentAt: Date.now() };
+      await sendMeshCorePacket(buf);
+      logRaw('TX', 'MeshCore TRACE tag=' + tag + ' path=' + hexStr(new Uint8Array(pathBytes)));
+      return { protocol: 'meshcore', id: String(tag) };
+    }
+    // Generic serial / AT LoRa radio
+    pendingTraces['gen:' + target] = { to: target, sentAt: Date.now() };
+    pendingTraces['gen:*'] = { to: target, sentAt: Date.now() };
+    await writeRaw(textEnc.encode('TRACE ' + target + '\r\n'));
+    logRaw('TX', 'Generic TRACE ' + target);
+    return { protocol: 'generic', id: target };
+  }
+
   async function sendPosition(lat, lng) {
     if (!S.connected) throw new Error('Connect a radio before sharing your position.');
     if (S.proto !== 'meshtastic') throw new Error('Position sharing needs a Meshtastic radio.');
@@ -836,7 +1028,7 @@
   // ---- lifecycle ---------------------------------------------------------------------------------------------
   window.ArkMesh = {
     state: S, on: on, connectUSB: connectUSB, connectBLE: connectBLE, disconnect: disconnect,
-    requestConfig: requestConfig, sendText: sendText, sendPosition: sendPosition, getPosition: getPosition,
+    requestConfig: requestConfig, sendText: sendText, sendTraceroute: sendTraceroute, sendPosition: sendPosition, getPosition: getPosition,
     refreshUnread: refreshUnread, limitFor: limitFor, fmtNodeID: fmtNodeID, autoReconnect: autoReconnect,
     setProto: function (p) { S.proto = p; savePrefs({ proto: p }); },
     setBaud: function (b) { S.baud = b; savePrefs({ baud: b }); },

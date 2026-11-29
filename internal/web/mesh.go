@@ -5,6 +5,7 @@ package web
 import (
 	"database/sql"
 	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"html"
 	"net/http"
@@ -98,6 +99,30 @@ type MeshOutboxItem struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// MeshTracerouteView represents a completed multi-hop traceroute across Meshtastic, MeshCore, or generic LoRa.
+type MeshTracerouteView struct {
+	ID           string    `json:"id"`
+	Protocol     string    `json:"protocol"`
+	FromID       string    `json:"from_id"`
+	ToID         string    `json:"to_id"`
+	RouteTowards []string  `json:"route_towards"`
+	SnrTowards   []float64 `json:"snr_towards"`
+	RouteBack    []string  `json:"route_back"`
+	SnrBack      []float64 `json:"snr_back"`
+	RttMs        int       `json:"rtt_ms"`
+	CreatedAt    string    `json:"created_at"`
+}
+
+// MeshTopologyEdge represents a directed RF link between two nodes derived from traceroutes or direct hops.
+type MeshTopologyEdge struct {
+	From     string  `json:"from"`
+	To       string  `json:"to"`
+	SNR      float64 `json:"snr"`
+	HasSNR   bool    `json:"has_snr"`
+	Kind     string  `json:"kind"` // "trace_fwd", "trace_back", "direct"
+	Protocol string  `json:"protocol"`
+}
+
 func (s *Server) ensureMeshTables() {
 	if s.db == nil {
 		return
@@ -166,6 +191,19 @@ func (s *Server) ensureMeshTables() {
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
+		CREATE TABLE IF NOT EXISTS mesh_traceroutes (
+			id TEXT PRIMARY KEY,
+			protocol TEXT NOT NULL DEFAULT 'meshtastic',
+			from_id TEXT NOT NULL DEFAULT '',
+			to_id TEXT NOT NULL DEFAULT '',
+			route_towards TEXT NOT NULL DEFAULT '[]',
+			snr_towards TEXT NOT NULL DEFAULT '[]',
+			route_back TEXT NOT NULL DEFAULT '[]',
+			snr_back TEXT NOT NULL DEFAULT '[]',
+			rtt_ms INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_mesh_tr_created ON mesh_traceroutes(created_at DESC);
 	`)
 	// Upgrade databases created by earlier Ark versions (errors for existing columns are expected).
 	meshAlterOnce.Do(func() {
@@ -925,6 +963,217 @@ func (s *Server) handleAPIMeshClear(w http.ResponseWriter, r *http.Request) {
 		_, _ = s.db.Exec(`DELETE FROM mesh_nodes`)
 		_, _ = s.db.Exec(`DELETE FROM mesh_node_history`)
 		_, _ = s.db.Exec(`DELETE FROM mesh_outbox`)
+		_, _ = s.db.Exec(`DELETE FROM mesh_traceroutes`)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) listMeshTraceroutes(limit int) []MeshTracerouteView {
+	out := []MeshTracerouteView{}
+	if s.db == nil {
+		return out
+	}
+	s.ensureMeshTables()
+	if limit <= 0 || limit > 100 {
+		limit = 30
+	}
+	rows, err := s.db.Query(`
+		SELECT id, protocol, from_id, to_id, route_towards, snr_towards, route_back, snr_back, rtt_ms, created_at
+		FROM mesh_traceroutes
+		ORDER BY created_at DESC, rowid DESC
+		LIMIT ?
+	`, limit)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tr MeshTracerouteView
+		var rtS, stS, rbS, sbS string
+		if rows.Scan(&tr.ID, &tr.Protocol, &tr.FromID, &tr.ToID, &rtS, &stS, &rbS, &sbS, &tr.RttMs, &tr.CreatedAt) == nil {
+			_ = json.Unmarshal([]byte(rtS), &tr.RouteTowards)
+			_ = json.Unmarshal([]byte(stS), &tr.SnrTowards)
+			_ = json.Unmarshal([]byte(rbS), &tr.RouteBack)
+			_ = json.Unmarshal([]byte(sbS), &tr.SnrBack)
+			if tr.RouteTowards == nil {
+				tr.RouteTowards = []string{}
+			}
+			if tr.SnrTowards == nil {
+				tr.SnrTowards = []float64{}
+			}
+			if tr.RouteBack == nil {
+				tr.RouteBack = []string{}
+			}
+			if tr.SnrBack == nil {
+				tr.SnrBack = []float64{}
+			}
+			out = append(out, tr)
+		}
+	}
+	return out
+}
+
+func (s *Server) buildMeshTopology(localID string, nodes []MeshNodeView, traces []MeshTracerouteView) []MeshTopologyEdge {
+	edgeMap := make(map[string]MeshTopologyEdge)
+	putEdge := func(from, to string, snr float64, hasSNR bool, kind, proto string) {
+		if from == "" || to == "" || from == to {
+			return
+		}
+		key := from + "->" + to
+		if existing, ok := edgeMap[key]; ok {
+			// Prefer traceroute edges with real SNR over inferred direct edges.
+			if existing.Kind != "direct" && kind == "direct" {
+				return
+			}
+			if existing.HasSNR && !hasSNR {
+				return
+			}
+		}
+		edgeMap[key] = MeshTopologyEdge{From: from, To: to, SNR: snr, HasSNR: hasSNR, Kind: kind, Protocol: proto}
+	}
+
+	// 1. Add hop-by-hop edges from recorded traceroutes (most accurate).
+	for i := len(traces) - 1; i >= 0; i-- {
+		tr := traces[i]
+		fwd := make([]string, 0, len(tr.RouteTowards)+2)
+		if tr.FromID != "" {
+			fwd = append(fwd, tr.FromID)
+		}
+		fwd = append(fwd, tr.RouteTowards...)
+		if tr.ToID != "" && (len(fwd) == 0 || fwd[len(fwd)-1] != tr.ToID) {
+			fwd = append(fwd, tr.ToID)
+		}
+		for h := 0; h+1 < len(fwd); h++ {
+			hasSNR := h < len(tr.SnrTowards) && tr.SnrTowards[h] > -30 && tr.SnrTowards[h] < 30
+			snr := 0.0
+			if hasSNR {
+				snr = tr.SnrTowards[h]
+			}
+			putEdge(fwd[h], fwd[h+1], snr, hasSNR, "trace_fwd", tr.Protocol)
+		}
+		if len(tr.RouteBack) > 0 || len(tr.SnrBack) > 0 {
+			back := make([]string, 0, len(tr.RouteBack)+2)
+			if tr.ToID != "" {
+				back = append(back, tr.ToID)
+			}
+			back = append(back, tr.RouteBack...)
+			if tr.FromID != "" && (len(back) == 0 || back[len(back)-1] != tr.FromID) {
+				back = append(back, tr.FromID)
+			}
+			for h := 0; h+1 < len(back); h++ {
+				hasSNR := h < len(tr.SnrBack) && tr.SnrBack[h] > -30 && tr.SnrBack[h] < 30
+				snr := 0.0
+				if hasSNR {
+					snr = tr.SnrBack[h]
+				}
+				putEdge(back[h], back[h+1], snr, hasSNR, "trace_back", tr.Protocol)
+			}
+		}
+	}
+
+	// 2. Add direct-heard links from local node to 0-hop (or directly heard SNR) neighbors.
+	if localID != "" {
+		for _, n := range nodes {
+			if n.NodeID == "" || n.NodeID == localID {
+				continue
+			}
+			if n.Hops == 0 || (n.Hops < 0 && (n.SNR != 0 || n.RSSI != 0)) {
+				putEdge(localID, n.NodeID, n.SNR, n.SNR != 0, "direct", n.Protocol)
+			}
+		}
+	}
+
+	out := make([]MeshTopologyEdge, 0, len(edgeMap))
+	for _, e := range edgeMap {
+		out = append(out, e)
+	}
+	return out
+}
+
+func (s *Server) handleAPIMeshTraceroute(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.ensureMeshTables()
+	fromID := truncateUTF8Bytes(strings.TrimSpace(r.FormValue("from_id")), 64)
+	toID := truncateUTF8Bytes(strings.TrimSpace(r.FormValue("to_id")), 64)
+	if toID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "to_id is required"})
+		return
+	}
+	protocol := strings.TrimSpace(r.FormValue("protocol"))
+	if protocol == "" {
+		protocol = "meshtastic"
+	}
+	parseStrList := func(raw string) []string {
+		var arr []string
+		if strings.TrimSpace(raw) != "" {
+			_ = json.Unmarshal([]byte(raw), &arr)
+		}
+		if arr == nil {
+			arr = []string{}
+		}
+		return arr
+	}
+	parseFloatList := func(raw string) []float64 {
+		var arr []float64
+		if strings.TrimSpace(raw) != "" {
+			_ = json.Unmarshal([]byte(raw), &arr)
+		}
+		if arr == nil {
+			arr = []float64{}
+		}
+		return arr
+	}
+	rt := parseStrList(r.FormValue("route_towards"))
+	st := parseFloatList(r.FormValue("snr_towards"))
+	rb := parseStrList(r.FormValue("route_back"))
+	sb := parseFloatList(r.FormValue("snr_back"))
+	rttMs, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("rtt_ms")))
+	if rttMs < 0 {
+		rttMs = 0
+	}
+	rtB, _ := json.Marshal(rt)
+	stB, _ := json.Marshal(st)
+	rbB, _ := json.Marshal(rb)
+	sbB, _ := json.Marshal(sb)
+
+	id := fmt.Sprintf("tr-%d-%d", time.Now().UnixNano(), meshInserts.Add(1))
+	now := time.Now().Format(meshTimeLayout)
+	if s.db != nil {
+		if _, err := s.db.Exec(`
+			INSERT INTO mesh_traceroutes (id, protocol, from_id, to_id, route_towards, snr_towards, route_back, snr_back, rtt_ms, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`, id, protocol, fromID, toID, string(rtB), string(stB), string(rbB), string(sbB), rttMs, now); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		_, _ = s.db.Exec(`DELETE FROM mesh_traceroutes WHERE rowid NOT IN (SELECT rowid FROM mesh_traceroutes ORDER BY created_at DESC, rowid DESC LIMIT 200)`)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true,
+		"traceroute": MeshTracerouteView{
+			ID: id, Protocol: protocol, FromID: fromID, ToID: toID,
+			RouteTowards: rt, SnrTowards: st, RouteBack: rb, SnrBack: sb,
+			RttMs: rttMs, CreatedAt: now,
+		},
+	})
+}
+
+func (s *Server) handleAPIMeshTraceroutes(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	localID := strings.TrimSpace(r.URL.Query().Get("local_id"))
+	nodes := s.listMeshNodes()
+	traces := s.listMeshTraceroutes(30)
+	edges := s.buildMeshTopology(localID, nodes, traces)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":          true,
+		"traceroutes": traces,
+		"edges":       edges,
+		"nodes":       nodes,
+	})
 }
