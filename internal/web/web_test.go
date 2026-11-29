@@ -4163,15 +4163,16 @@ func TestMeshUpgradesHistoryOutboxExportAndSidebar(t *testing.T) {
 		t.Fatalf("RegisterRoutes: %v", err)
 	}
 
-	// 1. Sidebar includes Mesh link with unread badge & /static/mesh-engine.js
+	// 1. Layout includes /static/mesh-engine.js (with Mesh sidebar tab removed)
 	homeReq := httptest.NewRequest(http.MethodGet, "/", nil)
 	homeReq.RemoteAddr = "127.0.0.1:12345"
 	homeW := httptest.NewRecorder()
 	mux.ServeHTTP(homeW, homeReq)
-	for _, want := range []string{`href="/mesh"`, `id="nav-mesh-badge"`, `id="nav-mesh-dot"`, `/static/mesh-engine.js`} {
-		if !strings.Contains(homeW.Body.String(), want) {
-			t.Errorf("expected Home layout to contain %q", want)
-		}
+	if !strings.Contains(homeW.Body.String(), `/static/mesh-engine.js`) {
+		t.Errorf("expected Home layout to contain /static/mesh-engine.js")
+	}
+	if strings.Contains(homeW.Body.String(), `id="nav-mesh-badge"`) {
+		t.Errorf("expected Mesh sidebar tab to be removed")
 	}
 
 	// 2. Post node with telemetry -> records node + history + GeoJSON

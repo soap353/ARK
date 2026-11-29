@@ -75,7 +75,6 @@
         <input type="search" id="mesh-msg-search" class="form-control" placeholder="Search messages..." aria-label="Search mesh messages" style="min-height:32px;padding:0.2rem 0.55rem;font-size:13px;width:165px;">
         {{ if .IsLocal }}
         <button type="button" class="btn" style="min-height:32px;padding:0.15rem 0.55rem;font-size:12px;" onclick="meshMarkRead()">Mark Read</button>
-        <button type="button" class="btn" style="min-height:32px;padding:0.15rem 0.55rem;font-size:12px;" onclick="meshAI('summarize', this)">AI Summary</button>
         {{ end }}
       </div>
     </div>
@@ -83,33 +82,37 @@
     <!-- Thread selector pills -->
     <div id="mesh-thread-bar" style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;"></div>
 
-    <!-- AI Summary Box -->
-    <div id="mesh-ai-box" style="display:none;padding:0.65rem 0.85rem;border:1px solid var(--color-accent);border-radius:var(--border-radius);background:var(--color-bg);font-size:13.5px;white-space:pre-wrap;line-height:1.45;"></div>
-
     <div id="mesh-msg-feed" style="max-height:420px;min-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:0.55rem;padding:0.65rem;border:1px solid var(--color-border);border-radius:var(--border-radius);background:var(--color-bg);">
       <div class="secondary-text" style="font-size:13px;text-align:center;padding:2rem 0.5rem;">No mesh messages yet. Connect a radio via USB or Bluetooth to start receiving.</div>
     </div>
 
     {{ if .IsLocal }}
-    <!-- Quick Canned & SOS Controls -->
-    <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
-      <span class="secondary-text" style="font-size:12px;">Quick:</span>
-      <button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="meshQuickSend('OK')">OK</button>
-      <button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="meshQuickSend('Need help')">Need help</button>
-      <button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="meshQuickSend('At camp')">At camp</button>
-      <button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="meshQuickSend('Radio check')">Radio check</button>
-      <button type="button" class="btn btn-danger" style="min-height:28px;padding:0.1rem 0.6rem;font-size:12px;margin-left:auto;" onclick="meshSendSOS()">SOS + GPS</button>
-    </div>
-
-    <form id="mesh-tx-form" onsubmit="meshSendMessage(event)" style="display:flex;flex-direction:column;gap:0.5rem;">
-      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
-        <input type="text" id="mesh-tx-ch" class="form-control" value="0" placeholder="Channel (0)" aria-label="Channel" style="width:95px;min-height:36px;padding:0.25rem 0.55rem;font-size:13px;">
-        <input type="text" id="mesh-tx-to" class="form-control" value="^all" placeholder="To (^all or !nodeid)" aria-label="Destination node" style="flex:1;min-width:140px;min-height:36px;padding:0.25rem 0.55rem;font-size:13px;">
-        <span id="mesh-byte-counter" class="secondary-text tabular" style="font-size:12px;">0 / 228 B</span>
+    <form id="mesh-tx-form" onsubmit="meshSendMessage(event)" style="display:flex;flex-direction:column;gap:0.6rem;">
+      <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:flex-end;">
+        <div>
+          <label for="mesh-tx-ch" class="form-label" style="font-size:12px;margin-bottom:0.2rem;">Channel</label>
+          <select id="mesh-tx-ch" class="form-control" aria-label="Channel" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;width:auto;">
+            <option value="0" selected>0 (Primary)</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:160px;">
+          <label for="mesh-tx-to" class="form-label" style="font-size:12px;margin-bottom:0.2rem;">To / Destination</label>
+          <input type="text" id="mesh-tx-to" list="mesh-dest-list" class="form-control" value="^all" placeholder="^all (Everyone) or !nodeid" aria-label="Destination node" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;">
+          <datalist id="mesh-dest-list">
+            <option value="^all">Everyone (^all)</option>
+          </datalist>
+        </div>
+        <span id="mesh-byte-counter" class="secondary-text tabular" style="font-size:12px;padding-bottom:0.45rem;">0 / 228 B</span>
       </div>
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
         <input type="text" id="mesh-tx-body" class="form-control" placeholder="Type LoRa message or AT command..." required style="flex:1;min-width:180px;min-height:40px;padding:0.35rem 0.7rem;font-size:14px;">
-        <button type="button" class="btn" style="min-height:40px;padding:0.35rem 0.75rem;font-size:13px;" onclick="meshAI('draft', this)" title="Ask AI to draft a short LoRa reply">AI Draft</button>
         <button type="submit" id="mesh-tx-btn" class="btn btn-primary" style="min-height:40px;padding:0.35rem 1.1rem;font-size:14px;">Send</button>
       </div>
     </form>
@@ -354,6 +357,14 @@
     });
 
     var tbody = document.getElementById('mesh-nodes-tbody');
+    var dl = document.getElementById('mesh-dest-list');
+    if (dl) {
+      var opts = '<option value="^all">Everyone (^all)</option>';
+      (lastState.nodes || []).forEach(function(n) {
+        if (n && n.node_id) opts += '<option value="' + esc(n.node_id) + '">' + esc((n.long_name || n.short_name || n.node_id) + ' (' + n.node_id + ')') + '</option>';
+      });
+      dl.innerHTML = opts;
+    }
     if (!tbody) return;
     if (nodes.length === 0) {
       tbody.innerHTML = '<tr><td colspan="4" class="secondary-text" style="text-align:center;padding:1.5rem;">No matching nodes heard yet.</td></tr>';
@@ -461,34 +472,12 @@
     }
   };
 
-  window.meshQuickSend = async function(text) {
-    var ch = (document.getElementById('mesh-tx-ch').value || '0').trim();
-    var to = (document.getElementById('mesh-tx-to').value || '^all').trim();
-    try { await dispatchSend(text, ch, to); } catch (err) {
-      var msg = document.getElementById('mesh-status-msg');
-      if (msg) msg.textContent = 'Transmit failed: ' + err.message;
-    }
-  };
-
   window.meshRetryBtn = function(btn) {
     dispatchSend(btn.getAttribute('data-retry-body'), btn.getAttribute('data-retry-ch'), btn.getAttribute('data-retry-to'))
       .catch(function(err) {
         var msg = document.getElementById('mesh-status-msg');
         if (msg) msg.textContent = 'Retry failed: ' + err.message;
       });
-  };
-
-  window.meshSendSOS = async function() {
-    var eng = getEng();
-    var pos = eng ? await eng.getPosition() : null;
-    var text = pos
-      ? ('SOS! Need help at ' + pos.lat.toFixed(5) + ', ' + pos.lng.toFixed(5) + ' (' + pos.src + ')')
-      : 'SOS! Need help (no GPS fix)';
-    if (!confirm('Broadcast emergency message on Channel 0?\n\n"' + text + '"')) return;
-    try { await dispatchSend(text, '0', '^all'); } catch (err) {
-      var msg = document.getElementById('mesh-status-msg');
-      if (msg) msg.textContent = 'SOS failed: ' + err.message;
-    }
   };
 
   window.meshSharePosition = async function() {
@@ -504,35 +493,6 @@
     } catch (err) {
       if (msg) msg.textContent = 'Position share failed: ' + err.message;
     }
-  };
-
-  window.meshAI = function(mode, btn) {
-    var orig = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = mode === 'summarize' ? 'Summarizing...' : 'Drafting...';
-    var fd = new URLSearchParams({ mode: mode, thread: activeThread, protocol: (document.getElementById('mesh-proto') || {}).value || 'meshtastic' });
-    fetch('/api/mesh/ai', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: fd.toString() })
-      .then(function(r) { return r.json(); })
-      .then(function(d) {
-        btn.disabled = false; btn.textContent = orig;
-        if (!d || !d.ok) {
-          var box = document.getElementById('mesh-ai-box');
-          if (box) { box.style.display = 'block'; box.textContent = (d && d.error) || 'AI error'; }
-          return;
-        }
-        if (mode === 'summarize') {
-          var box2 = document.getElementById('mesh-ai-box');
-          if (box2) { box2.style.display = 'block'; box2.textContent = d.text || ''; }
-        } else {
-          var bodyEl = document.getElementById('mesh-tx-body');
-          if (bodyEl) { bodyEl.value = d.text || ''; bodyEl.focus(); updateByteCounter(); }
-        }
-      })
-      .catch(function(e) {
-        btn.disabled = false; btn.textContent = orig;
-        var box = document.getElementById('mesh-ai-box');
-        if (box) { box.style.display = 'block'; box.textContent = 'AI error: ' + e.message; }
-      });
   };
 
   function buildSparklineSVG(pts, field, color, label, unit) {

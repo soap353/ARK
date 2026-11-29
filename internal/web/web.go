@@ -518,7 +518,6 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/mesh/send", s.localOnly(s.handleAPIMeshSend))
 	mux.HandleFunc("/api/mesh/outbox", s.hostOnly(s.handleAPIMeshOutbox))
 	mux.HandleFunc("/api/mesh/outbox/ack", s.hostOnly(s.handleAPIMeshOutboxAck))
-	mux.HandleFunc("/api/mesh/ai", s.localOnly(s.handleAPIMeshAI))
 	mux.HandleFunc("/api/mesh/export", s.localOnly(s.handleAPIMeshExport))
 	mux.HandleFunc("/api/mesh/clear", s.localOnly(s.handleAPIMeshClear))
 	mux.HandleFunc("/peer/", s.handlePeerProxy)

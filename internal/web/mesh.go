@@ -3,7 +3,6 @@
 package web
 
 import (
-	"context"
 	"database/sql"
 	"encoding/csv"
 	"fmt"
@@ -15,8 +14,6 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
-
-	"ark/internal/ai"
 )
 
 const (
@@ -822,70 +819,6 @@ func truncateUTF8Bytes(s string, max int) string {
 		cut--
 	}
 	return s[:cut]
-}
-
-// handleAPIMeshAI summarizes recent mesh traffic or drafts a reply that fits a LoRa packet.
-func (s *Server) handleAPIMeshAI(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	mode := strings.TrimSpace(r.FormValue("mode"))
-	if mode != "summarize" && mode != "draft" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "mode must be summarize or draft"})
-		return
-	}
-	settings := s.fetchSettings()
-	conn := ai.LoadConnFromDB(r.Context(), s.db)
-	if conn.BaseURL == "" {
-		conn.BaseURL = settings["ai_server_url"]
-	}
-	if conn.ChatModel == "" {
-		conn.ChatModel = settings["ai_chat_model"]
-	}
-	if conn.BaseURL == "" || conn.ChatModel == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "Configure an AI server and chat model in Settings first."})
-		return
-	}
-	msgs := s.listMeshMessages(40, "", r.FormValue("thread"))
-	if len(msgs) == 0 {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "text": "No mesh messages to work with yet."})
-		return
-	}
-	var transcript strings.Builder
-	for i := len(msgs) - 1; i >= 0; i-- {
-		m := msgs[i]
-		who := m.FromName
-		if who == "" {
-			who = m.FromID
-		}
-		if m.Direction == "tx" {
-			who = "Me"
-		}
-		fmt.Fprintf(&transcript, "[%s] %s: %s\n", m.CreatedAt, who, m.Body)
-	}
-	maxBytes := meshByteLimit(strings.TrimSpace(r.FormValue("protocol")))
-	var sys, user string
-	if mode == "summarize" {
-		sys = "You summarize off-grid LoRa mesh radio chatter for the operator. Be concise: 3-6 short bullet points. Call out any request for help, SOS, location, or time-sensitive plan first. Do not invent facts."
-		user = "Summarize this mesh conversation:\n\n" + transcript.String()
-	} else {
-		sys = fmt.Sprintf("You write a single reply to send over a LoRa radio. Maximum %d bytes, plain text, no quotes, no markdown, no preamble. Be brief and clear.", maxBytes)
-		user = "Conversation (oldest first, 'Me' is the operator):\n\n" + transcript.String() + "\nWrite the operator's next reply."
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
-	defer cancel()
-	text, err := conn.ChatStream(ctx, []ai.Msg{{Role: "system", Content: sys}, {Role: "user", Content: user}}, nil)
-	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "AI request failed: " + err.Error()})
-		return
-	}
-	text = strings.TrimSpace(text)
-	if mode == "draft" {
-		text = strings.Trim(text, "\"'` \n")
-		text = truncateUTF8Bytes(strings.ReplaceAll(text, "\n", " "), maxBytes)
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "text": text})
 }
 
 func csvSafe(s string) string {
