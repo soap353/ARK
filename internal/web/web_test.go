@@ -4031,3 +4031,115 @@ func TestPortSettingsRestartStripAndPanicRecovery(t *testing.T) {
 		t.Errorf("expected POST /api/apps/custom redirect=/ to redirect to /?msg=..., got %d (%q)", custW.Code, custW.Header().Get("Location"))
 	}
 }
+
+func TestAdminIPsHostOnlyPeerDownloadAndAISettingsFix(t *testing.T) {
+	tmpDir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(tmpDir, "admin_ip_test.db"))
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);`)
+
+	srv, err := NewServer(db, tmpDir)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	mux := http.NewServeMux()
+	_ = srv.RegisterRoutes(mux)
+
+	// 1. Non-admin remote IP cannot access /system, /settings, or see peer "Download to this computer"
+	for _, path := range []string{"/system", "/settings"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = "192.168.1.50:50000"
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("expected non-admin remote %s to be 403, got %d", path, w.Code)
+		}
+	}
+	libRemote := httptest.NewRequest(http.MethodGet, "/library", nil)
+	libRemote.RemoteAddr = "192.168.1.50:50001"
+	libRemoteW := httptest.NewRecorder()
+	mux.ServeHTTP(libRemoteW, libRemote)
+	if libRemoteW.Code != http.StatusOK || strings.Contains(libRemoteW.Body.String(), `id="peer-ctx-download"`) {
+		t.Errorf("expected non-admin remote /library to hide peer-ctx-download button (status=%d)", libRemoteW.Code)
+	}
+
+	// 2. Host grants Admin access to 192.168.1.50
+	grantForm := url.Values{"ip": {"192.168.1.50"}, "is_admin": {"1"}}
+	grantReq := httptest.NewRequest(http.MethodPost, "/api/lan/clients/admin", strings.NewReader(grantForm.Encode()))
+	grantReq.RemoteAddr = "127.0.0.1:12345"
+	grantReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	grantW := httptest.NewRecorder()
+	mux.ServeHTTP(grantW, grantReq)
+	if grantW.Code != http.StatusSeeOther {
+		t.Fatalf("expected host grant admin to return 303, got %d (%s)", grantW.Code, grantW.Body.String())
+	}
+
+	// 3. Admin IP can now access /system, /settings, and sees peer-ctx-download on /library,
+	//    but does NOT see Shutdown/Updates/Grant Admin and is blocked from host-only endpoints.
+	sysAdmin := httptest.NewRequest(http.MethodGet, "/system", nil)
+	sysAdmin.RemoteAddr = "192.168.1.50:50002"
+	sysAdminW := httptest.NewRecorder()
+	mux.ServeHTTP(sysAdminW, sysAdmin)
+	if sysAdminW.Code != http.StatusOK {
+		t.Fatalf("expected admin IP /system to be 200, got %d", sysAdminW.Code)
+	}
+	if strings.Contains(sysAdminW.Body.String(), "/settings/shutdown") || strings.Contains(sysAdminW.Body.String(), "grant-admin-modal") {
+		t.Errorf("expected admin IP /system to hide Shut Down and Grant Admin controls")
+	}
+
+	setAdmin := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	setAdmin.RemoteAddr = "192.168.1.50:50003"
+	setAdminW := httptest.NewRecorder()
+	mux.ServeHTTP(setAdminW, setAdmin)
+	if setAdminW.Code != http.StatusOK {
+		t.Fatalf("expected admin IP /settings to be 200, got %d", setAdminW.Code)
+	}
+	if strings.Contains(setAdminW.Body.String(), `id="updates"`) || strings.Contains(setAdminW.Body.String(), "/settings/restart") {
+		t.Errorf("expected admin IP /settings to hide Updates & Restart controls")
+	}
+	if !strings.Contains(setAdminW.Body.String(), `id="ai_context_length_custom"`) || !strings.Contains(setAdminW.Body.String(), `disabled>`) {
+		t.Errorf("expected /settings ai_context_length_custom to be disabled by default so HTML5 validation never blocks Save AI Settings")
+	}
+
+	libAdmin := httptest.NewRequest(http.MethodGet, "/library", nil)
+	libAdmin.RemoteAddr = "192.168.1.50:50004"
+	libAdminW := httptest.NewRecorder()
+	mux.ServeHTTP(libAdminW, libAdmin)
+	if libAdminW.Code != http.StatusOK || !strings.Contains(libAdminW.Body.String(), `id="peer-ctx-download"`) {
+		t.Errorf("expected admin IP /library to show peer-ctx-download button (status=%d)", libAdminW.Code)
+	}
+
+	// Host-only endpoints must reject admin IP with 403
+	for _, ep := range []string{"/settings/shutdown", "/settings/restart", "/settings/update", "/settings/update-github", "/settings/rollback", "/api/lan/clients/admin"} {
+		req := httptest.NewRequest(http.MethodPost, ep, nil)
+		req.RemoteAddr = "192.168.1.50:50005"
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("expected host-only %s to return 403 for admin IP, got %d", ep, w.Code)
+		}
+	}
+
+	// 4. Host revokes Admin access -> 192.168.1.50 is blocked from /system again
+	revForm := url.Values{"ip": {"192.168.1.50"}, "is_admin": {"0"}}
+	revReq := httptest.NewRequest(http.MethodPost, "/api/lan/clients/admin", strings.NewReader(revForm.Encode()))
+	revReq.RemoteAddr = "127.0.0.1:12345"
+	revReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	revW := httptest.NewRecorder()
+	mux.ServeHTTP(revW, revReq)
+	if revW.Code != http.StatusSeeOther {
+		t.Fatalf("expected host revoke admin to return 303, got %d", revW.Code)
+	}
+
+	sysAfter := httptest.NewRequest(http.MethodGet, "/system", nil)
+	sysAfter.RemoteAddr = "192.168.1.50:50006"
+	sysAfterW := httptest.NewRecorder()
+	mux.ServeHTTP(sysAfterW, sysAfter)
+	if sysAfterW.Code != http.StatusForbidden {
+		t.Errorf("expected revoked IP /system to be 403, got %d", sysAfterW.Code)
+	}
+}

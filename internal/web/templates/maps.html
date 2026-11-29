@@ -429,35 +429,78 @@
     return { minZoom: minZoom, maxZoom: maxZoom };
   }
 
-  // Single unified vector style backed by /maps/tiles/{z}/{x}/{y}.mvt for ALL installed .pmtiles files.
-  // Keeps browser GPU/worker memory constant regardless of how many archives are installed.
+  // Build vector style grouped by each archive's native max_zoom so MapLibre smoothly overzooms
+  // EVERY archive past its native max_zoom all the way to zoom 20 without unloading tiles.
+  function buildLayersForSource(sourceId, themeName, includeBackground) {
+    var baseLayers = [];
+    if (window.protomaps_themes_base && typeof window.protomaps_themes_base.default === 'function') {
+      baseLayers = window.protomaps_themes_base.default(sourceId, themeName || 'contrast', 'en');
+    } else {
+      baseLayers = [
+        { id: 'bg', type: 'background', paint: { 'background-color': '#F5F2EB' } },
+        { id: 'water', type: 'fill', source: sourceId, 'source-layer': 'water', paint: { 'fill-color': '#A5C8D6' } },
+        { id: 'roads', type: 'line', source: sourceId, 'source-layer': 'roads', paint: { 'line-color': '#FFFFFF', 'line-width': 1.5 } }
+      ];
+    }
+    var out = [];
+    for (var i = 0; i < baseLayers.length; i++) {
+      var l = baseLayers[i];
+      if (!includeBackground && l.type === 'background') continue;
+      if (sourceId !== 'protomaps') {
+        l = Object.assign({}, l, { id: sourceId + '_' + l.id });
+      }
+      out.push(l);
+    }
+    return out;
+  }
+
   function buildUnifiedStyle(themeName) {
     if (ARCHIVES.length === 0) {
       return { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#EAE5D9' } }] };
     }
-    var limits = computeGlobalLimits();
+    var seenMax = {};
+    var zoomBuckets = [];
+    for (var i = 0; i < ARCHIVES.length; i++) {
+      var mz = (typeof ARCHIVES[i].max_zoom === 'number' && ARCHIVES[i].max_zoom >= 0) ? ARCHIVES[i].max_zoom : 14;
+      if (!seenMax[mz]) {
+        seenMax[mz] = true;
+        zoomBuckets.push(mz);
+      }
+    }
+    zoomBuckets.sort(function(a, b) { return a - b; });
+
+    var sources = {};
     var layers = [];
-    if (window.protomaps_themes_base && typeof window.protomaps_themes_base.default === 'function') {
-      layers = window.protomaps_themes_base.default('protomaps', themeName || 'contrast', 'en');
+    if (zoomBuckets.length === 1) {
+      var singleMax = zoomBuckets[0];
+      sources.protomaps = {
+        type: 'vector',
+        tiles: [window.location.origin + '/maps/tiles/{z}/{x}/{y}.mvt'],
+        minzoom: 0,
+        maxzoom: singleMax
+      };
+      layers = buildLayersForSource('protomaps', themeName, true);
     } else {
-      layers = [
-        { id: 'bg', type: 'background', paint: { 'background-color': '#F5F2EB' } },
-        { id: 'water', type: 'fill', source: 'protomaps', 'source-layer': 'water', paint: { 'fill-color': '#A5C8D6' } },
-        { id: 'roads', type: 'line', source: 'protomaps', 'source-layer': 'roads', paint: { 'line-color': '#FFFFFF', 'line-width': 1.5 } }
-      ];
+      for (var b = 0; b < zoomBuckets.length; b++) {
+        var bucketMax = zoomBuckets[b];
+        var srcId = b === 0 ? 'protomaps' : ('protomaps_z' + bucketMax);
+        sources[srcId] = {
+          type: 'vector',
+          tiles: [window.location.origin + '/maps/tiles/{z}/{x}/{y}.mvt?maxzoom=' + bucketMax],
+          minzoom: 0,
+          maxzoom: bucketMax
+        };
+        var bucketLayers = buildLayersForSource(srcId, themeName, b === 0);
+        for (var k = 0; k < bucketLayers.length; k++) {
+          layers.push(bucketLayers[k]);
+        }
+      }
     }
 
     return {
       version: 8,
       glyphs: window.location.origin + '/static/vendor/maps/fonts/{fontstack}/{range}.pbf',
-      sources: {
-        protomaps: {
-          type: 'vector',
-          tiles: [window.location.origin + '/maps/tiles/{z}/{x}/{y}.mvt'],
-          minzoom: limits.minZoom,
-          maxzoom: limits.maxZoom
-        }
-      },
+      sources: sources,
       layers: layers
     };
   }

@@ -549,6 +549,13 @@ func (s *Server) handleUnifiedMapTiles(w http.ResponseWriter, r *http.Request) {
 	x := uint32(xi)
 	y := uint32(yi)
 
+	filterMaxZoom := -1
+	if mzRaw := strings.TrimSpace(r.URL.Query().Get("maxzoom")); mzRaw != "" {
+		if mz, err := strconv.Atoi(mzRaw); err == nil && mz >= 0 && mz <= 22 {
+			filterMaxZoom = mz
+		}
+	}
+
 	mapsDir := filepath.Join(s.dataDir, "maps")
 	entries, err := os.ReadDir(mapsDir)
 	if err != nil {
@@ -569,6 +576,9 @@ func (s *Server) handleUnifiedMapTiles(w http.ResponseWriter, r *http.Request) {
 		}
 		idx, err := loadPMArchiveIndex(filepath.Join(mapsDir, e.Name()))
 		if err != nil {
+			continue
+		}
+		if filterMaxZoom >= 0 && int(idx.maxZoom) != filterMaxZoom {
 			continue
 		}
 		if !boundsOverlap(idx.bounds, minLng, minLat, maxLng, maxLat) {

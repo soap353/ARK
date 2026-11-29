@@ -788,6 +788,7 @@ document.addEventListener('DOMContentLoaded', function() {
   updateContextGauge(0, defaultContextMax);
   renderPreloadZIMChip();
   if (document.getElementById('ark-ai-status-badge')) {
+    setTimeout(pollAIStatus, 60);
     setInterval(pollAIStatus, 4000);
     window.addEventListener('focus', pollAIStatus);
   }

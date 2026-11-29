@@ -49,9 +49,14 @@ type zimArchive struct {
 	dataEnd     uint64
 	zstdDec     *zstd.Decoder
 	clusters    []cachedZIMCluster
-	titles      []zimTitleRecord
-	titlesBuilt bool
-	tocPages    []zimTitleRecord
+	titles          []zimTitleRecord
+	titlesBuilt     bool
+	flatTitles      []byte
+	flatTitleNS     byte
+	flatTitlesBuilt bool
+	flatTitlesSkip  bool
+	flatTitleUsedAt time.Time
+	tocPages        []zimTitleRecord
 	tocBuilt    bool
 	metaLoaded  bool
 	metaTitle   string
@@ -557,6 +562,9 @@ func (a *zimArchive) searchTitles(query string, limit int) []zimTitleRecord {
 	defer a.mu.Unlock()
 
 	if a.hdr.ArticleCount > 40000 {
+		if a.ensureFlatTitleCacheLocked() {
+			return a.searchFlatTitlesLocked(q, terms, limit)
+		}
 		if a.hasValidTitlePtr() {
 			return a.searchLargeZIMByTitlePtr(q, terms, limit)
 		}
@@ -779,6 +787,301 @@ func (a *zimArchive) searchLargeZIMByTitlePtr(q string, terms []string, limit in
 	}
 
 	return rankZIMTitleMatches(collected, q, terms, limit)
+}
+
+const (
+	maxFlatTitlesPerArchive = 24 << 20 // 24 MiB cap per archive (fits ~450k Wikipedia titles)
+	maxFlatTitlesGlobal     = 32 << 20 // 32 MiB total RAM budget across all open ZIMs
+)
+
+func evictFlatTitleCaches(keep *zimArchive) {
+	zimCacheMu.Lock()
+	var archives []*zimArchive
+	for _, z := range zimCache {
+		if z != nil && z != keep {
+			archives = append(archives, z)
+		}
+	}
+	zimCacheMu.Unlock()
+
+	type entry struct {
+		z      *zimArchive
+		size   int
+		usedAt time.Time
+	}
+	total := len(keep.flatTitles)
+	var list []entry
+	for _, z := range archives {
+		if !z.mu.TryLock() {
+			continue
+		}
+		sz := len(z.flatTitles)
+		used := z.flatTitleUsedAt
+		z.mu.Unlock()
+		if sz > 0 {
+			total += sz
+			list = append(list, entry{z: z, size: sz, usedAt: used})
+		}
+	}
+	if total <= maxFlatTitlesGlobal {
+		return
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].usedAt.Before(list[j].usedAt) })
+	for _, item := range list {
+		if total <= maxFlatTitlesGlobal {
+			break
+		}
+		if item.z.mu.TryLock() {
+			total -= len(item.z.flatTitles)
+			item.z.flatTitles = nil
+			item.z.flatTitlesBuilt = false
+			item.z.mu.Unlock()
+		}
+	}
+}
+
+// ensureFlatTitleCacheLocked builds a compact, pointer-free byte buffer of searchable titles
+// (0 bytes on disk, ~7-10 MiB RAM for 223k Wikipedia articles) so subsequent searches run in <5ms.
+func (a *zimArchive) ensureFlatTitleCacheLocked() bool {
+	if a.flatTitlesBuilt && len(a.flatTitles) > 0 {
+		a.flatTitleUsedAt = time.Now()
+		return true
+	}
+	if a.flatTitlesSkip {
+		return false
+	}
+
+	f, err := os.Open(a.path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+
+	n := int(a.hdr.ArticleCount)
+	if n == 0 {
+		return false
+	}
+	urlPtrs := make([]uint64, n)
+	if _, err := f.Seek(int64(a.hdr.URLPtrPos), io.SeekStart); err != nil {
+		return false
+	}
+	if err := binary.Read(bufio.NewReaderSize(f, 128*1024), binary.LittleEndian, urlPtrs); err != nil {
+		return false
+	}
+	sort.Slice(urlPtrs, func(i, j int) bool { return urlPtrs[i] < urlPtrs[j] })
+
+	wantNS := byte('C')
+	if a.hdr.MajorVersion < 6 {
+		wantNS = 'A'
+	}
+
+	br := bufio.NewReaderSize(f, 512*1024)
+	var curPos uint64 = ^uint64(0)
+	var fixed [16]byte
+	var buf bytes.Buffer
+	buf.Grow(min(n*24, 4<<20))
+
+	sanitizeField := func(s string) string {
+		if strings.IndexAny(s, "\t\n\r") == -1 {
+			return s
+		}
+		return strings.NewReplacer("\t", " ", "\n", " ", "\r", " ").Replace(s)
+	}
+
+	for _, ptr := range urlPtrs {
+		if curPos != ptr {
+			if ptr > curPos && ptr-curPos <= 64*1024 {
+				disc, derr := br.Discard(int(ptr - curPos))
+				curPos += uint64(disc)
+				if derr != nil || curPos != ptr {
+					curPos = ^uint64(0)
+				}
+			}
+			if curPos != ptr {
+				if _, err := f.Seek(int64(ptr), io.SeekStart); err != nil {
+					curPos = ^uint64(0)
+					continue
+				}
+				br.Reset(f)
+				curPos = ptr
+			}
+		}
+		if _, err := io.ReadFull(br, fixed[:2]); err != nil {
+			curPos = ^uint64(0)
+			continue
+		}
+		curPos += 2
+		mimeID := binary.LittleEndian.Uint16(fixed[:2])
+		if mimeID == 0xfffd || mimeID == 0xfffe {
+			continue
+		}
+		hdrRest := 14
+		if mimeID == 0xffff {
+			hdrRest = 10
+		}
+		if _, err := io.ReadFull(br, fixed[2:2+hdrRest]); err != nil {
+			curPos = ^uint64(0)
+			continue
+		}
+		curPos += uint64(hdrRest)
+		ns := fixed[3]
+		uBytes, err := br.ReadBytes(0)
+		if err != nil {
+			curPos = ^uint64(0)
+			continue
+		}
+		curPos += uint64(len(uBytes))
+		tBytes, err := br.ReadBytes(0)
+		if err != nil {
+			curPos = ^uint64(0)
+			continue
+		}
+		curPos += uint64(len(tBytes))
+
+		uStr := string(bytes.TrimSuffix(uBytes, []byte{0}))
+		if !a.isSearchableArticle(ns, wantNS, mimeID, uStr) {
+			continue
+		}
+		tStr := string(bytes.TrimSuffix(tBytes, []byte{0}))
+		if tStr == "" {
+			tStr = uStr
+		}
+		tClean := sanitizeField(tStr)
+		uClean := sanitizeField(uStr)
+		low := strings.ToLower(tClean)
+
+		buf.WriteString(low)
+		buf.WriteByte('\t')
+		buf.WriteString(tClean)
+		buf.WriteByte('\t')
+		// Omit URL when it is the standard underscore form of the title (saves ~35% RAM on Wikipedia).
+		if strings.ReplaceAll(tClean, " ", "_") != uClean {
+			buf.WriteString(uClean)
+		}
+		buf.WriteByte('\n')
+
+		if buf.Len() > maxFlatTitlesPerArchive {
+			a.flatTitlesSkip = true
+			return false
+		}
+	}
+
+	if buf.Len() == 0 {
+		a.flatTitlesSkip = true
+		return false
+	}
+	a.flatTitles = buf.Bytes()
+	a.flatTitleNS = wantNS
+	a.flatTitlesBuilt = true
+	a.flatTitleUsedAt = time.Now()
+	evictFlatTitleCaches(a)
+	return true
+}
+
+func (a *zimArchive) searchFlatTitlesLocked(q string, terms []string, limit int) []zimTitleRecord {
+	buf := a.flatTitles
+	if len(buf) == 0 {
+		return nil
+	}
+	// Scan using the longest query term via Go's SIMD bytes.Index to skip non-matching lines at memory bandwidth.
+	anchorStr := terms[0]
+	for _, t := range terms[1:] {
+		if len(t) > len(anchorStr) {
+			anchorStr = t
+		}
+	}
+	anchor := []byte(anchorStr)
+
+	var exact, wordPrefix, prefix, phrase, wordMatch []zimTitleRecord
+	seen := make(map[string]bool)
+	const maxBucket = 4000
+
+	pos := 0
+	for pos < len(buf) {
+		idx := bytes.Index(buf[pos:], anchor)
+		if idx < 0 {
+			break
+		}
+		hitPos := pos + idx
+		lineStart := bytes.LastIndexByte(buf[:hitPos], '\n') + 1
+		lineEndRel := bytes.IndexByte(buf[hitPos:], '\n')
+		var lineEnd int
+		if lineEndRel < 0 {
+			lineEnd = len(buf)
+		} else {
+			lineEnd = hitPos + lineEndRel
+		}
+		pos = lineEnd + 1
+
+		line := buf[lineStart:lineEnd]
+		tab1 := bytes.IndexByte(line, '\t')
+		if tab1 < 0 {
+			continue
+		}
+		rest := line[tab1+1:]
+		tab2 := bytes.IndexByte(rest, '\t')
+		if tab2 < 0 {
+			continue
+		}
+		low := string(line[:tab1])
+		origTitle := string(rest[:tab2])
+		uStr := string(rest[tab2+1:])
+		if uStr == "" {
+			uStr = strings.ReplaceAll(origTitle, " ", "_")
+		}
+		lowURL := low
+		if rest[tab2+1:] != nil && len(rest[tab2+1:]) > 0 {
+			lowURL = strings.ToLower(strings.ReplaceAll(uStr, "_", " "))
+		}
+		if !matchZIMTitleTerms(low, lowURL, terms) {
+			continue
+		}
+		if seen[uStr] {
+			continue
+		}
+		seen[uStr] = true
+		rec := zimTitleRecord{ns: a.flatTitleNS, url: uStr, title: origTitle}
+		switch {
+		case low == q || lowURL == q:
+			if len(exact) < maxBucket {
+				exact = append(exact, rec)
+			}
+		case isWordBoundaryPrefix(low, q) || isWordBoundaryPrefix(lowURL, q):
+			if len(wordPrefix) < maxBucket {
+				wordPrefix = append(wordPrefix, rec)
+			}
+		case strings.HasPrefix(low, q) || strings.HasPrefix(lowURL, q):
+			if len(prefix) < maxBucket {
+				prefix = append(prefix, rec)
+			}
+		case strings.Contains(low, q) || strings.Contains(lowURL, q):
+			if len(phrase) < maxBucket {
+				phrase = append(phrase, rec)
+			}
+		default:
+			if len(wordMatch) < maxBucket {
+				wordMatch = append(wordMatch, rec)
+			}
+		}
+	}
+
+	sortZIMRankedSlice(exact)
+	sortZIMRankedSlice(wordPrefix)
+	sortZIMRankedSlice(prefix)
+	sortZIMRankedSlice(phrase)
+	sortZIMRankedSlice(wordMatch)
+
+	out := make([]zimTitleRecord, 0, limit)
+	for _, bucket := range [][]zimTitleRecord{exact, wordPrefix, prefix, phrase, wordMatch} {
+		if len(out) >= limit {
+			break
+		}
+		out = append(out, bucket...)
+	}
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
 }
 
 // scanTitlesStreaming searches large v6.3 ZIM files that omit TitlePtrPos (0xffffffffffffffff)
@@ -1998,7 +2301,7 @@ func (s *Server) handleAPIReaderTheme(w http.ResponseWriter, r *http.Request) {
 		theme = r.FormValue("theme")
 	}
 	theme = validReaderTheme(theme)
-	if s.db != nil && isLocalRequest(r) {
+	if s.db != nil && s.isAdminRequest(r) {
 		_, _ = s.db.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES ('reader_theme', ?)`, theme)
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "theme": theme})

@@ -19,9 +19,11 @@
   <div>
     <strong>Restart required:</strong> Port or HTTPS changes take effect after restarting Ark.
   </div>
+  {{ if .IsHost }}
   <form action="/settings/restart" method="POST" style="margin: 0;">
     <button type="submit" class="btn btn-primary" style="min-height: 36px; padding: 0.3rem 0.9rem; font-size: 14px;">Restart Ark Now</button>
   </form>
+  {{ end }}
 </div>
 {{ end }}
 
@@ -189,7 +191,7 @@
           <option value="262144" {{ if eq $ctx "262144" }}selected{{ end }}>262,144 (256k)</option>
           <option value="custom">Custom...</option>
         </select>
-        <input type="number" id="ai_context_length_custom" name="ai_context_length_custom" min="512" step="512" class="form-control tabular" style="width: 140px; display: none;" value="{{ $ctx }}" placeholder="e.g. 12288">
+        <input type="number" id="ai_context_length_custom" name="ai_context_length_custom" min="512" step="512" class="form-control tabular" style="width: 140px; display: none;" value="{{ if and (ne $ctx "") (ne $ctx "0") }}{{ $ctx }}{{ end }}" placeholder="e.g. 12288" disabled>
       </div>
       <div id="ai-model-props" class="secondary-text" style="font-size: 13px; margin-top: 0.35rem;">Checking model capabilities &amp; loaded state...</div>
     </div>
@@ -304,6 +306,7 @@
   </form>
 </div>
 
+{{ if .IsHost }}
 <div class="card" id="updates">
   <h2>Updates &amp; Rollback</h2>
   <p class="secondary-text" style="margin-bottom: 1rem;">
@@ -349,6 +352,7 @@
     </button>
   </form>
 </div>
+{{ end }}
 
 <script>
 function populateModels(models, loadedModel) {
@@ -474,7 +478,9 @@ function toggleCustomAIContext() {
   const sel = document.getElementById('ai_context_length');
   const cust = document.getElementById('ai_context_length_custom');
   if (!sel || !cust) return;
-  cust.style.display = sel.value === 'custom' ? 'block' : 'none';
+  const isCustom = sel.value === 'custom';
+  cust.style.display = isCustom ? 'block' : 'none';
+  cust.disabled = !isCustom;
 }
 
 function initAIContextSelect() {

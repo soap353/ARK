@@ -505,12 +505,12 @@ func (s *Server) handleAPIMapPins(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		action := strings.TrimSpace(r.FormValue("action"))
 		if action == "delete" {
-			if !isLocalRequest(r) {
+			if !s.isAdminRequest(r) {
 				if wantsJSON {
-					writeJSONError(w, http.StatusForbidden, "forbidden: deleting pins is only allowed from the local host")
+					writeJSONError(w, http.StatusForbidden, "forbidden: deleting pins is only allowed from the local host or an admin IP")
 					return
 				}
-				http.Error(w, "Forbidden: deleting pins is only allowed from the local host.", http.StatusForbidden)
+				http.Error(w, "Forbidden: deleting pins is only allowed from the local host or an admin IP.", http.StatusForbidden)
 				return
 			}
 			id := strings.TrimSpace(r.FormValue("id"))
@@ -1141,13 +1141,16 @@ func (s *Server) getLANClient(ip string) LANClientView {
 	if s.db == nil || ip == "" {
 		return out
 	}
-	var canRename, banned int
+	var canRename, banned, isAdmin int
 	_ = s.db.QueryRow(`
-		SELECT ip, COALESCE(assigned_name, ''), can_rename, banned, COALESCE(first_seen, ''), COALESCE(last_seen, '')
+		SELECT ip, COALESCE(assigned_name, ''), can_rename, banned, COALESCE(is_admin, 0), COALESCE(first_seen, ''), COALESCE(last_seen, '')
 		FROM lan_clients WHERE ip = ?
-	`, ip).Scan(&out.IP, &out.AssignedName, &canRename, &banned, &out.FirstSeen, &out.LastSeen)
+	`, ip).Scan(&out.IP, &out.AssignedName, &canRename, &banned, &isAdmin, &out.FirstSeen, &out.LastSeen)
 	out.CanRename = canRename == 1
 	out.Banned = banned == 1
+	out.IsAdmin = isAdmin == 1
+	hostIP := displayClientIP("127.0.0.1")
+	out.IsHostIP = out.IP == hostIP || out.IP == "127.0.0.1" || out.IP == "::1"
 	return out
 }
 
@@ -1155,8 +1158,9 @@ func (s *Server) listAllLANClients() []LANClientView {
 	if s.db == nil {
 		return nil
 	}
+	hostIP := displayClientIP("127.0.0.1")
 	rows, err := s.db.Query(`
-		SELECT ip, COALESCE(assigned_name, ''), can_rename, banned, COALESCE(first_seen, ''), COALESCE(last_seen, '')
+		SELECT ip, COALESCE(assigned_name, ''), can_rename, banned, COALESCE(is_admin, 0), COALESCE(first_seen, ''), COALESCE(last_seen, '')
 		FROM lan_clients
 		ORDER BY last_seen DESC, ip ASC
 	`)
@@ -1167,10 +1171,12 @@ func (s *Server) listAllLANClients() []LANClientView {
 	var out []LANClientView
 	for rows.Next() {
 		var c LANClientView
-		var canRename, banned int
-		if rows.Scan(&c.IP, &c.AssignedName, &canRename, &banned, &c.FirstSeen, &c.LastSeen) == nil {
+		var canRename, banned, isAdmin int
+		if rows.Scan(&c.IP, &c.AssignedName, &canRename, &banned, &isAdmin, &c.FirstSeen, &c.LastSeen) == nil {
 			c.CanRename = canRename == 1
 			c.Banned = banned == 1
+			c.IsAdmin = isAdmin == 1
+			c.IsHostIP = c.IP == hostIP || c.IP == "127.0.0.1" || c.IP == "::1"
 			out = append(out, c)
 		}
 	}
@@ -1258,7 +1264,7 @@ func (s *Server) handleLANDropPage(w http.ResponseWriter, r *http.Request) {
 	if enabled {
 		posts = s.fetchLANDropPosts(500)
 		devices = s.buildConnectedDevices(posts)
-		if isLocalRequest(r) {
+		if s.isAdminRequest(r) {
 			clients = s.listAllLANClients()
 		}
 	}
@@ -1573,6 +1579,37 @@ func (s *Server) handleAPILANDropHostBan(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	redirectWithQuery(w, r, "/lan-drop", "msg", fmt.Sprintf("Unbanned %s.", ip))
+}
+
+func (s *Server) handleAPILANClientAdmin(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	ip := displayClientIP(strings.TrimSpace(r.FormValue("ip")))
+	if ip == "" || s.db == nil {
+		redirectWithQuery(w, r, "/system", "err", "Missing client IP.")
+		return
+	}
+	hostIP := displayClientIP("127.0.0.1")
+	if ip == hostIP || ip == "127.0.0.1" || ip == "::1" {
+		redirectWithQuery(w, r, "/system", "err", "Cannot modify admin status for the physical host.")
+		return
+	}
+	adminVal := 0
+	if strings.TrimSpace(r.FormValue("is_admin")) == "1" {
+		adminVal = 1
+	}
+	nowDisplay := time.Now().Format("2006-01-02 15:04:05")
+	_, _ = s.db.Exec(`
+		INSERT INTO lan_clients (ip, is_admin, first_seen, last_seen)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(ip) DO UPDATE SET is_admin = excluded.is_admin
+	`, ip, adminVal, nowDisplay, nowDisplay)
+	if adminVal == 1 {
+		redirectWithQuery(w, r, "/system", "msg", fmt.Sprintf("Granted admin access to %s.", ip))
+		return
+	}
+	redirectWithQuery(w, r, "/system", "msg", fmt.Sprintf("Revoked admin access from %s.", ip))
 }
 
 func (s *Server) handleAPILANDropDelete(w http.ResponseWriter, r *http.Request) {

@@ -7,9 +7,11 @@
   {{ if .CanInstallRuntime }}
   <button type="button" id="install-runtime-btn" class="btn" style="min-height: 34px; padding: 0.25rem 0.75rem; font-size: 13px;" onclick="installPodmanRuntime(this)">Install Podman Runtime</button>
   {{ end }}
+  {{ if .IsHost }}
   <form action="/settings/shutdown" method="POST" style="margin: 0;" onsubmit="return confirm('Shut down Ark and stop all running containers?');">
     <button type="submit" class="btn btn-danger" style="min-height: 34px; padding: 0.25rem 0.85rem; font-size: 13px;">Shut Down Ark</button>
   </form>
+  {{ end }}
 </div>
 
 {{ if .FlashErr }}
@@ -297,9 +299,29 @@
   {{ if .LANClients }}
   <div style="display: flex; flex-direction: column; gap: 0.4rem; max-height: 240px; overflow-y: auto;">
     {{ range .LANClients }}
-    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.45rem 0.75rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); background: var(--color-bg);">
-      <span class="tabular">{{ .IP }}{{ if .AssignedName }} ({{ .AssignedName }}){{ end }}</span>
-      <span class="secondary-text tabular" style="font-size: 12px;">Last seen: {{ .LastSeen }}</span>
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.45rem 0.75rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); background: var(--color-bg);">
+      <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+        <span class="tabular">{{ .IP }}{{ if .AssignedName }} ({{ .AssignedName }}){{ end }}</span>
+        {{ if .IsHostIP }}
+        <span class="badge badge-success" style="font-size: 11px;">Host</span>
+        {{ else if .IsAdmin }}
+        <span class="badge badge-accent" style="font-size: 11px;">Admin</span>
+        {{ end }}
+      </div>
+      <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+        <span class="secondary-text tabular" style="font-size: 12px;">Last seen: {{ .LastSeen }}</span>
+        {{ if and $.IsHost (not .IsHostIP) }}
+          {{ if .IsAdmin }}
+          <form action="/api/lan/clients/admin" method="POST" style="margin: 0;">
+            <input type="hidden" name="ip" value="{{ .IP }}">
+            <input type="hidden" name="is_admin" value="0">
+            <button type="submit" class="btn btn-danger" style="min-height: 28px; padding: 0.15rem 0.6rem; font-size: 12px;">Revoke Admin</button>
+          </form>
+          {{ else }}
+          <button type="button" class="btn" style="min-height: 28px; padding: 0.15rem 0.6rem; font-size: 12px;" data-ip="{{ .IP }}" data-name="{{ .AssignedName }}" onclick="openGrantAdminModal(this)">Grant Admin</button>
+          {{ end }}
+        {{ end }}
+      </div>
     </div>
     {{ end }}
   </div>
@@ -307,6 +329,33 @@
   <p class="secondary-text" style="margin: 0;">No client IPs recorded yet.</p>
   {{ end }}
 </section>
+
+{{ if .IsHost }}
+<dialog id="grant-admin-modal" style="border: 1px solid var(--color-border); border-radius: var(--border-radius); background: var(--color-surface); color: var(--color-text-primary); padding: 1.35rem 1.5rem; max-width: 440px; width: calc(100% - 2rem); box-shadow: 0 18px 48px rgba(0,0,0,0.28);">
+  <h3 style="margin: 0 0 0.5rem;">Grant Admin Access?</h3>
+  <p id="grant-admin-desc" class="secondary-text" style="margin: 0 0 1rem; font-size: 14px; line-height: 1.5;"></p>
+  <form action="/api/lan/clients/admin" method="POST" style="display: flex; justify-content: flex-end; gap: 0.6rem; margin: 0;">
+    <input type="hidden" id="grant-admin-ip" name="ip" value="">
+    <input type="hidden" name="is_admin" value="1">
+    <button type="button" class="btn" onclick="document.getElementById('grant-admin-modal').close()">Cancel</button>
+    <button type="submit" class="btn btn-primary">Confirm Grant Admin</button>
+  </form>
+</dialog>
+<script>
+function openGrantAdminModal(btn) {
+  var ip = btn.getAttribute('data-ip') || '';
+  var name = btn.getAttribute('data-name') || '';
+  var dlg = document.getElementById('grant-admin-modal');
+  var ipInput = document.getElementById('grant-admin-ip');
+  var desc = document.getElementById('grant-admin-desc');
+  if (!dlg || !ipInput || !desc) return;
+  ipInput.value = ip;
+  var label = name ? (ip + ' (' + name + ')') : ip;
+  desc.textContent = 'Give ' + label + ' admin access to System, Settings, Downloads, Deletes, and AI controls? Only the physical host can shut down, restart, update Ark, or revoke admin access.';
+  dlg.showModal();
+}
+</script>
+{{ end }}
 
 <script>
 (function() {

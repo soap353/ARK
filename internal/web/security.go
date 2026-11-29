@@ -98,10 +98,12 @@ func (s *Server) ensureSecurityTables() {
 			assigned_name TEXT NOT NULL DEFAULT '',
 			can_rename INTEGER NOT NULL DEFAULT 0,
 			banned INTEGER NOT NULL DEFAULT 0,
+			is_admin INTEGER NOT NULL DEFAULT 0,
 			first_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			last_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
 	`)
+	_, _ = s.db.Exec(`ALTER TABLE lan_clients ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0`)
 	// Migrate any legacy loopback "::1" entries to the host's IPv4 address.
 	if hostIP := displayClientIP("::1"); hostIP != "" && hostIP != "::1" {
 		var oldName, firstSeen, lastSeen string

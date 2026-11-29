@@ -40,7 +40,7 @@ func (s *Server) handleAPIAIStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn := ai.LoadConnFromDB(r.Context(), s.db)
-	if isLocalRequest(r) {
+	if s.isAdminRequest(r) {
 		if u := strings.TrimSpace(r.URL.Query().Get("url")); u != "" {
 			if strings.TrimRight(u, "/") != strings.TrimRight(conn.BaseURL, "/") {
 				// Never forward a saved API key to an overridden URL.

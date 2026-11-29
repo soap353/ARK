@@ -86,7 +86,9 @@
 <!-- Right-click Context Menu for Peer Ark Library Items -->
 <div id="peer-context-menu" class="context-menu" role="menu" aria-label="Peer library item actions">
   <a id="peer-ctx-open" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">Open</a>
+  {{ if .IsLocal }}
   <button type="button" id="peer-ctx-download" role="menuitem">Download to this computer</button>
+  {{ end }}
 </div>
 
 {{ if .IsLocal }}

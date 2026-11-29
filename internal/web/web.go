@@ -169,6 +169,7 @@ type PageData struct {
 	GitHubRepo          string
 	SessionToken        string
 	IsLocal             bool
+	IsHost              bool
 	LANDropEnabled      bool
 	OPDSEnabled         bool
 	LANDropPosts        []LANDropPostView
@@ -221,12 +222,14 @@ type LANDropPostView struct {
 	AgeLabel      string `json:"age_label"`
 }
 
-// LANClientView tracks every client IP seen by the server along with bulletin name/ban state.
+// LANClientView tracks every client IP seen by the server along with bulletin name/ban/admin state.
 type LANClientView struct {
 	IP           string `json:"ip"`
 	AssignedName string `json:"assigned_name"`
 	CanRename    bool   `json:"can_rename"`
 	Banned       bool   `json:"banned"`
+	IsAdmin      bool   `json:"is_admin"`
+	IsHostIP     bool   `json:"is_host_ip"`
 	FirstSeen    string `json:"first_seen"`
 	LastSeen     string `json:"last_seen"`
 }
@@ -432,11 +435,12 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/settings/downloads", s.localOnly(s.handleSettingsDownloads))
 	mux.HandleFunc("/settings/usb-export", s.localOnly(s.handleSettingsUSBExport))
 	mux.HandleFunc("/settings/usb-profile", s.localOnly(s.handleSettingsUSBProfile))
-	mux.HandleFunc("/settings/update", s.localOnly(s.handleSettingsUpdate))
-	mux.HandleFunc("/settings/update-github", s.localOnly(s.handleSettingsUpdateGitHub))
-	mux.HandleFunc("/settings/rollback", s.localOnly(s.handleSettingsRollback))
-	mux.HandleFunc("/settings/restart", s.localOnly(s.handleSettingsRestart))
-	mux.HandleFunc("/settings/shutdown", s.localOnly(s.handleSettingsShutdown))
+	mux.HandleFunc("/settings/update", s.hostOnly(s.handleSettingsUpdate))
+	mux.HandleFunc("/settings/update-github", s.hostOnly(s.handleSettingsUpdateGitHub))
+	mux.HandleFunc("/settings/rollback", s.hostOnly(s.handleSettingsRollback))
+	mux.HandleFunc("/settings/restart", s.hostOnly(s.handleSettingsRestart))
+	mux.HandleFunc("/settings/shutdown", s.hostOnly(s.handleSettingsShutdown))
+	mux.HandleFunc("/api/lan/clients/admin", s.hostOnly(s.handleAPILANClientAdmin))
 	mux.HandleFunc("/maps", s.handleMapsViewer)
 	mux.HandleFunc("/mesh", s.handleMeshPage)
 	mux.HandleFunc("/maps/files/", s.handleMapsFiles)
@@ -460,7 +464,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/library/updates", s.localOnly(s.handleAPILibraryUpdates))
 	mux.HandleFunc("/api/library/icon", s.handleAPILibraryIcon)
 	mux.HandleFunc("/api/storage/check-space", s.localOnly(s.handleAPIStorageCheckSpace))
-	mux.HandleFunc("/api/update/check", s.localOnly(s.handleAPIUpdateCheck))
+	mux.HandleFunc("/api/update/check", s.hostOnly(s.handleAPIUpdateCheck))
 	mux.HandleFunc("/api/apps/install", s.localOnly(s.handleAPIAppInstall))
 	mux.HandleFunc("/api/apps/start", s.localOnly(s.handleAPIAppStart))
 	mux.HandleFunc("/api/apps/stop", s.localOnly(s.handleAPIAppStop))
@@ -708,11 +712,21 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		conn.ChatModel = settingsMap["ai_chat_model"]
 	}
 	if s.db != nil && s.dataDir != "" {
-		s.syncAutoIndexedDirs(r.Context(), conn)
+		done := make(chan struct{})
+		go func() {
+			s.syncAutoIndexedDirs(context.Background(), conn)
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(150 * time.Millisecond):
+		}
 	}
 	ragDocs, _ := ai.ListDocuments(r.Context(), s.db)
 
-	status := conn.Status(r.Context())
+	statusCtx, cancelStatus := context.WithTimeout(r.Context(), 350*time.Millisecond)
+	status := conn.Status(statusCtx)
+	cancelStatus()
 	statusBytes, _ := json.Marshal(status)
 
 	preZIM := strings.TrimSpace(r.URL.Query().Get("zim"))
@@ -793,8 +807,8 @@ func (s *Server) handleAPIJobs(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if !isLocalRequest(r) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "forbidden: downloads are only allowed from the local host"})
+	if !s.isAdminRequest(r) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "forbidden: downloads are only allowed from the local host or an admin IP"})
 		return
 	}
 
@@ -1113,8 +1127,8 @@ func (s *Server) handleAPIKiwixCatalog(w http.ResponseWriter, r *http.Request) {
 
 	baseURL := kiwix.DefaultCatalogURL
 	if customFeed := strings.TrimSpace(r.URL.Query().Get("feed_url")); customFeed != "" {
-		if !isLocalRequest(r) {
-			writeJSONError(w, http.StatusForbidden, "custom feed_url is only allowed from the local host")
+		if !s.isAdminRequest(r) {
+			writeJSONError(w, http.StatusForbidden, "custom feed_url is only allowed from the local host or an admin IP")
 			return
 		}
 		if strings.HasPrefix(customFeed, "http://") || strings.HasPrefix(customFeed, "https://") {
@@ -1732,16 +1746,51 @@ func isLocalRequest(r *http.Request) bool {
 	return false
 }
 
+func (s *Server) isAdminRequest(r *http.Request) bool {
+	if isLocalRequest(r) {
+		return true
+	}
+	if s.db == nil || r == nil {
+		return false
+	}
+	rawHost := clientHostFromReq(r)
+	if rawHost == "" {
+		return false
+	}
+	ip := displayClientIP(rawHost)
+	var isAdmin, banned int
+	if err := s.db.QueryRow(`SELECT COALESCE(is_admin, 0), COALESCE(banned, 0) FROM lan_clients WHERE ip = ? OR ip = ? LIMIT 1`, ip, rawHost).Scan(&isAdmin, &banned); err == nil {
+		return isAdmin == 1 && banned == 0
+	}
+	return false
+}
+
 func (s *Server) localOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.isAdminRequest(r) {
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(`{"ok":false,"error":"forbidden: local host or admin access only"}`))
+				return
+			}
+			http.Error(w, "Forbidden: Settings and System pages are only accessible from the local host or an admin IP.", http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (s *Server) hostOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !isLocalRequest(r) {
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusForbidden)
-				_, _ = w.Write([]byte(`{"ok":false,"error":"forbidden: local host access only"}`))
+				_, _ = w.Write([]byte(`{"ok":false,"error":"forbidden: physical host access only"}`))
 				return
 			}
-			http.Error(w, "Forbidden: Settings and System pages are only accessible from the local host.", http.StatusForbidden)
+			http.Error(w, "Forbidden: Shutdown, restart, updates, and admin management are restricted to the physical host.", http.StatusForbidden)
 			return
 		}
 		next(w, r)
@@ -1758,7 +1807,8 @@ func validUITheme(raw string) string {
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, pageTemplate string, data PageData) {
-	data.IsLocal = isLocalRequest(r)
+	data.IsHost = isLocalRequest(r)
+	data.IsLocal = s.isAdminRequest(r)
 	data.UITheme = validUITheme(s.fetchSettings()["ui_theme"])
 	tmpl, ok := s.templates[pageTemplate]
 	if !ok {
