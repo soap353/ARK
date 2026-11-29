@@ -855,6 +855,43 @@
     });
   });
 
+  // Grey out / disable download buttons for maps already present in data/maps/
+  (function markInstalledMaps() {
+    var grid = document.getElementById('extract-grid');
+    if (!grid) return;
+    var installedNames = {};
+    var installedFiles = {};
+    for (var ai = 0; ai < ARCHIVES.length; ai++) {
+      var a = ARCHIVES[ai];
+      if (!a) continue;
+      if (a.name) installedNames[String(a.name).toLowerCase()] = true;
+      if (a.file_name) installedFiles[String(a.file_name).toLowerCase()] = true;
+    }
+    grid.querySelectorAll('form[action="/api/maps/extract"], form[action="/api/jobs"]').forEach(function(form) {
+      var btn = form.querySelector('button[type="submit"]');
+      if (!btn) return;
+      var slugEl = form.querySelector('[name="slug"]');
+      var targetEl = form.querySelector('[name="target"]');
+      var isInstalled = false;
+      if (slugEl && slugEl.value) {
+        var sl = slugEl.value.toLowerCase();
+        isInstalled = !!(installedNames[sl] || installedFiles[sl + '.pmtiles'] || Object.keys(installedNames).some(function(n) { return n.indexOf(sl + '_') === 0; }));
+      } else if (targetEl && targetEl.value) {
+        var base = targetEl.value.split('/').pop().split('?')[0].toLowerCase();
+        var stem = base.replace(/\.pmtiles$/, '');
+        var shortStem = stem.replace(/_\d{4}-\d{2}$/, '');
+        isInstalled = !!(installedFiles[base] || installedNames[stem] || (shortStem && (installedNames[shortStem] || Object.keys(installedNames).some(function(n) { return n.indexOf(shortStem + '_') === 0; }))));
+      }
+      if (isInstalled) {
+        btn.disabled = true;
+        btn.dataset.installed = '1';
+        btn.classList.remove('btn-primary');
+        btn.textContent = 'Downloaded';
+        btn.title = 'Already downloaded to data/maps/';
+      }
+    });
+  })();
+
   renderPinsList();
   initMap();
 })();

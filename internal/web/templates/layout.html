@@ -235,9 +235,16 @@
             if (form.querySelector('#url-input')) return;
             var btn = form.querySelector('button[type="submit"]');
             if (!btn) return;
+            if (btn.dataset.installed === '1') {
+              btn.textContent = 'Downloaded';
+              btn.classList.remove('btn-primary');
+              btn.disabled = true;
+              return;
+            }
             var action = form.getAttribute('action') || '';
             var tEl = action === '/api/maps/extract' ? form.querySelector('[name="slug"]') : form.querySelector('[name="target"]');
             if (!tEl || !tEl.value) return;
+            var isMapForm = action === '/api/maps/extract' || (form.querySelector('[name="type"]') && form.querySelector('[name="type"]').value === 'map_pmtiles');
             var st = byTarget[tEl.value];
             if (st === 'pending' || st === 'running') {
               btn.textContent = 'Downloading...';
@@ -246,7 +253,7 @@
             } else if (st === 'done') {
               btn.textContent = 'Downloaded';
               btn.classList.remove('btn-primary');
-              btn.disabled = false;
+              btn.disabled = !!isMapForm;
             }
           });
           clearTimeout(_arkSyncTimer);
