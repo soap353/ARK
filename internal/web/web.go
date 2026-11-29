@@ -1014,7 +1014,7 @@ func (s *Server) handleAPIJobCancel(w http.ResponseWriter, r *http.Request) {
 		if s.queue != nil {
 			_ = s.queue.Cancel(r.Context(), jobID)
 		} else if s.db != nil {
-			_, _ = s.db.Exec(`UPDATE jobs SET status = 'cancelled', error_msg = 'Cancelled by user', updated_at = CURRENT_TIMESTAMP WHERE id = ?`, jobID)
+			_, _ = s.db.Exec(`UPDATE jobs SET status = 'cancelled', error_msg = 'Canceled by user', updated_at = CURRENT_TIMESTAMP WHERE id = ?`, jobID)
 		}
 		s.cleanupJobPartials(jobID)
 	}

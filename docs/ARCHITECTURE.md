@@ -227,7 +227,7 @@ Ark is a self-hosted, offline-first "internet-in-a-box" and local knowledge arch
 
 ### `internal/kiwix/catalog.go`
 - **Purpose**: OPDS 1.2 Atom XML feed parser and SQLite catalog cache for Kiwix archives.
-- **How It Works**: `ParseOPDSFeed` and `FetchOPDSFeed` parse `library.kiwix.org` OPDS feeds into `OPDSEntry` records (URLs, sizes, dates, flavours, thumbnails). `CatalogCache` stores and queries `catalog_items` in SQLite (`UpsertEntries`, `Search`, `GetByID`, `MarkDownloaded`, `MarkDeleted`, `Delete`, `Count`).
+- **How It Works**: `ParseOPDSFeed` and `FetchOPDSFeed` parse `library.kiwix.org` OPDS feeds into `OPDSEntry` records (URLs, sizes, dates, flavors, thumbnails). `CatalogCache` stores and queries `catalog_items` in SQLite (`UpsertEntries`, `Search`, `GetByID`, `MarkDownloaded`, `MarkDeleted`, `Delete`, `Count`).
 - **Interactions**: Used by `internal/web/content.go` (`/kiwix`, `/api/kiwix/catalog`) and `internal/storage/storage.go`.
 
 ### `internal/kiwix/library.go`

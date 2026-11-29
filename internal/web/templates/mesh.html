@@ -648,7 +648,7 @@
       })();
       await window.meshRequestConfig();
     } catch (err) {
-      setStatus('USB connection cancelled or failed: ' + err.message, false);
+      setStatus('USB connection canceled or failed: ' + err.message, false);
     }
   };
 
@@ -702,7 +702,7 @@
       logRaw('SYS', 'BLE connected: ' + (bleDevice.name || 'device') + ' (' + bleMode + ')');
       await window.meshRequestConfig();
     } catch (err) {
-      setStatus('Bluetooth connection cancelled or failed: ' + err.message, false);
+      setStatus('Bluetooth connection canceled or failed: ' + err.message, false);
     }
   };
 

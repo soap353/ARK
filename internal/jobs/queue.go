@@ -184,7 +184,7 @@ func (qm *QueueManager) Cancel(ctx context.Context, jobID string) error {
 		cancel()
 	}
 
-	if err := qm.store.SetStatus(ctx, jobID, StatusCancelled, "Cancelled by user"); err != nil {
+	if err := qm.store.SetStatus(ctx, jobID, StatusCancelled, "Canceled by user"); err != nil {
 		return err
 	}
 	return nil
@@ -324,7 +324,7 @@ func (qm *QueueManager) runWorker(ctx context.Context, job *Job, sem chan struct
 	err := runner.Run(jobCtx, job, progressFunc)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || jobCtx.Err() != nil {
-			_ = qm.store.SetStatus(ctx, job.ID, StatusCancelled, "Cancelled by user")
+			_ = qm.store.SetStatus(ctx, job.ID, StatusCancelled, "Canceled by user")
 			return
 		}
 		if cur, getErr := qm.store.Get(ctx, job.ID); getErr == nil && cur.Status == StatusCancelled {
