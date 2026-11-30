@@ -1500,10 +1500,13 @@ func TestOfflineMapsViewerAndPMTiles(t *testing.T) {
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	body := w.Body.String()
-	for _, want := range []string{"maplibre-gl.js", "basemaps.js", "/maps/tiles/{z}/{x}/{y}.mvt", "test_nj.pmtiles", `id="extract-maps-details"`, "Download Maps"} {
+	for _, want := range []string{"maplibre-gl.js", "basemaps.js", "/maps/tiles/{z}/{x}/{y}.mvt", "test_nj.pmtiles", `id="extract-maps-details"`, "Download Maps", "ark-popup-delete-btn"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("expected /maps HTML to contain %q", want)
 		}
+	}
+	if idxLocal, idxMarkers := strings.Index(body, "window.ARK_IS_LOCAL"), strings.Index(body, "renderMapMarkers()"); idxLocal < 0 || idxMarkers < 0 || idxLocal > idxMarkers {
+		t.Errorf("expected window.ARK_IS_LOCAL (%d) to be defined before renderMapMarkers() (%d)", idxLocal, idxMarkers)
 	}
 	for _, unwanted := range []string{"Installed Map Regions", `id="map-places-bar"`} {
 		if strings.Contains(body, unwanted) {

@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="/static/ark.css">
   <script src="/static/htmx.min.js"></script>
   <script>
+    window.ARK_IS_LOCAL = {{ if .IsLocal }}true{{ else }}false{{ end }};
+    window.ARK_IS_HOST = {{ if .IsHost }}true{{ else }}false{{ end }};
     window.arkEscapeHTML = function(s) {
       return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch) {
         return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
@@ -114,8 +116,6 @@
   <div id="ark-dl-toast-wrap" aria-live="polite"></div>
 
   <script>
-    window.ARK_IS_LOCAL = {{ if .IsLocal }}true{{ else }}false{{ end }};
-    window.ARK_IS_HOST = {{ if .IsHost }}true{{ else }}false{{ end }};
     function toggleSidebar() {
       var sb = document.getElementById('ark-sidebar');
       var bd = document.getElementById('sidebar-backdrop');
