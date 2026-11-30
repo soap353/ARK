@@ -1135,15 +1135,22 @@ func (s *Server) handleAPIKiwixCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	baseURL := kiwix.DefaultCatalogURL
-	if customFeed := strings.TrimSpace(r.URL.Query().Get("feed_url")); customFeed != "" {
-		if !s.isAdminRequest(r) {
-			writeJSONError(w, http.StatusForbidden, "custom feed_url is only allowed from the local host or an admin IP")
-			return
-		}
-		if strings.HasPrefix(customFeed, "http://") || strings.HasPrefix(customFeed, "https://") {
-			baseURL = customFeed
-			if s.db != nil {
-				_, _ = s.db.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES ('custom_opds_url', ?)`, customFeed)
+	if r.URL.Query().Has("feed_url") {
+		customFeed := strings.TrimSpace(r.URL.Query().Get("feed_url"))
+		if customFeed == "" {
+			if s.db != nil && s.isAdminRequest(r) {
+				_, _ = s.db.Exec(`DELETE FROM settings WHERE key = 'custom_opds_url'`)
+			}
+		} else {
+			if !s.isAdminRequest(r) {
+				writeJSONError(w, http.StatusForbidden, "custom feed_url is only allowed from the local host or an admin IP")
+				return
+			}
+			if strings.HasPrefix(customFeed, "http://") || strings.HasPrefix(customFeed, "https://") {
+				baseURL = customFeed
+				if s.db != nil {
+					_, _ = s.db.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES ('custom_opds_url', ?)`, customFeed)
+				}
 			}
 		}
 	} else if override := strings.TrimSpace(os.Getenv("ARK_KIWIX_OPDS_URL")); override != "" {

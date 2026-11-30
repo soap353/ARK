@@ -49,12 +49,12 @@
         </span>
       </div>
       <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-left: auto;">
-        <select id="ask-session-select" class="form-control" aria-label="Chat history sessions" title="Select saved chat session" style="min-height: 34px; padding: 0.25rem 0.6rem; font-size: 13px; min-width: 190px; width: auto;" onchange="switchAskSession(this.value)">
+        <select id="ask-session-select" class="form-control" aria-label="Chat history sessions" style="min-height: 34px; padding: 0.25rem 0.6rem; font-size: 13px; min-width: 190px; width: auto;" onchange="switchAskSession(this.value)">
           <option value="">+ New Chat (Saved 2d)</option>
         </select>
-        <button type="button" class="btn" title="Start a new chat session" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px;" onclick="startNewChat()">New Chat</button>
-        <button type="button" id="ask-pin-btn" class="btn" title="Toggle keeping this chat session permanently" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px; display: none;" onclick="togglePinSession()">Keep Permanently</button>
-        {{ if .IsLocal }}<button type="button" id="ask-del-btn" class="btn btn-danger" title="Delete current chat session" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px; display: none;" onclick="deleteCurrentSession()">Delete</button>{{ end }}
+        <button type="button" class="btn" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px;" onclick="startNewChat()">New Chat</button>
+        <button type="button" id="ask-pin-btn" class="btn" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px; display: none;" onclick="togglePinSession()">Keep Permanently</button>
+        {{ if .IsLocal }}<button type="button" id="ask-del-btn" class="btn btn-danger" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px; display: none;" onclick="deleteCurrentSession()">Delete</button>{{ end }}
       </div>
     </div>
     <div id="chat-messages" style="flex: 1; overflow-y: auto; margin-bottom: 0.75rem; padding-right: 0.25rem; display: flex; flex-direction: column; gap: 0.75rem;">
@@ -69,22 +69,22 @@
 
     <!-- #11 Collapsible Symptom / Pill Triage mini-bar (hidden until toggled) -->
     <div id="ask-triage-bar" style="display:none;gap:0.45rem;flex-wrap:wrap;align-items:center;padding:0.45rem 0.6rem;margin-bottom:0.45rem;border:1px solid var(--color-border);border-radius:var(--border-radius);background:var(--color-bg);">
-      <select id="triage-kind" class="form-control" title="Select triage mode" style="width:auto;min-height:32px;padding:0.2rem 0.5rem;font-size:12px;">
+      <select id="triage-kind" class="form-control" style="width:auto;min-height:32px;padding:0.2rem 0.5rem;font-size:12px;">
         <option value="symptom">Symptom Check</option>
         <option value="pill">Pill ID / Imprint</option>
       </select>
-      <input type="text" id="triage-input" class="form-control" title="Enter symptoms or pill imprint to triage" style="flex:1;min-width:180px;min-height:32px;padding:0.2rem 0.6rem;font-size:13px;" placeholder="e.g. fever + stiff neck, or imprint L484 white oval...">
-      <button type="button" class="btn btn-primary" title="Run triage query" style="min-height:32px;padding:0.2rem 0.7rem;font-size:12px;" onclick="runTriageQuery()">Run Triage</button>
+      <input type="text" id="triage-input" class="form-control" style="flex:1;min-width:180px;min-height:32px;padding:0.2rem 0.6rem;font-size:13px;" placeholder="e.g. fever + stiff neck, or imprint L484 white oval...">
+      <button type="button" class="btn btn-primary" style="min-height:32px;padding:0.2rem 0.7rem;font-size:12px;" onclick="runTriageQuery()">Run Triage</button>
     </div>
 
     <!-- #13 Scope filter pills + #8 Sources Only + #9 Protocol Mode + #11 Triage trigger -->
     <div id="ask-mode-bar" style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.45rem;font-size:12px;">
-      <button type="button" class="btn btn-primary ask-scope-pill" data-scope="all" title="Search all sources" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('all',this)">All</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="zim" title="Search ZIM archives" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('zim',this)">ZIMs</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="remedy" title="Search home and natural remedies" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('remedy',this)">Remedy</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="druglabels" title="Search FDA drug labels" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('druglabels',this)">Drug Labels</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="notes" title="Search personal notes" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('notes',this)">My Notes</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="attached" title="Search attached files only" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('attached',this)">Attachment Only</button>
+      <button type="button" class="btn btn-primary ask-scope-pill" data-scope="all" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('all',this)">All</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="zim" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('zim',this)">ZIMs</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="remedy" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('remedy',this)">Remedy</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="druglabels" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('druglabels',this)">Drug Labels</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="notes" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('notes',this)">My Notes</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="attached" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('attached',this)">Attachment Only</button>
       <span style="flex:1;"></span>
       <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 7px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
         <input type="checkbox" id="ask-sources-only" title="Return only retrieved sources without generating text" style="margin:0;">
@@ -94,14 +94,14 @@
         <input type="checkbox" id="ask-protocol-mode" title="Format answer as emergency action protocol" style="margin:0;">
         <span>Protocol</span>
       </label>
-      <button type="button" id="ask-triage-toggle" class="btn" title="Toggle symptom and pill triage input bar" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="toggleTriageBar()">Triage</button>
+      <button type="button" id="ask-triage-toggle" class="btn" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="toggleTriageBar()">Triage</button>
     </div>
 
     <form id="ask-form" onsubmit="return sendAsk(event)" style="display: flex; gap: 0.55rem; align-items: center;">
-      <input type="file" id="ask-files" multiple accept="image/*,.txt,.md,.csv,.json,.yaml,.yml,.xml,.html,.htm,.pdf,.epub" title="Choose files or images to attach" style="display: none;" onchange="handleAskFilesSelected(this.files)">
-      <button type="button" id="ask-attach-btn" class="btn" title="Attach temporary files or images" style="min-height: 42px; padding: 0.35rem 0.75rem; font-size: 14px; white-space: nowrap;" onclick="document.getElementById('ask-files').click()">+ Attach</button>
-      <input type="text" id="ask-input" name="q" class="form-control" title="Type a question or prompt" placeholder="Ask a question..." style="flex: 1;" autofocus>
-      <button type="submit" id="ask-submit" class="btn btn-primary" title="Send message to AI">Send</button>
+      <input type="file" id="ask-files" multiple accept="image/*,.txt,.md,.csv,.json,.yaml,.yml,.xml,.html,.htm,.pdf,.epub" style="display: none;" onchange="handleAskFilesSelected(this.files)">
+      <button type="button" id="ask-attach-btn" class="btn" style="min-height: 42px; padding: 0.35rem 0.75rem; font-size: 14px; white-space: nowrap;" onclick="document.getElementById('ask-files').click()">+ Attach</button>
+      <input type="text" id="ask-input" name="q" class="form-control" placeholder="Ask a question..." style="flex: 1;" autofocus>
+      <button type="submit" id="ask-submit" class="btn btn-primary">Send</button>
     </form>
   </div>
 {{ end }}
@@ -115,8 +115,8 @@
 
   <form id="ask-index-form" action="/api/ai/index" method="POST" style="display: flex; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
     <input type="hidden" name="redirect" value="/ask#knowledge">
-    <input type="text" name="path" class="form-control" title="Relative file path to index into AI knowledge base" placeholder="File path inside Ark data or workspace (e.g. README.md, guide.html, manual.pdf)" style="flex: 1; min-width: 240px;" required>
-    <button type="submit" class="btn btn-primary" title="Queue document for AI indexing">Queue Index Job</button>
+    <input type="text" name="path" class="form-control" placeholder="File path inside Ark data or workspace (e.g. README.md, guide.html, manual.pdf)" style="flex: 1; min-width: 240px;" required>
+    <button type="submit" class="btn btn-primary">Queue Index Job</button>
   </form>
   <script>
     (function() {
@@ -190,7 +190,7 @@
             {{ if $.IsLocal }}
             <form action="/api/ai/knowledge/remove" method="POST" style="margin: 0;">
               <input type="hidden" name="id" value="{{ .ID }}">
-              <button type="submit" class="btn btn-danger" title="Remove document from AI knowledge base" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 14px;">Remove</button>
+              <button type="submit" class="btn btn-danger" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 14px;">Remove</button>
             </form>
             {{ end }}
           </td>

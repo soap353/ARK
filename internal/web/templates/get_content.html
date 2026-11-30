@@ -10,7 +10,7 @@
     <form action="/api/jobs" method="POST" data-dl-label="Prepper Starter Pack" style="margin: 0;">
       <input type="hidden" name="type" value="preset">
       <input type="hidden" name="target" value="starter_pack">
-      <button type="submit" class="btn btn-primary" title="{{ if not .IsLocal }}Downloads are only available on the host computer{{ else }}Download Prepper Starter Pack (~27 GB){{ end }}" {{ if not .IsLocal }}disabled{{ end }} style="min-height: 40px; padding: 0.35rem 1rem; font-size: 15px;">Download Prepper Starter Pack (~27 GB)</button>
+      <button type="submit" class="btn btn-primary" {{ if not .IsLocal }}disabled title="Downloads are only available on the host computer"{{ end }} style="min-height: 40px; padding: 0.35rem 1rem; font-size: 15px;">Download Prepper Starter Pack (~27 GB)</button>
     </form>
   </div>
 
@@ -31,7 +31,7 @@
         <form action="/api/jobs" method="POST" data-dl-label="{{ .Name }}" style="margin: 0;">
           <input type="hidden" name="type" value="preset">
           <input type="hidden" name="target" value="{{ .PresetTarget }}">
-          <button type="submit" class="btn {{ if not .Installed }}btn-primary{{ end }}" title="{{ if not $.IsLocal }}Downloads are only available on the host computer{{ else if .Installed }}Already installed ({{ .SizeLabel }}){{ else }}Download {{ .Name }} ({{ .SizeLabel }}){{ end }}" {{ if not $.IsLocal }}disabled{{ end }} style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 14px;">
+          <button type="submit" class="btn {{ if not .Installed }}btn-primary{{ end }}" {{ if not $.IsLocal }}disabled title="Downloads are only available on the host computer"{{ end }} style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 14px;">
             {{ if .Installed }}Downloaded{{ else }}Download{{ end }}
           </button>
         </form>
@@ -96,7 +96,7 @@
       <form action="/api/jobs" method="POST" style="margin: 0;">
         <input type="hidden" name="type" value="preset">
         <input type="hidden" id="tier-target-{{ $col.Slug }}" name="target" value="{{ .Slug }}">
-        <button type="submit" id="tier-btn-{{ $col.Slug }}" class="btn btn-primary" title="{{ if not $.IsLocal }}Downloads are only available on the host computer{{ else }}Download {{ $col.Name }} ({{ .Name }}){{ end }}" {{ if not $.IsLocal }}disabled{{ end }} style="width: 100%; min-height: 40px; font-size: 15px;">
+        <button type="submit" id="tier-btn-{{ $col.Slug }}" class="btn btn-primary" {{ if not $.IsLocal }}disabled title="Downloads are only available on the host computer"{{ end }} style="width: 100%; min-height: 40px; font-size: 15px;">
           Download {{ $col.Name }} ({{ .Name }})
         </button>
       </form>
@@ -138,7 +138,7 @@
         <form action="/api/jobs" method="POST" style="margin: 0;">
           <input type="hidden" name="type" value="preset">
           <input type="hidden" name="target" value="map-{{ .Slug }}">
-          <button type="submit" class="btn {{ if not .AllDownloaded }}btn-primary{{ end }}" title="{{ if not $.IsLocal }}Downloads are only available on the host computer{{ else if .AllDownloaded }}Re-download map pack for {{ .Name }}{{ else }}Download map pack for {{ .Name }} ({{ .SizeLabel }}){{ end }}" {{ if not $.IsLocal }}disabled{{ end }} style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 14px;">
+          <button type="submit" class="btn {{ if not .AllDownloaded }}btn-primary{{ end }}" {{ if not $.IsLocal }}disabled title="Downloads are only available on the host computer"{{ end }} style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 14px;">
             {{ if .AllDownloaded }}Re-download{{ else }}Download{{ end }}
           </button>
         </form>
@@ -167,7 +167,7 @@
         <form action="/api/jobs" method="POST" style="margin: 0;">
           <input type="hidden" name="type" value="preset">
           <input type="hidden" name="target" value="{{ .ID }}">
-          <button type="submit" class="btn btn-primary" title="{{ if not $.IsLocal }}Downloads are only available on the host computer{{ else }}Download {{ .Name }} video pack ({{ .SizeLabel }}){{ end }}" {{ if not $.IsLocal }}disabled{{ end }} style="min-height: 36px; padding: 0.2rem 0.85rem; font-size: 14px;">Download</button>
+          <button type="submit" class="btn btn-primary" {{ if not $.IsLocal }}disabled title="Downloads are only available on the host computer"{{ end }} style="min-height: 36px; padding: 0.2rem 0.85rem; font-size: 14px;">Download</button>
         </form>
       </div>
     </div>
@@ -190,8 +190,8 @@
   </div>
 
   <form id="kiwix-search-form" onsubmit="event.preventDefault(); searchKiwixCatalog();" style="display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem;">
-    <input type="text" id="kiwix-q" title="Search Kiwix Library catalog" placeholder="Search Kiwix Library (e.g. wikipedia, medicine, python, fixit, gutenberg)..." style="flex: 2; min-width: 220px; padding: 0.55rem 0.85rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 15px;">
-    <select id="kiwix-category" title="Filter by content category" style="padding: 0.55rem 0.75rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 15px;">
+    <input type="text" id="kiwix-q" placeholder="Search Kiwix Library (e.g. wikipedia, medicine, python, fixit, gutenberg)..." style="flex: 2; min-width: 220px; padding: 0.55rem 0.85rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 15px;">
+    <select id="kiwix-category" style="padding: 0.55rem 0.75rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 15px;">
       <option value="all">All Categories</option>
       <option value="wikipedia">Wikipedia</option>
       <option value="stack_exchange">Stack Exchange</option>
@@ -206,14 +206,14 @@
       <option value="mooc">MOOC</option>
       <option value="other">Other</option>
     </select>
-    <select id="kiwix-lang" title="Filter by language" style="padding: 0.55rem 0.75rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 15px;">
+    <select id="kiwix-lang" style="padding: 0.55rem 0.75rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 15px;">
       <option value="eng">English (eng)</option>
       <option value="all">All Languages</option>
       <option value="spa">Spanish (spa)</option>
       <option value="fra">French (fra)</option>
       <option value="deu">German (deu)</option>
     </select>
-    <button type="submit" class="btn btn-primary" title="Search Kiwix catalog" style="min-height: 42px; padding: 0.45rem 1.15rem; font-size: 15px;">Search Library</button>
+    <button type="submit" class="btn btn-primary" style="min-height: 42px; padding: 0.45rem 1.15rem; font-size: 15px;">Search Library</button>
   </form>
 
   <div id="kiwix-catalog-status" class="secondary-text" style="font-size: 14px; margin-bottom: 0.75rem;"></div>
@@ -241,12 +241,12 @@
   <form action="/api/jobs" method="POST" style="display: flex; flex-direction: column; gap: 1rem; max-width: 640px;">
     <div>
       <label for="url-input" style="display: block; font-weight: 600; margin-bottom: 0.25rem;">Target URL</label>
-      <input type="url" id="url-input" name="target" title="Target URL to download or archive offline" placeholder="https://example.com/article" required style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 16px;">
+      <input type="url" id="url-input" name="target" placeholder="https://example.com/article" required style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 16px;">
     </div>
 
     <div>
       <label for="type-select" style="display: block; font-weight: 600; margin-bottom: 0.25rem;">Download / Archive Method</label>
-      <select id="type-select" name="type" title="Download or archiving method" style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 16px;">
+      <select id="type-select" name="type" style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 16px;">
         <option value="doc">Article / Document / PDF</option>
         <option value="kiwix_zim">Direct ZIM File URL (to Kiwix Library)</option>
         <option value="zim">Archive Entire Website &rarr; ZIM (Zimit)</option>
@@ -257,7 +257,7 @@
     </div>
 
     <div>
-      <button type="submit" class="btn btn-primary" title="{{ if not .IsLocal }}Downloads are only available on the host computer{{ else }}Queue download job{{ end }}" {{ if not .IsLocal }}disabled{{ end }}>Queue Download</button>
+      <button type="submit" class="btn btn-primary" {{ if not .IsLocal }}disabled title="Downloads are only available on the host computer"{{ end }}>Queue Download</button>
     </div>
   </form>
 </section>
@@ -338,7 +338,7 @@ function searchKiwixCatalog() {
             '<input type="hidden" name="type" value="kiwix_zim">' +
             '<input type="hidden" name="target" value="' + escapeHTML(item.download_url) + '">' +
             '<input type="hidden" name="size_bytes" value="' + (item.size_bytes || 0) + '">' +
-            '<button type="submit" class="' + btnClass + '"' + (!window.ARK_IS_LOCAL ? ' disabled title="Downloads are only available on the host computer"' : ' title="' + (item.installed ? 'Already downloaded' : 'Download ' + escapeHTML(item.title)) + '"') + ' style="min-height:34px; padding:0.2rem 0.75rem; font-size:13px; white-space:nowrap;">' + btnLabel + '</button>' +
+            '<button type="submit" class="' + btnClass + '"' + (!window.ARK_IS_LOCAL ? ' disabled title="Downloads are only available on the host computer"' : '') + ' style="min-height:34px; padding:0.2rem 0.75rem; font-size:13px; white-space:nowrap;">' + btnLabel + '</button>' +
           '</form></td>' +
         '</tr>';
       }).join('');

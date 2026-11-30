@@ -42,12 +42,12 @@
       <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:0.85rem;">
         <div class="form-group" style="margin-bottom:0;">
           <label for="ld-author" class="form-label">Your Name / Device <span class="secondary-text" style="font-size:12px;font-weight:400;">(permanent)</span></label>
-          <input id="ld-author" name="author" type="text" class="form-control" maxlength="64" placeholder="e.g. Gabe, Radio Desk, Phone" value="{{ .ClientAuthor }}" title="Your display name or device identifier" {{ if .ClientLocked }}readonly style="opacity:0.75;"{{ end }}>
+          <input id="ld-author" name="author" type="text" class="form-control" maxlength="64" placeholder="e.g. Gabe, Radio Desk, Phone" value="{{ .ClientAuthor }}" {{ if .ClientLocked }}readonly style="opacity:0.75;"{{ end }}>
           {{ if .ClientCanRename }}<div class="secondary-text" style="font-size:12px;margin-top:0.25rem;">Host allowed a one-time name change on your next post.</div>{{ end }}
         </div>
         <div class="form-group" style="margin-bottom:0;">
           <label for="ld-category" class="form-label">Category</label>
-          <select id="ld-category" name="category" class="form-control" title="Select post category">
+          <select id="ld-category" name="category" class="form-control">
             <option value="Note">Note / Message</option>
             <option value="Alert">Alert / Notice</option>
             <option value="Question">Question</option>
@@ -57,7 +57,7 @@
       </div>
       <div class="form-group" style="margin-top:0.85rem;">
         <label for="ld-message" class="form-label">Message</label>
-        <textarea id="ld-message" name="message" class="form-control" rows="3" maxlength="10000" placeholder="Write a status update, coordinates, checklist note, or link..." title="Message text (Markdown supported)"></textarea>
+        <textarea id="ld-message" name="message" class="form-control" rows="3" maxlength="10000" placeholder="Write a status update, coordinates, checklist note, or link..."></textarea>
       </div>
       <div class="form-group">
         <label for="ld-file" class="form-label">Attach File (optional, up to 256 MB)</label>
@@ -67,7 +67,7 @@
         </div>
       </div>
       <div id="ld-status" class="secondary-text" style="font-size:13px;margin-bottom:0.65rem;">{{ if .ClientBanned }}You have been banned from posting by the host.{{ end }}</div>
-      <button id="ld-submit" type="submit" class="btn btn-primary" style="width:100%;" title="Publish note or file to local bulletin board" {{ if .ClientBanned }}disabled{{ end }}>Post to LAN Board</button>
+      <button id="ld-submit" type="submit" class="btn btn-primary" style="width:100%;" {{ if .ClientBanned }}disabled{{ end }}>Post to LAN Board</button>
     </form>
   </details>
 
@@ -75,18 +75,18 @@
     <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.65rem;">
       <h2 style="margin:0;">Bulletin Feed</h2>
       <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
-        <input id="ld-filter" type="search" class="form-control" placeholder="Filter messages..." title="Filter messages by keyword" style="min-height:36px;padding:0.35rem 0.65rem;width:190px;">
-        <button type="button" class="btn" style="min-height:36px;padding:0.35rem 0.75rem;" title="Refresh message feed" onclick="refreshLANDropFeed()">Refresh</button>
+        <input id="ld-filter" type="search" class="form-control" placeholder="Filter messages..." style="min-height:36px;padding:0.35rem 0.65rem;width:190px;">
+        <button type="button" class="btn" style="min-height:36px;padding:0.35rem 0.75rem;" onclick="refreshLANDropFeed()">Refresh</button>
       </div>
     </div>
 
     <!-- Connected Devices Bar -->
     <div id="ld-devices-bar" style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.9rem;padding:0.55rem 0.75rem;border-radius:8px;background:rgba(42,67,56,0.05);border:1px solid var(--color-border);">
       <span class="secondary-text" style="font-size:12px;font-weight:600;margin-right:0.2rem;">Connected Devices:</span>
-      <button type="button" class="btn btn-primary ld-dev-btn" data-dev="" onclick="setLANDropDevice('')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;" title="Show posts from all devices">All</button>
-      <button type="button" class="btn ld-dev-btn" data-dev="remote" onclick="setLANDropDevice('remote')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;" title="Show posts from remote LAN devices only">Remote LAN Only</button>
+      <button type="button" class="btn btn-primary ld-dev-btn" data-dev="" onclick="setLANDropDevice('')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;">All</button>
+      <button type="button" class="btn ld-dev-btn" data-dev="remote" onclick="setLANDropDevice('remote')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;">Remote LAN Only</button>
       {{ range .ConnectedDevices }}
-      <button type="button" class="btn ld-dev-btn" data-dev="{{ .Addr }}" onclick="setLANDropDevice('{{ .Addr }}')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;display:inline-flex;align-items:center;gap:5px;" title="Filter posts from {{ .Label }} ({{ .Addr }})">
+      <button type="button" class="btn ld-dev-btn" data-dev="{{ .Addr }}" onclick="setLANDropDevice('{{ .Addr }}')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;display:inline-flex;align-items:center;gap:5px;">
         <span style="width:7px;height:7px;border-radius:50%;background:{{ if .Online }}#16A34A{{ else }}#9CA3AF{{ end }};display:inline-block;"></span>
         <span>{{ .Label }}</span>
         {{ if gt .PostCount 0 }}<span class="secondary-text">({{ .PostCount }})</span>{{ end }}
@@ -108,7 +108,7 @@
           </div>
           <div style="display:flex;align-items:center;gap:0.6rem;">
             <span class="secondary-text tabular ld-post-time" data-ts="{{ .CreatedAtUnix }}" style="font-size:12px;">{{ .CreatedAt }} &bull; <span class="ld-post-age">{{ .AgeLabel }}</span></span>
-            {{ if $.IsLocal }}<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" title="Delete this post" onclick="deleteLANDropPost('{{ .ID }}')">Delete</button>{{ end }}
+            {{ if $.IsLocal }}<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" onclick="deleteLANDropPost('{{ .ID }}')">Delete</button>{{ end }}
           </div>
         </div>
         {{ if .Message }}
@@ -124,9 +124,9 @@
       {{ end }}
     </div>
     <div id="ld-pagination" style="display:none;justify-content:space-between;align-items:center;gap:0.75rem;margin-top:0.9rem;padding-top:0.75rem;border-top:1px solid var(--color-border);">
-      <button type="button" id="ld-page-prev" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;" title="Previous page">&larr; Previous</button>
+      <button type="button" id="ld-page-prev" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;">&larr; Previous</button>
       <span id="ld-page-label" class="secondary-text tabular" style="font-size:13px;">Page 1 of 1</span>
-      <button type="button" id="ld-page-next" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;" title="Next page">Next &rarr;</button>
+      <button type="button" id="ld-page-next" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;">Next &rarr;</button>
     </div>
   </div>
 
@@ -148,8 +148,8 @@
         <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
           <form action="/api/lan-drop/host/rename" method="POST" style="display:flex;gap:0.35rem;margin:0;">
             <input type="hidden" name="ip" value="{{ .IP }}">
-            <input type="text" name="name" class="form-control" maxlength="64" placeholder="New name..." value="{{ .AssignedName }}" title="Assign a name to this client" style="min-height:32px;padding:0.2rem 0.55rem;width:150px;font-size:13px;" required>
-            <button type="submit" class="btn" style="min-height:32px;padding:0.2rem 0.65rem;font-size:13px;" title="Save new name for {{ .IP }}">Rename</button>
+            <input type="text" name="name" class="form-control" maxlength="64" placeholder="New name..." value="{{ .AssignedName }}" style="min-height:32px;padding:0.2rem 0.55rem;width:150px;font-size:13px;" required>
+            <button type="submit" class="btn" style="min-height:32px;padding:0.2rem 0.65rem;font-size:13px;">Rename</button>
           </form>
           <form action="/api/lan-drop/host/allow-rename" method="POST" style="margin:0;">
             <input type="hidden" name="ip" value="{{ .IP }}">
@@ -158,7 +158,7 @@
           <form action="/api/lan-drop/host/ban" method="POST" style="margin:0;">
             <input type="hidden" name="ip" value="{{ .IP }}">
             <input type="hidden" name="banned" value="{{ if .Banned }}0{{ else }}1{{ end }}">
-            <button type="submit" class="btn {{ if not .Banned }}btn-danger{{ end }}" style="min-height:32px;padding:0.2rem 0.65rem;font-size:13px;" title="{{ if .Banned }}Unban client at {{ .IP }}{{ else }}Ban client at {{ .IP }} from posting{{ end }}">{{ if .Banned }}Unban{{ else }}Ban{{ end }}</button>
+            <button type="submit" class="btn {{ if not .Banned }}btn-danger{{ end }}" style="min-height:32px;padding:0.2rem 0.65rem;font-size:13px;">{{ if .Banned }}Unban{{ else }}Ban{{ end }}</button>
           </form>
         </div>
       </div>
@@ -281,7 +281,7 @@
       '</div>';
     }
     return '<div class="ld-preview-tile" data-post-id="' + escHtml(postId) + '">' +
-      '<button type="button" class="btn ld-preview-btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;" title="Preview image inline" data-post-id="' + escHtml(postId) + '" data-preview-url="' + escHtml(previewUrl) + '" data-file-name="' + escHtml(fileName) + '" onclick="loadLANDropPreview(this)">Preview</button>' +
+      '<button type="button" class="btn ld-preview-btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;" data-post-id="' + escHtml(postId) + '" data-preview-url="' + escHtml(previewUrl) + '" data-file-name="' + escHtml(fileName) + '" onclick="loadLANDropPreview(this)">Preview</button>' +
     '</div>';
   }
 
@@ -393,12 +393,12 @@
       var titleAttr = titleText ? (' title="' + escHtml(titleText) + '"') : '';
       return '<button type="button" class="' + cls + '" data-dev="' + escHtml(dev) + '"' + titleAttr + ' onclick="setLANDropDevice(\'' + escHtml(dev) + '\')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;display:inline-flex;align-items:center;gap:5px;">' + labelHtml + '</button>';
     };
-    html += mkBtn('', 'All', 'Show posts from all devices');
-    html += mkBtn('remote', 'Remote LAN Only', 'Show posts from remote LAN devices only');
+    html += mkBtn('', 'All');
+    html += mkBtn('remote', 'Remote LAN Only');
     (devices || []).forEach(function(d) {
       var dot = '<span style="width:7px;height:7px;border-radius:50%;background:' + (d.online ? '#16A34A' : '#9CA3AF') + ';display:inline-block;"></span>';
       var cnt = d.post_count > 0 ? ' <span class="secondary-text">(' + d.post_count + ')</span>' : '';
-      html += mkBtn(d.addr, dot + '<span>' + escHtml(d.label || d.addr) + '</span>' + cnt, 'Filter posts from ' + (d.label || d.addr));
+      html += mkBtn(d.addr, dot + '<span>' + escHtml(d.label || d.addr) + '</span>' + cnt);
     });
     bar.innerHTML = html;
   }
@@ -436,7 +436,7 @@
               '</div>' +
               '<div style="display:flex;align-items:center;gap:0.6rem;">' +
                 '<span class="secondary-text tabular ld-post-time" data-ts="' + escHtml(p.created_at_unix || 0) + '" style="font-size:12px;">' + escHtml(p.created_at) + ' &bull; <span class="ld-post-age">' + escHtml(age) + '</span></span>' +
-                (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" title="Delete this post" onclick="deleteLANDropPost(\'' + escHtml(p.id) + '\')">Delete</button>' : '') +
+                (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" onclick="deleteLANDropPost(\'' + escHtml(p.id) + '\')">Delete</button>' : '') +
               '</div>' +
             '</div>' +
             (p.message ? '<div class="ld-post-msg ld-markdown" style="word-break:break-word;margin:0.25rem 0 0.4rem;">' + renderBulletinMarkdown(p.message) + '</div>' : '') +

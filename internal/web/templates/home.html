@@ -12,8 +12,8 @@
 
 <section class="search-container" aria-label="Global offline search">
   <form id="home-search-form" action="/" method="GET" class="search-input-wrapper">
-    <input type="search" id="home-search-input" name="q" class="search-input" placeholder="Search library titles, drug labels, AI chats, maps, mesh, calculators, bulletin, remedies..." autofocus aria-label="Global offline search query" autocomplete="off" title="Search library, medicine, AI, maps, and offline tools">
-    <button type="submit" class="btn btn-primary search-submit-btn" title="Execute offline search">Search</button>
+    <input type="search" id="home-search-input" name="q" class="search-input" placeholder="Search library titles, drug labels, AI chats, maps, mesh, calculators, bulletin, remedies..." autofocus aria-label="Global offline search query" autocomplete="off">
+    <button type="submit" class="btn btn-primary search-submit-btn">Search</button>
   </form>
   <div id="home-search-autocorrect" style="display:none;margin-top:0.65rem;font-size:14px;color:var(--color-text-secondary);"></div>
   <div id="home-search-results" style="display:none;margin-top:0.85rem;display:none;flex-direction:column;gap:0.55rem;"></div>
@@ -43,7 +43,7 @@
     if (corrEl) {
       if (data && data.corrected_query) {
         corrEl.style.display = 'block';
-        corrEl.innerHTML = 'Showing results for <strong>' + esc(data.corrected_query) + '</strong> &middot; <button type="button" id="home-search-exact-btn" style="background:none;border:none;padding:0;color:var(--color-accent);text-decoration:underline;cursor:pointer;font-size:inherit;" title="Search exact query">Search &ldquo;' + esc(q) + '&rdquo; instead</button>';
+        corrEl.innerHTML = 'Showing results for <strong>' + esc(data.corrected_query) + '</strong> &middot; <button type="button" id="home-search-exact-btn" style="background:none;border:none;padding:0;color:var(--color-accent);text-decoration:underline;cursor:pointer;font-size:inherit;">Search &ldquo;' + esc(q) + '&rdquo; instead</button>';
         var exactBtn = document.getElementById('home-search-exact-btn');
         if (exactBtn) {
           exactBtn.addEventListener('click', function() { runSearch(q, true); });
@@ -135,7 +135,7 @@
     </a>
     {{ end }}
     {{ if .IsLocal }}
-    <button type="button" id="home-add-custom-app-tile" class="app-tile" onclick="openCustomAppModal()" aria-label="Add Custom Docker Image" title="Add custom Docker container image" style="cursor: pointer; text-align: left; font: inherit; border-style: dashed; align-items: center; justify-content: center; gap: 0.65rem;">
+    <button type="button" id="home-add-custom-app-tile" class="app-tile" onclick="openCustomAppModal()" aria-label="Add Custom Docker Image" style="cursor: pointer; text-align: left; font: inherit; border-style: dashed; align-items: center; justify-content: center; gap: 0.65rem;">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="width: 34px; height: 34px; color: var(--color-accent);" aria-hidden="true">
         <line x1="12" y1="5" x2="12" y2="19"/>
         <line x1="5" y1="12" x2="19" y2="12"/>
@@ -154,7 +154,7 @@
     <div style="padding: 1.35rem 1.5rem;">
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.5rem;">
         <h2 id="custom-app-modal-title" style="margin: 0; font-size: 20px;">Add Custom Docker Image</h2>
-        <button type="button" class="btn" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 13px;" onclick="closeCustomAppModal()" title="Close dialog">Close</button>
+        <button type="button" class="btn" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 13px;" onclick="closeCustomAppModal()">Close</button>
       </div>
       <p class="secondary-text" style="margin: 0 0 1rem; font-size: 13.5px;">Bring your own container image (runs on <code>ark-net</code> and reverse-proxied through Ark or bound directly to a host port).</p>
 
@@ -162,19 +162,19 @@
         <input type="hidden" name="redirect" value="/">
         <div>
           <label for="custom_name" class="form-label">App Name</label>
-          <input type="text" id="custom_name" name="name" class="form-control" placeholder="e.g. Syncthing" required title="Application display name">
+          <input type="text" id="custom_name" name="name" class="form-control" placeholder="e.g. Syncthing" required>
         </div>
         <div>
           <label for="custom_image" class="form-label">Docker Image</label>
-          <input type="text" id="custom_image" name="image" class="form-control" placeholder="e.g. lscr.io/linuxserver/syncthing:latest" required title="Docker container image name and tag">
+          <input type="text" id="custom_image" name="image" class="form-control" placeholder="e.g. lscr.io/linuxserver/syncthing:latest" required>
         </div>
         <div>
           <label for="custom_port" class="form-label">Container Port</label>
-          <input type="number" id="custom_port" name="port" class="form-control" placeholder="8384" required title="Container port to expose or route">
+          <input type="number" id="custom_port" name="port" class="form-control" placeholder="8384" required>
         </div>
         <div>
           <label for="custom_proxy" class="form-label">Routing Mode</label>
-          <select id="custom_proxy" name="proxy_mode" class="form-control" title="Select routing mode for this container">
+          <select id="custom_proxy" name="proxy_mode" class="form-control">
             <option value="path">Ark Reverse Proxy (/a/id/)</option>
             <option value="port">Direct Host Port (localhost)</option>
           </select>
@@ -188,8 +188,8 @@
           <textarea id="custom_env" name="env" class="form-control" rows="2" placeholder="TZ=UTC" title="Environment variables in KEY=VAL format, one per line"></textarea>
         </div>
         <div style="grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.25rem;">
-          <button type="button" class="btn" onclick="closeCustomAppModal()" title="Cancel and close dialog">Cancel</button>
-          <button type="submit" class="btn btn-primary" title="Save and register custom Docker container">Save Custom Container</button>
+          <button type="button" class="btn" onclick="closeCustomAppModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Custom Container</button>
         </div>
       </form>
     </div>
@@ -218,8 +218,8 @@
   <!-- Right-click Context Menu for Home App Tiles -->
   <div id="home-app-menu" class="context-menu" role="menu" aria-label="App actions">
     <a id="app-ctx-open" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">Open App</a>
-    <button type="button" id="app-ctx-start" role="menuitem" title="Start container">Start App</button>
-    <button type="button" id="app-ctx-stop" class="ctx-danger" role="menuitem" title="Stop container">Stop App</button>
+    <button type="button" id="app-ctx-start" role="menuitem">Start App</button>
+    <button type="button" id="app-ctx-stop" class="ctx-danger" role="menuitem">Stop App</button>
   </div>
   <form id="home-app-action-form" method="POST" style="display: none;">
     <input type="hidden" id="home-app-action-id" name="id" value="">
