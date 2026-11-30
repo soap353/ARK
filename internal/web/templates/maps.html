@@ -602,6 +602,9 @@
       var qZoom = parseFloat(sp.get('zoom'));
       if (!isNaN(qLat) && !isNaN(qLng)) {
         map.jumpTo({ center: [qLng, qLat], zoom: !isNaN(qZoom) ? qZoom : 11 });
+      } else if (sp.get('focus') === 'mesh') {
+        pendingFocusMesh = true;
+        fitAllInstalled();
       } else if (activeArchive) {
         fitToBounds(activeArchive, true);
       } else {
@@ -713,6 +716,49 @@
   }
 
   var meshMarkers = [];
+  var pendingFocusMesh = false;
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    var r = Math.PI / 180;
+    var dLat = (lat2 - lat1) * r, dLng = (lng2 - lng1) * r;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * 6371.0088 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+  function flyToDensestMeshCluster(pts) {
+    if (!map || !pts || !pts.length) return;
+    if (pts.length === 1) {
+      map.flyTo({ center: [pts[0].lng, pts[0].lat], zoom: 12 });
+      return;
+    }
+    var radiusKm = 25;
+    var best = null;
+    for (var i = 0; i < pts.length; i++) {
+      var members = [];
+      var sumDist = 0;
+      var minAge = 1e9;
+      for (var j = 0; j < pts.length; j++) {
+        var d = haversineKm(pts[i].lat, pts[i].lng, pts[j].lat, pts[j].lng);
+        if (d <= radiusKm) {
+          members.push(pts[j]);
+          sumDist += d;
+          if (pts[j].age >= 0 && pts[j].age < minAge) minAge = pts[j].age;
+        }
+      }
+      var avgDist = members.length ? (sumDist / members.length) : 1e9;
+      if (!best || members.length > best.members.length ||
+          (members.length === best.members.length && avgDist < best.avgDist) ||
+          (members.length === best.members.length && avgDist === best.avgDist && minAge < best.minAge)) {
+        best = { members: members, avgDist: avgDist, minAge: minAge };
+      }
+    }
+    if (!best || !best.members.length) return;
+    if (best.members.length === 1) {
+      map.flyTo({ center: [best.members[0].lng, best.members[0].lat], zoom: 12 });
+      return;
+    }
+    var bounds = new maplibregl.LngLatBounds();
+    best.members.forEach(function(pt) { bounds.extend([pt.lng, pt.lat]); });
+    map.fitBounds(bounds, { padding: 64, maxZoom: 13 });
+  }
   function loadMeshOverlay() {
     if (!map || !window.maplibregl) return;
     fetch('/api/mesh/geojson')
@@ -736,29 +782,36 @@
         }
         meshMarkers.forEach(function(m) { m.remove(); });
         meshMarkers = [];
+        var nodePts = [];
         fc.features.forEach(function(f) {
           if (!f || !f.properties || f.properties.kind !== 'node' || !f.geometry || !f.geometry.coordinates) return;
           var p = f.properties;
           var lng = f.geometry.coordinates[0], lat = f.geometry.coordinates[1];
+          nodePts.push({ lat: lat, lng: lng, age: typeof p.age_min === 'number' ? p.age_min : -1 });
           var el = document.createElement('div');
           el.className = 'ark-map-marker';
           el.style.backgroundColor = '#1E7E6C';
           el.style.borderColor = '#FDFBF7';
           el.title = 'LoRa Node: ' + (p.name || p.node_id);
           var ageTxt = p.age_min >= 0 ? (p.age_min < 2 ? 'just now' : (p.age_min < 60 ? p.age_min + 'm ago' : Math.floor(p.age_min / 60) + 'h ago')) : (p.last_heard || '');
+          var roleBadge = p.role ? (' <span style="display:inline-block;font-size:10px;font-weight:600;border:1px solid #C8CFC9;border-radius:4px;padding:0 4px;margin-left:4px;color:#3E4942;background:#F3F5F2;vertical-align:middle;">' + escapeHTML(p.role) + '</span>') : '';
           var meta = [];
           if (p.battery >= 0) meta.push('Batt ' + p.battery + '%');
           if (p.snr) meta.push('SNR ' + Number(p.snr).toFixed(1) + ' dB');
           if (p.hops >= 0) meta.push(p.hops + ' hops');
           var popupHTML =
-            '<div style="font-weight:700;font-size:14px;margin-bottom:2px;">' + escapeHTML(p.name || p.node_id) + '</div>' +
+            '<div style="font-weight:700;font-size:14px;margin-bottom:2px;">' + escapeHTML(p.name || p.node_id) + roleBadge + '</div>' +
             '<div style="font-size:11px;color:#525B54;margin-bottom:4px;">LoRa Node ' + escapeHTML(p.node_id) + (ageTxt ? ' &bull; ' + escapeHTML(ageTxt) : '') + '</div>' +
             (meta.length ? '<div style="font-size:12px;margin-bottom:4px;">' + escapeHTML(meta.join(' • ')) + '</div>' : '') +
-            '<a href="/mesh" style="font-size:12px;font-weight:600;">Open Mesh Radio &rarr;</a>';
+            '<a href="/mesh?dm=' + encodeURIComponent(p.node_id) + '" style="font-size:12px;font-weight:600;">Open Mesh Radio &rarr;</a>';
           var popup = new maplibregl.Popup({ offset: 18, focusAfterOpen: false }).setHTML(popupHTML);
           var mk = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).setPopup(popup).addTo(map);
           meshMarkers.push(mk);
         });
+        if (pendingFocusMesh) {
+          pendingFocusMesh = false;
+          if (nodePts.length > 0) flyToDensestMeshCluster(nodePts);
+        }
       })
       .catch(function() {});
   }

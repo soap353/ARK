@@ -58,6 +58,7 @@ type MeshNodeView struct {
 	ShortName string   `json:"short_name"`
 	LongName  string   `json:"long_name"`
 	Hardware  string   `json:"hardware"`
+	Role      string   `json:"role"`
 	Protocol  string   `json:"protocol"`
 	Lat       float64  `json:"lat"`
 	Lng       float64  `json:"lng"`
@@ -150,6 +151,7 @@ func (s *Server) ensureMeshTables() {
 			short_name TEXT NOT NULL DEFAULT '',
 			long_name TEXT NOT NULL DEFAULT '',
 			hardware TEXT NOT NULL DEFAULT '',
+			role TEXT NOT NULL DEFAULT '',
 			protocol TEXT NOT NULL DEFAULT 'meshtastic',
 			lat REAL NOT NULL DEFAULT 0,
 			lng REAL NOT NULL DEFAULT 0,
@@ -216,6 +218,7 @@ func (s *Server) ensureMeshTables() {
 			`ALTER TABLE mesh_nodes ADD COLUMN temp REAL`,
 			`ALTER TABLE mesh_nodes ADD COLUMN humidity REAL`,
 			`ALTER TABLE mesh_nodes ADD COLUMN pressure REAL`,
+			`ALTER TABLE mesh_nodes ADD COLUMN role TEXT NOT NULL DEFAULT ''`,
 		} {
 			_, _ = s.db.Exec(stmt)
 		}
@@ -290,13 +293,115 @@ func nullFloatPtr(n sql.NullFloat64) *float64 {
 	return &v
 }
 
+var meshtasticHardwareNames = map[int]string{
+	1: "T-Lora V2", 2: "T-Lora V1", 3: "T-Lora V2.1-1.6", 4: "T-Beam",
+	5: "Heltec V2.0", 6: "T-Beam V0.7", 7: "T-Echo", 8: "T-Lora V1.1.3",
+	9: "RAK4631", 10: "Heltec V2.1", 11: "Heltec V1", 12: "T-Beam S3 Core",
+	13: "RAK11200", 14: "Nano G1", 15: "T-Lora V2.1-1.8", 16: "T-Lora T3-S3",
+	17: "Nano G1 Explorer", 18: "Nano G2 Ultra", 19: "LoRa Type", 20: "WiPhone",
+	25: "Station G1", 26: "RAK11310", 27: "SenseLoRa RP2040", 28: "SenseLoRa S3",
+	29: "CanaryOne", 30: "RP2040 LoRa", 31: "Station G2", 32: "LoRa Relay V1",
+	33: "nRF52840 DK", 34: "PPR", 35: "GenieBlocks", 36: "nRF52 Unknown",
+	37: "Portduino", 38: "Android Sim", 39: "DIY V1", 40: "nRF52840 Dongle",
+	41: "DR-DEV", 42: "M5Stack", 43: "Heltec V3", 44: "Heltec WSL V3",
+	45: "BetaFPV 2400 TX", 46: "BetaFPV 900 Nano TX", 47: "RPi Pico",
+	48: "Heltec Wireless Tracker", 49: "Heltec Wireless Paper", 50: "T-Deck",
+	51: "T-Watch S3", 52: "Picomputer S3", 53: "Heltec HT62", 54: "Ebyte ESP32-S3",
+	55: "ESP32-S3 Pico", 56: "Chatter 2", 57: "Heltec Wireless Paper V1.0",
+	58: "Heltec Wireless Tracker V1.0", 59: "unPhone", 60: "TD-LORAC",
+	61: "CDEBYTE EoRa-S3", 62: "TWC Mesh V4", 63: "nRF52 ProMicro DIY",
+	64: "RadioMaster 900 Bandit", 65: "Heltec Capsule Sensor V3",
+	66: "Heltec Vision Master T190", 67: "Heltec Vision Master E213",
+	68: "Heltec Vision Master E290", 69: "Heltec Mesh Node T114",
+	70: "SenseCAP Indicator", 71: "Seeed T1000-E", 72: "RAK3172",
+	73: "Wio E5", 74: "RadioMaster 900 Bandit", 75: "ME25LS01 4Y10TD",
+	76: "RP2040 Feather RFM95", 77: "M5Stack CoreBasic", 78: "M5Stack Core2",
+	79: "RPi Pico 2", 80: "M5Stack CoreS3", 81: "Seeed Xiao S3",
+	82: "MS24SF1", 83: "T-Lora C6", 84: "Wismesh Tap", 85: "Routastic",
+	86: "Mesh-Tab", 87: "MeshLink", 88: "Private HW", 89: "RAK2560",
+	90: "Wio Tracker 1110", 91: "T-Deck Pro", 92: "T-Lora Pager",
+	255: "Private HW",
+}
+
+var meshtasticRoleNames = map[int]string{
+	0: "Client", 1: "Client Mute", 2: "Router", 3: "Router Client",
+	4: "Repeater", 5: "Tracker", 6: "Sensor", 7: "TAK",
+	8: "Client Hidden", 9: "Lost & Found", 10: "TAK Tracker",
+	11: "Router Late", 12: "Client Base",
+}
+
+// meshHardwareName translates Meshtastic "HW#<id>" or numeric IDs to readable board names.
+func meshHardwareName(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	numStr := s
+	if strings.HasPrefix(strings.ToUpper(s), "HW#") {
+		numStr = strings.TrimSpace(s[3:])
+	}
+	if n, err := strconv.Atoi(numStr); err == nil {
+		if n == 0 {
+			return ""
+		}
+		if name, ok := meshtasticHardwareNames[n]; ok {
+			return name
+		}
+		return fmt.Sprintf("HW#%d", n)
+	}
+	return s
+}
+
+// meshRoleName translates Meshtastic numeric role IDs or enum names to clean plain-text labels.
+func meshRoleName(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if n, err := strconv.Atoi(s); err == nil {
+		if name, ok := meshtasticRoleNames[n]; ok {
+			return name
+		}
+		return ""
+	}
+	switch strings.ToUpper(strings.ReplaceAll(s, " ", "_")) {
+	case "CLIENT":
+		return "Client"
+	case "CLIENT_MUTE":
+		return "Client Mute"
+	case "ROUTER":
+		return "Router"
+	case "ROUTER_CLIENT":
+		return "Router Client"
+	case "REPEATER":
+		return "Repeater"
+	case "TRACKER":
+		return "Tracker"
+	case "SENSOR":
+		return "Sensor"
+	case "TAK", "TAK_CLIENT":
+		return "TAK"
+	case "CLIENT_HIDDEN":
+		return "Client Hidden"
+	case "LOST_AND_FOUND":
+		return "Lost & Found"
+	case "TAK_TRACKER":
+		return "TAK Tracker"
+	case "ROUTER_LATE":
+		return "Router Late"
+	case "CLIENT_BASE":
+		return "Client Base"
+	}
+	return s
+}
+
 func (s *Server) listMeshNodes() []MeshNodeView {
 	if s.db == nil {
 		return []MeshNodeView{}
 	}
 	s.ensureMeshTables()
 	rows, err := s.db.Query(`
-		SELECT node_id, short_name, long_name, hardware, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, humidity, pressure, last_heard
+		SELECT node_id, short_name, long_name, hardware, role, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, humidity, pressure, last_heard
 		FROM mesh_nodes
 		ORDER BY last_heard DESC
 		LIMIT 200
@@ -309,7 +414,9 @@ func (s *Server) listMeshNodes() []MeshNodeView {
 	for rows.Next() {
 		var n MeshNodeView
 		var temp, hum, pres sql.NullFloat64
-		if err := rows.Scan(&n.NodeID, &n.ShortName, &n.LongName, &n.Hardware, &n.Protocol, &n.Lat, &n.Lng, &n.Battery, &n.SNR, &n.RSSI, &n.Hops, &n.Voltage, &temp, &hum, &pres, &n.LastHeard); err == nil {
+		if err := rows.Scan(&n.NodeID, &n.ShortName, &n.LongName, &n.Hardware, &n.Role, &n.Protocol, &n.Lat, &n.Lng, &n.Battery, &n.SNR, &n.RSSI, &n.Hops, &n.Voltage, &temp, &hum, &pres, &n.LastHeard); err == nil {
+			n.Hardware = meshHardwareName(n.Hardware)
+			n.Role = meshRoleName(n.Role)
 			n.Temp, n.Humidity, n.Pressure = nullFloatPtr(temp), nullFloatPtr(hum), nullFloatPtr(pres)
 			out = append(out, n)
 		}
@@ -544,7 +651,8 @@ func (s *Server) handleAPIMeshNode(w http.ResponseWriter, r *http.Request) {
 	}
 	shortName := truncateUTF8Bytes(strings.TrimSpace(r.FormValue("short_name")), 32)
 	longName := truncateUTF8Bytes(strings.TrimSpace(r.FormValue("long_name")), 80)
-	hardware := truncateUTF8Bytes(strings.TrimSpace(r.FormValue("hardware")), 48)
+	hardware := truncateUTF8Bytes(meshHardwareName(r.FormValue("hardware")), 48)
+	role := truncateUTF8Bytes(meshRoleName(r.FormValue("role")), 32)
 	protocol := strings.TrimSpace(r.FormValue("protocol"))
 	if protocol == "" {
 		protocol = "meshtastic"
@@ -576,12 +684,13 @@ func (s *Server) handleAPIMeshNode(w http.ResponseWriter, r *http.Request) {
 
 	if s.db != nil {
 		_, err := s.db.Exec(`
-			INSERT INTO mesh_nodes (node_id, short_name, long_name, hardware, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, humidity, pressure, last_heard)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO mesh_nodes (node_id, short_name, long_name, hardware, role, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, humidity, pressure, last_heard)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(node_id) DO UPDATE SET
 				short_name = CASE WHEN excluded.short_name != '' THEN excluded.short_name ELSE mesh_nodes.short_name END,
 				long_name  = CASE WHEN excluded.long_name  != '' THEN excluded.long_name  ELSE mesh_nodes.long_name  END,
 				hardware   = CASE WHEN excluded.hardware   != '' THEN excluded.hardware   ELSE mesh_nodes.hardware   END,
+				role       = CASE WHEN excluded.role       != '' THEN excluded.role       ELSE mesh_nodes.role       END,
 				protocol   = excluded.protocol,
 				lat        = CASE WHEN excluded.lat != 0 THEN excluded.lat ELSE mesh_nodes.lat END,
 				lng        = CASE WHEN excluded.lng != 0 THEN excluded.lng ELSE mesh_nodes.lng END,
@@ -594,7 +703,7 @@ func (s *Server) handleAPIMeshNode(w http.ResponseWriter, r *http.Request) {
 				humidity   = CASE WHEN excluded.humidity IS NOT NULL THEN excluded.humidity ELSE mesh_nodes.humidity END,
 				pressure   = CASE WHEN excluded.pressure IS NOT NULL THEN excluded.pressure ELSE mesh_nodes.pressure END,
 				last_heard = excluded.last_heard
-		`, nodeID, shortName, longName, hardware, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, hum, pres, now)
+		`, nodeID, shortName, longName, hardware, role, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, hum, pres, now)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 			return
@@ -700,7 +809,7 @@ func (s *Server) handleAPIMeshGeoJSON(w http.ResponseWriter, r *http.Request) {
 			"type":     "Feature",
 			"geometry": map[string]any{"type": "Point", "coordinates": []float64{n.Lng, n.Lat}},
 			"properties": map[string]any{
-				"kind": "node", "node_id": n.NodeID, "name": name, "battery": n.Battery,
+				"kind": "node", "node_id": n.NodeID, "name": name, "role": n.Role, "battery": n.Battery,
 				"snr": n.SNR, "hops": n.Hops, "age_min": ageMin, "last_heard": n.LastHeard,
 			},
 		})

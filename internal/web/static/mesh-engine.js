@@ -261,10 +261,12 @@
     return { lat: lat, lng: lng };
   }
   function decodeUser(bytes) {
-    var u = pbDecode(bytes), out = { long_name: '', short_name: '', hardware: '' };
+    var u = pbDecode(bytes), out = { long_name: '', short_name: '', hardware: '', role: '' };
     if (isBytes(u[2])) out.long_name = textDec.decode(u[2][0]);
     if (isBytes(u[3])) out.short_name = textDec.decode(u[3][0]);
     if (u[5]) out.hardware = 'HW#' + u[5][0];
+    if (u[7]) out.role = String(u[7][0]);
+    else if (out.long_name || out.short_name || out.hardware) out.role = '0';
     return out;
   }
   function decodeRepeatedFixed32(arr) {
@@ -328,7 +330,7 @@
       var num = ni[1] ? (ni[1][0] >>> 0) : 0;
       if (num) {
         var nid = fmtNodeID(num);
-        var user = isBytes(ni[2]) ? decodeUser(ni[2][0]) : { long_name: '', short_name: '', hardware: '' };
+        var user = isBytes(ni[2]) ? decodeUser(ni[2][0]) : { long_name: '', short_name: '', hardware: '', role: '' };
         var lat = 0, lng = 0, batt = -1, snr = 0, volt = 0;
         if (isBytes(ni[3])) { var p = decodePosition(ni[3][0]); lat = p.lat; lng = p.lng; }
         if (ni[4] && ni[4][0] instanceof Uint8Array) snr = u8ToFloat32LE(ni[4][0]);
@@ -339,7 +341,7 @@
         }
         if (user.long_name || user.short_name) S.nodeNames[nid] = user.long_name || user.short_name;
         S.nodeTouch[nid] = Date.now();
-        persistNode({ node_id: nid, short_name: user.short_name, long_name: user.long_name, hardware: user.hardware, protocol: 'meshtastic', lat: lat, lng: lng, battery: batt, snr: snr, rssi: 0, voltage: volt });
+        persistNode({ node_id: nid, short_name: user.short_name, long_name: user.long_name, hardware: user.hardware, role: user.role, protocol: 'meshtastic', lat: lat, lng: lng, battery: batt, snr: snr, rssi: 0, voltage: volt });
         logRaw('RX', 'Meshtastic node_info ' + nid + ' (' + (user.long_name || user.short_name || 'unknown') + ')');
       }
     }
@@ -386,7 +388,7 @@
       var u = decodeUser(pay);
       if (u.long_name || u.short_name) {
         S.nodeNames[fid] = u.long_name || u.short_name;
-        touchNode(fid, { long_name: u.long_name, short_name: u.short_name, hardware: u.hardware, snr: snrVal, rssi: rssiVal, hops: hops, force: true });
+        touchNode(fid, { long_name: u.long_name, short_name: u.short_name, hardware: u.hardware, role: u.role, snr: snrVal, rssi: rssiVal, hops: hops, force: true });
         logRaw('RX', 'Meshtastic NODEINFO ' + fid + ' (' + (u.long_name || u.short_name) + ')');
       }
     } else if (portnum === 67 && pay && !isSelf) { // TELEMETRY_APP
@@ -618,7 +620,7 @@
     }
     if (code === 0x05 && payload.length > 2) { // SELF_INFO
       var info = textDec.decode(payload.slice(1)).replace(/[^\x20-\x7E]/g, ' ').trim();
-      if (info) persistNode({ node_id: 'meshcore-self', short_name: 'MC', long_name: info.slice(0, 32), hardware: 'MeshCore', protocol: 'meshcore', lat: 0, lng: 0, battery: -1, snr: 0, rssi: 0 });
+      if (info) persistNode({ node_id: 'meshcore-self', short_name: 'MC', long_name: info.slice(0, 32), hardware: 'MeshCore', role: 'Companion', protocol: 'meshcore', lat: 0, lng: 0, battery: -1, snr: 0, rssi: 0 });
       requestNextMeshCoreMsg();
       return;
     }

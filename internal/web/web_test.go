@@ -4403,3 +4403,84 @@ func TestMeshTracerouteTopologyAndLinkBudgetUI(t *testing.T) {
 		}
 	}
 }
+
+func TestMeshHardwareRolesAndMapHandoff(t *testing.T) {
+	if got := meshHardwareName("HW#43"); got != "Heltec V3" {
+		t.Errorf("meshHardwareName(HW#43) = %q, want Heltec V3", got)
+	}
+	if got := meshHardwareName("HW#9"); got != "RAK4631" {
+		t.Errorf("meshHardwareName(HW#9) = %q, want RAK4631", got)
+	}
+	if got := meshHardwareName("HW#71"); got != "Seeed T1000-E" {
+		t.Errorf("meshHardwareName(HW#71) = %q, want Seeed T1000-E", got)
+	}
+	if got := meshRoleName("2"); got != "Router" {
+		t.Errorf("meshRoleName(2) = %q, want Router", got)
+	}
+	if got := meshRoleName("0"); got != "Client" {
+		t.Errorf("meshRoleName(0) = %q, want Client", got)
+	}
+	if got := meshRoleName("Companion"); got != "Companion" {
+		t.Errorf("meshRoleName(Companion) = %q, want Companion", got)
+	}
+
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+	srv, err := NewServer(db, t.TempDir())
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	mux := http.NewServeMux()
+	if err := srv.RegisterRoutes(mux); err != nil {
+		t.Fatalf("RegisterRoutes: %v", err)
+	}
+
+	form := url.Values{
+		"node_id": {"!11223344"}, "short_name": {"RLY"}, "long_name": {"Ridge Relay"},
+		"hardware": {"HW#43"}, "role": {"2"}, "protocol": {"meshtastic"},
+		"lat": {"37.7749"}, "lng": {"-122.4194"}, "snr": {"7.5"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/mesh/node", strings.NewReader(form.Encode()))
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("POST /api/mesh/node status=%d body=%s", w.Code, w.Body.String())
+	}
+
+	stW := httptest.NewRecorder()
+	mux.ServeHTTP(stW, httptest.NewRequest(http.MethodGet, "/api/mesh/state", nil))
+	if !strings.Contains(stW.Body.String(), `"hardware":"Heltec V3"`) || !strings.Contains(stW.Body.String(), `"role":"Router"`) {
+		t.Errorf("expected translated hardware and role in /api/mesh/state, got %s", stW.Body.String())
+	}
+
+	geoW := httptest.NewRecorder()
+	mux.ServeHTTP(geoW, httptest.NewRequest(http.MethodGet, "/api/mesh/geojson", nil))
+	if !strings.Contains(geoW.Body.String(), `"role":"Router"`) {
+		t.Errorf("expected role in /api/mesh/geojson, got %s", geoW.Body.String())
+	}
+
+	meshReq := httptest.NewRequest(http.MethodGet, "/mesh", nil)
+	meshReq.RemoteAddr = "127.0.0.1:12345"
+	meshW := httptest.NewRecorder()
+	mux.ServeHTTP(meshW, meshReq)
+	meshBody := meshW.Body.String()
+	for _, want := range []string{`href="/maps?focus=mesh"`, `<option value="role">Role</option>`, `<option value="hardware">Hardware</option>`, `get('dm')`} {
+		if !strings.Contains(meshBody, want) {
+			t.Errorf("expected /mesh HTML to contain %q", want)
+		}
+	}
+
+	mapsW := httptest.NewRecorder()
+	mux.ServeHTTP(mapsW, httptest.NewRequest(http.MethodGet, "/maps?focus=mesh", nil))
+	mapsBody := mapsW.Body.String()
+	for _, want := range []string{`flyToDensestMeshCluster`, `/mesh?dm=`, `p.role`} {
+		if !strings.Contains(mapsBody, want) {
+			t.Errorf("expected /maps HTML to contain %q", want)
+		}
+	}
+}
