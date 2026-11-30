@@ -8,57 +8,42 @@
   <strong>Self-hosted, offline-first knowledge hub for local networks and grid-down independence.</strong>
 </p>
 
-Ark runs natively as a single Go binary (Windows, Linux, and macOS) with SQLite WAL persistence and zero required external runtime dependencies. It brings together offline encyclopedias, vector maps, medical references, local AI search, field calculators, LAN file sharing, LoRa mesh messaging, and optional Docker/Podman apps behind a clean, responsive web interface.
+Ark is a single-binary, offline-first knowledge server for Windows, Linux, and macOS with an embedded SQLite database and zero required external dependencies. It combines a native ZIM encyclopedia reader, offline vector maps, local AI search with citations, field calculators and a real-time star tracker, a natural remedy guide, LAN file sharing with OPDS e-reader feeds, LoRa radio messaging, and optional containerized apps behind one local web interface.
 
 ---
 
-## Key Features
+## Disk Footprint (No Content Installed)
 
-- **Global Home Search & Autocorrect (`/`)**: Live search (`/api/search`) across local Library titles, Calculators, installed & downloadable Vector Maps and waypoints, Field Guide remedies, LoRa Mesh nodes, LAN Drop bulletin posts, AI chat sessions, and FDA Drug Labels—complete with offline typo autocorrect and an exact-query toggle.
-- **Offline Library & Native ZIM Reader (`/library`, `/kiwix`, `/get-content`, `/read/zim/`)**: Pure-Go in-process ZIM reader (no Kiwix container needed) with live title suggestions, saved reader themes, Kiwix OPDS catalog & curated bundle downloads, and a topbar **Download** menu to export articles as **PDF** or standalone offline **HTML**.
-- **Offline Vector Maps (`/maps`)**: Native MapLibre GL + PMTiles v3 tile server supporting the world basemap (`z0-6`), regional/country extracts (`z0-12` to `z0-15`), all 50 US states at street & building detail (`z0-15`), a collapsible Download Maps picker, and persistent custom waypoints.
-- **Ask AI with SQLite RAG (`/ask`)**: Connects to any local OpenAI/Ollama-compatible endpoint (Ollama, LM Studio, llama.cpp, vLLM) with pure-Go SQLite FTS5 indexing and retrieval (no Qdrant required), inline citations, direct ZIM/document/map links (`?ark_hl=`), vision model support, and pinnable chat sessions.
-- **Field Guide & Calculators / Celestial Tracker (`/field-guide`, `/tools`)**: Searchable offline home & natural remedy reference by symptom, condition, or ingredient, plus a unified calculator dropdown containing a Graphing Calculator, Dosage, Solar & Battery, Radio & Antenna, Coordinates & Bearing, Unit Converter, and real-time J2000 Celestial & Star Tracker.
-- **LAN Drop, OPDS & Peer Sync (`/lan-drop`, `/opds`, `/library`)**: Local bulletin board and file drop, an OPDS 1.2 XML feed for e-readers (KOReader, ReadEra, Calibre), and automatic UDP LAN peer discovery (plus manual peer hosts) to browse and pull archives between Ark instances.
-- **LoRa Mesh Radio (`/mesh`)**: Built-in USB Serial and Web Bluetooth LE support for Meshtastic (Protobuf) and MeshCore radios with a persistent SQLite message feed and node telemetry.
-- **Optional Containerized Apps (`/apps`)**: Isolated optional Docker/Podman apps proxied under `/a/<id>/` (ConvertX, Data Chef / CyberChef, Drug Labels, Flatnotes, Kolibri, LibreTranslate, plus optional `maps` tile container) with per-app RAM caps and an optional rootless Podman installer (`ark setup-runtime`) on Intel Linux.
-- **LAN Security, TLS & Offline Updates (`/settings`)**: Host-only admin routes, optional LAN passcode gating with an auto-managed trusted IP allowlist, CSRF origin checks, per-IP rate limiting, auto-generated self-signed HTTPS (`/tls/ark.crt`), sanitized USB archive export (`ark usb`), and Ed25519 + SHA-256 verified offline updates with automatic startup rollback (`ark update`, `ark rollback`).
-- **Selectable UI Color Palettes**: Switch themes anytime in Settings between **Field Almanac** (warm parchment & forest, default), **Expedition Topo Atlas** (crisp stone & signal orange), and **Nightwatch Console** (dark charcoal & amber).
+- **Total:** **~23–25 MB** before adding content.
+- **Binary:** **22.6 MB** (`ark.exe` on Windows) / **22.3 MB** (`ark-linux` on Linux) — all web UI templates, JS/CSS, and offline viewer assets are embedded.
+- **Empty `data/` directory:** **< 1 MB** (`ark.db`, `ark.log`, and empty content folders).
+
+*Content packs (ZIM archives, PMTiles maps, drug labels, AI models, and optional Docker/Podman images) only use disk space when you download them.*
 
 ---
 
-## Quick Start
+## Quick Start (< 1 minute)
 
-### Prebuilt Release Binaries
+### Option A: Prebuilt Binary
 
-Download prebuilt cross-platform binaries from [GitHub Releases](https://github.com/soap353/ARK/releases):
+1. Download the binary for your OS from [GitHub Releases](https://github.com/soap353/ARK/releases) (`ark-windows-amd64.exe`, `ark-linux-amd64`, `ark-linux-arm64`, or `ark-darwin-arm64`).
+2. Start Ark:
+   - **Linux / macOS:** `./ark run -data-dir ./data -port 8080`
+   - **Windows:** `.\ark.exe run -data-dir .\data -port 8080`
+3. Open [http://localhost:8080](http://localhost:8080).
 
-- `ark-windows-amd64.exe`
-- `ark-linux-amd64`
-- `ark-linux-arm64`
-- `ark-darwin-arm64`
-- `checksums.txt` (SHA-256 verification)
-
-### Build & Run from Source
-
-Requires [Go 1.27+](https://go.dev/) (and optionally Docker or Podman only if you want to run containerized apps):
+### Option B: Build from Source (Go 1.27+)
 
 ```bash
 git clone https://github.com/soap353/ARK.git
 cd ARK
-
-# Linux / macOS
 go build -o ark ./cmd/ark
 ./ark run -data-dir ./data -port 8080
-
-# Windows (PowerShell)
-go build -o ark.exe ./cmd/ark
-.\ark.exe run -data-dir .\data -port 8080
 ```
 
-Open [http://localhost:8080](http://localhost:8080) in your browser.
+---
 
-### CLI Commands & Flags
+## CLI Commands & Flags
 
 ```text
 ark [command] [options]
