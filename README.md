@@ -22,6 +22,17 @@ Ark is a single-binary, offline-first knowledge server for Windows, Linux, and m
 
 ---
 
+## System Requirements
+
+| Tier | CPU | RAM | Disk | Notes |
+|---|---|---|---|---|
+| **Minimum** | 1–2 cores | 512 MB–1 GB (Linux)<br>2 GB (Windows/macOS) | ~25 MB + content | Runs native Core, ZIM reader, Maps, Calculators, LAN Drop, and LoRa Radio with no Docker/Podman. |
+| **Recommended** | 4+ cores | 4 GB (with optional containers)<br>8+ GB (with local AI models) | SSD + content | Smooth FTS5 search, optional Docker/Podman apps (`/apps`), and local LLM inference. |
+
+See [docs/SYSTEM_REQUIREMENTS.md](docs/SYSTEM_REQUIREMENTS.md) for per-app RAM limits and memory tuning.
+
+---
+
 ## Quick Start (< 1 minute)
 
 ### Option A: Prebuilt Binary
