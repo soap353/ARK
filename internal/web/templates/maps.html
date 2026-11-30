@@ -801,7 +801,7 @@
           if (p.hops >= 0) meta.push(p.hops + ' hops');
           var popupHTML =
             '<div style="font-weight:700;font-size:14px;margin-bottom:2px;">' + escapeHTML(p.name || p.node_id) + roleBadge + '</div>' +
-            '<div style="font-size:11px;color:#525B54;margin-bottom:4px;">LoRa Node ' + escapeHTML(p.node_id) + (ageTxt ? ' &bull; ' + escapeHTML(ageTxt) : '') + '</div>' +
+            '<div style="font-size:11px;color:#525B54;margin-bottom:4px;">LoRa Node ' + escapeHTML(p.node_id) + (p.role ? ' &bull; ' + escapeHTML(p.role) : '') + (ageTxt ? ' &bull; ' + escapeHTML(ageTxt) : '') + '</div>' +
             (meta.length ? '<div style="font-size:12px;margin-bottom:4px;">' + escapeHTML(meta.join(' • ')) + '</div>' : '') +
             '<a href="/mesh?dm=' + encodeURIComponent(p.node_id) + '" style="font-size:12px;font-weight:600;">Open Mesh Radio &rarr;</a>';
           var popup = new maplibregl.Popup({ offset: 18, focusAfterOpen: false }).setHTML(popupHTML);

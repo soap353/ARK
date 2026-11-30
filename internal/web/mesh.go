@@ -319,7 +319,12 @@ var meshtasticHardwareNames = map[int]string{
 	79: "RPi Pico 2", 80: "M5Stack CoreS3", 81: "Seeed Xiao S3",
 	82: "MS24SF1", 83: "T-Lora C6", 84: "Wismesh Tap", 85: "Routastic",
 	86: "Mesh-Tab", 87: "MeshLink", 88: "Private HW", 89: "RAK2560",
-	90: "Wio Tracker 1110", 91: "T-Deck Pro", 92: "T-Lora Pager",
+	90: "Wio Tracker 1110", 91: "Muhzi", 92: "Heltec Capsule Sensor V3",
+	93: "Reserved", 94: "Heltec MeshPocket", 95: "Seeed Solar Node",
+	96: "NomadStar Meteor Pro", 97: "CrowPanel", 98: "Link32",
+	99: "Seeed Wio Tracker L1", 100: "Seeed Wio Tracker L1 E-Ink",
+	101: "Reserved", 102: "T-Deck Pro", 103: "T-Lora Pager",
+	104: "GAT562 Mesh Trial Tracker",
 	255: "Private HW",
 }
 
@@ -417,6 +422,9 @@ func (s *Server) listMeshNodes() []MeshNodeView {
 		if err := rows.Scan(&n.NodeID, &n.ShortName, &n.LongName, &n.Hardware, &n.Role, &n.Protocol, &n.Lat, &n.Lng, &n.Battery, &n.SNR, &n.RSSI, &n.Hops, &n.Voltage, &temp, &hum, &pres, &n.LastHeard); err == nil {
 			n.Hardware = meshHardwareName(n.Hardware)
 			n.Role = meshRoleName(n.Role)
+			if n.Role == "" && n.Protocol == "meshtastic" {
+				n.Role = "Client"
+			}
 			n.Temp, n.Humidity, n.Pressure = nullFloatPtr(temp), nullFloatPtr(hum), nullFloatPtr(pres)
 			out = append(out, n)
 		}

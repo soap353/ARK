@@ -4414,6 +4414,9 @@ func TestMeshHardwareRolesAndMapHandoff(t *testing.T) {
 	if got := meshHardwareName("HW#71"); got != "Seeed T1000-E" {
 		t.Errorf("meshHardwareName(HW#71) = %q, want Seeed T1000-E", got)
 	}
+	if got := meshHardwareName("HW#95"); got != "Seeed Solar Node" {
+		t.Errorf("meshHardwareName(HW#95) = %q, want Seeed Solar Node", got)
+	}
 	if got := meshRoleName("2"); got != "Router" {
 		t.Errorf("meshRoleName(2) = %q, want Router", got)
 	}

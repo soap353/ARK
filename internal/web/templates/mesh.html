@@ -445,7 +445,7 @@
       var env = (n.temp != null ? (' ' + n.temp.toFixed(1) + '&deg;C') : '') + (n.humidity != null ? (' ' + Math.round(n.humidity) + '%') : '');
       var sig = (n.snr ? (n.snr.toFixed(1) + ' dB') : '&mdash;') + (n.rssi ? (' / ' + n.rssi + ' dBm') : '') + (n.hops >= 0 ? (' (' + n.hops + 'h)') : '');
       return '<tr style="cursor:pointer;" onclick="meshOpenNodeModal(\'' + esc(n.node_id) + '\')">' +
-        '<td><strong>' + esc(n.long_name || n.short_name || n.node_id) + '</strong>' + roleBadge + staleBadge + '<div class="secondary-text tabular" style="font-size:11.5px;">' + esc(n.node_id) + (n.short_name ? ' &bull; ' + esc(n.short_name) : '') + (n.hardware ? ' &bull; ' + esc(n.hardware) : '') + ' &bull; ' + esc(n.protocol) + (env ? ' &bull;' + env : '') + '</div></td>' +
+        '<td><strong>' + esc(n.long_name || n.short_name || n.node_id) + '</strong>' + roleBadge + staleBadge + '<div class="secondary-text tabular" style="font-size:11.5px;">' + esc(n.node_id) + (n.short_name ? ' &bull; ' + esc(n.short_name) : '') + (n.role ? ' &bull; ' + esc(n.role) : '') + (n.hardware ? ' &bull; ' + esc(n.hardware) : '') + ' &bull; ' + esc(n.protocol) + (env ? ' &bull;' + env : '') + '</div></td>' +
         '<td class="tabular" style="font-size:12.5px;">' + sig + '</td>' +
         '<td class="tabular" style="font-size:12.5px;">' + batt + '</td>' +
         '<td class="tabular" style="font-size:12.5px;" onclick="event.stopPropagation()">' + gps + '</td>' +
@@ -589,7 +589,7 @@
     var dlg = document.getElementById('mesh-node-modal');
     if (!dlg || !node) return;
     document.getElementById('mesh-modal-title').innerHTML = esc(node.long_name || node.short_name || node.node_id) + (node.role ? ' <span class="badge" style="font-size:11px;vertical-align:middle;">' + esc(node.role) + '</span>' : '');
-    document.getElementById('mesh-modal-sub').textContent = node.node_id + ' · ' + node.protocol + (node.hardware ? ' · ' + node.hardware : '') + ' · Last heard ' + (fmtAge(parseAgeMin(node.last_heard)) || node.last_heard);
+    document.getElementById('mesh-modal-sub').textContent = node.node_id + ' · ' + node.protocol + (node.role ? ' · ' + node.role : '') + (node.hardware ? ' · ' + node.hardware : '') + ' · Last heard ' + (fmtAge(parseAgeMin(node.last_heard)) || node.last_heard);
     var actions = document.getElementById('mesh-modal-actions');
     actions.innerHTML = '<button type="button" class="btn btn-primary" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" onclick="meshSelectThread(\'dm:' + esc(node.node_id) + '\');document.getElementById(\'mesh-node-modal\').close();">Direct Message</button>' +
       (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" onclick="meshQuickTrace(\'' + esc(node.node_id) + '\')">Run Traceroute</button>' : '') +
