@@ -388,9 +388,11 @@
       if (num) {
         var nid = fmtNodeID(num);
         var user = isBytes(ni[2]) ? decodeUser(ni[2][0]) : { long_name: '', short_name: '', hardware: '', role: '' };
-        var lat = 0, lng = 0, batt = -1, snr = 0, volt = 0;
+        var lat = 0, lng = 0, batt = -1, snr = 0, volt = 0, lastHeard = 0, hopsAway = -1;
         if (isBytes(ni[3])) { var p = decodePosition(ni[3][0]); lat = p.lat; lng = p.lng; }
         if (ni[4] && ni[4][0] instanceof Uint8Array) snr = u8ToFloat32LE(ni[4][0]);
+        if (ni[5]) lastHeard = (ni[5][0] instanceof Uint8Array) ? u8ToUint32LE(ni[5][0]) : (ni[5][0] >>> 0);
+        if (ni[7]) hopsAway = ni[7][0] | 0;
         if (isBytes(ni[6])) {
           var dm = pbDecode(ni[6][0]);
           if (dm[1]) batt = Math.min(100, Math.round(dm[1][0]));
@@ -410,7 +412,9 @@
           emit('config', { proto: 'meshtastic', section: 'owner' });
         }
         S.nodeTouch[nid] = Date.now();
-        persistNode({ node_id: nid, short_name: user.short_name, long_name: user.long_name, hardware: user.hardware, role: user.role, protocol: 'meshtastic', lat: lat, lng: lng, battery: batt, snr: snr, rssi: 0, voltage: volt });
+        var nodeRec = { node_id: nid, short_name: user.short_name, long_name: user.long_name, hardware: user.hardware, role: user.role, protocol: 'meshtastic', lat: lat, lng: lng, battery: batt, snr: snr, rssi: 0, hops: hopsAway, voltage: volt };
+        if (lastHeard > 1577836800 && num !== S.myNodeNum) nodeRec.last_heard = lastHeard;
+        persistNode(nodeRec);
         logRaw('RX', 'Meshtastic node_info ' + nid + ' (' + (user.long_name || user.short_name || 'unknown') + ')');
       }
     }

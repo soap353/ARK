@@ -406,7 +406,7 @@ func (s *Server) listMeshNodes() []MeshNodeView {
 	}
 	s.ensureMeshTables()
 	rows, err := s.db.Query(`
-		SELECT node_id, short_name, long_name, hardware, role, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, humidity, pressure, last_heard
+		SELECT node_id, short_name, long_name, hardware, role, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, humidity, pressure, strftime('%Y-%m-%d %H:%M:%S', last_heard)
 		FROM mesh_nodes
 		ORDER BY last_heard DESC
 		LIMIT 200
@@ -688,7 +688,23 @@ func (s *Server) handleAPIMeshNode(w http.ResponseWriter, r *http.Request) {
 	temp := parseOptFloat(r.FormValue("temp"))
 	hum := parseOptFloat(r.FormValue("humidity"))
 	pres := parseOptFloat(r.FormValue("pressure"))
-	now := time.Now().Format(meshTimeLayout)
+	nowTime := time.Now()
+	lastHeardTime := nowTime
+	if rawLH := strings.TrimSpace(r.FormValue("last_heard")); rawLH != "" {
+		if sec, err := strconv.ParseInt(rawLH, 10, 64); err == nil && sec > 1577836800 {
+			t := time.Unix(sec, 0).Local()
+			if t.After(nowTime) {
+				t = nowTime
+			}
+			lastHeardTime = t
+		} else if t, err := time.ParseInLocation(meshTimeLayout, rawLH, time.Local); err == nil {
+			if t.After(nowTime) {
+				t = nowTime
+			}
+			lastHeardTime = t
+		}
+	}
+	now := lastHeardTime.Format(meshTimeLayout)
 
 	if s.db != nil {
 		_, err := s.db.Exec(`
@@ -710,7 +726,7 @@ func (s *Server) handleAPIMeshNode(w http.ResponseWriter, r *http.Request) {
 				temp       = CASE WHEN excluded.temp IS NOT NULL THEN excluded.temp ELSE mesh_nodes.temp END,
 				humidity   = CASE WHEN excluded.humidity IS NOT NULL THEN excluded.humidity ELSE mesh_nodes.humidity END,
 				pressure   = CASE WHEN excluded.pressure IS NOT NULL THEN excluded.pressure ELSE mesh_nodes.pressure END,
-				last_heard = excluded.last_heard
+				last_heard = CASE WHEN excluded.last_heard > mesh_nodes.last_heard THEN excluded.last_heard ELSE mesh_nodes.last_heard END
 		`, nodeID, shortName, longName, hardware, role, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, hum, pres, now)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})

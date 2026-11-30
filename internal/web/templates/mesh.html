@@ -346,7 +346,7 @@
 
   function parseAgeMin(ts) {
     if (!ts) return -1;
-    var d = new Date(ts.replace(' ', 'T'));
+    var d = new Date(String(ts).replace(' ', 'T').replace(/Z$/i, ''));
     if (isNaN(d.getTime())) return -1;
     return Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
   }

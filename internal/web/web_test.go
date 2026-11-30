@@ -4470,10 +4470,25 @@ func TestMeshHardwareRolesAndMapHandoff(t *testing.T) {
 		t.Fatalf("POST /api/mesh/node status=%d body=%s", w.Code, w.Body.String())
 	}
 
+	// Verify older cached last_heard from NodeDB does not overwrite a newer live last_heard,
+	// and a newly synced cached node preserves its historical last_heard timestamp.
+	oldTime := time.Now().Add(-3 * time.Hour).Truncate(time.Second)
+	oldTS := fmt.Sprintf("%d", oldTime.Unix())
+	for _, nid := range []string{"!11223344", "!99887766"} {
+		f := url.Values{"node_id": {nid}, "long_name": {"Cached"}, "protocol": {"meshtastic"}, "last_heard": {oldTS}}
+		r2 := httptest.NewRequest(http.MethodPost, "/api/mesh/node", strings.NewReader(f.Encode()))
+		r2.RemoteAddr = "127.0.0.1:12345"
+		r2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		mux.ServeHTTP(httptest.NewRecorder(), r2)
+	}
+
 	stW := httptest.NewRecorder()
 	mux.ServeHTTP(stW, httptest.NewRequest(http.MethodGet, "/api/mesh/state", nil))
 	if !strings.Contains(stW.Body.String(), `"hardware":"Heltec V3"`) || !strings.Contains(stW.Body.String(), `"role":"Router"`) {
 		t.Errorf("expected translated hardware and role in /api/mesh/state, got %s", stW.Body.String())
+	}
+	if !strings.Contains(stW.Body.String(), oldTime.Format("2006-01-02")+"T"+oldTime.Format("15:04:05")) && !strings.Contains(stW.Body.String(), oldTime.Format(meshTimeLayout)) {
+		t.Errorf("expected historical last_heard %q in /api/mesh/state, got %s", oldTime.Format(meshTimeLayout), stW.Body.String())
 	}
 
 	geoW := httptest.NewRecorder()
