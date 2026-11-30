@@ -2940,10 +2940,15 @@ func TestMeshRadioBridgeAndCelestialTracker(t *testing.T) {
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	meshHTML := w.Body.String()
-	for _, want := range []string{"LoRa Radio", "Connect USB", "Connect Bluetooth", "MeshCore", `id="mesh-msg-feed"`, `id="mesh-nodes-tbody"`, `id="mesh-my-node-info"`} {
+	for _, want := range []string{"LoRa Radio", "Connect USB", "Connect Bluetooth", "MeshCore", `id="mesh-msg-feed"`, `id="mesh-nodes-tbody"`, `id="mesh-my-node-info"`, `id="mesh-btn-settings"`, `id="mesh-settings-modal"`, `/static/mesh-settings.js`, `title="Open firmware-specific settings`} {
 		if w.Code != http.StatusOK || !strings.Contains(meshHTML, want) {
 			t.Errorf("expected /mesh (status=%d) to contain %q", w.Code, want)
 		}
+	}
+	msW := httptest.NewRecorder()
+	mux.ServeHTTP(msW, httptest.NewRequest(http.MethodGet, "/static/mesh-settings.js", nil))
+	if msW.Code != http.StatusOK || !strings.Contains(msW.Body.String(), "saveMeshtasticBatch") || !strings.Contains(msW.Body.String(), "saveMeshCoreSection") || !strings.Contains(msW.Body.String(), "sendGenericAT") {
+		t.Errorf("expected /static/mesh-settings.js 200 with multi-firmware handlers, got %d", msW.Code)
 	}
 	if strings.Contains(meshHTML, "cdn.jsdelivr.net") || strings.Contains(meshHTML, "unpkg.com") {
 		t.Errorf("expected /mesh to have zero external CDN references")

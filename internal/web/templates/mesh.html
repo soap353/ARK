@@ -16,7 +16,7 @@
   <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:flex-end;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--color-border);">
     <div>
       <label for="mesh-proto" class="form-label" style="font-size:12px;margin-bottom:0.2rem;">Protocol</label>
-      <select id="mesh-proto" class="form-control" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;width:auto;">
+      <select id="mesh-proto" class="form-control" title="Select the firmware protocol used by your connected LoRa radio" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;width:auto;">
         <option value="meshtastic">Meshtastic (Protobuf)</option>
         <option value="meshcore">MeshCore (Companion)</option>
         <option value="generic">Generic LoRa / Serial / AT</option>
@@ -24,7 +24,7 @@
     </div>
     <div>
       <label for="mesh-baud" class="form-label" style="font-size:12px;margin-bottom:0.2rem;">USB Baud</label>
-      <select id="mesh-baud" class="form-control" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;width:auto;">
+      <select id="mesh-baud" class="form-control" title="Serial port baud rate for USB connections (115200 is standard for Meshtastic and MeshCore)" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;width:auto;">
         <option value="115200" selected>115200</option>
         <option value="9600">9600</option>
         <option value="38400">38400</option>
@@ -34,27 +34,28 @@
       </select>
     </div>
     {{ if .IsHost }}
-    <button type="button" id="mesh-btn-usb" class="btn btn-primary" style="min-height:38px;padding:0.3rem 0.9rem;font-size:14px;" onclick="meshConnectUSB()">Connect USB</button>
-    <button type="button" id="mesh-btn-ble" class="btn btn-primary" style="min-height:38px;padding:0.3rem 0.9rem;font-size:14px;" onclick="meshConnectBLE()">Connect Bluetooth</button>
-    <button type="button" id="mesh-btn-disc" class="btn" style="min-height:38px;padding:0.3rem 0.85rem;font-size:14px;display:none;" onclick="meshDisconnect()">Disconnect</button>
-    <button type="button" id="mesh-btn-sync" class="btn" style="min-height:38px;padding:0.3rem 0.85rem;font-size:14px;display:none;" onclick="meshRequestConfig()">Sync Nodes</button>
-    <button type="button" id="mesh-btn-pos" class="btn" style="min-height:38px;padding:0.3rem 0.85rem;font-size:14px;display:none;" onclick="meshSharePosition()">Share My Position</button>
+    <button type="button" id="mesh-btn-usb" class="btn btn-primary" title="Connect to a LoRa radio plugged into this computer via Web Serial USB" style="min-height:38px;padding:0.3rem 0.9rem;font-size:14px;" onclick="meshConnectUSB()">Connect USB</button>
+    <button type="button" id="mesh-btn-ble" class="btn btn-primary" title="Connect wirelessly to a nearby LoRa radio over Bluetooth LE" style="min-height:38px;padding:0.3rem 0.9rem;font-size:14px;" onclick="meshConnectBLE()">Connect Bluetooth</button>
+    <button type="button" id="mesh-btn-disc" class="btn" title="Disconnect from the currently connected LoRa radio" style="min-height:38px;padding:0.3rem 0.85rem;font-size:14px;display:none;" onclick="meshDisconnect()">Disconnect</button>
+    <button type="button" id="mesh-btn-sync" class="btn" title="Request the latest node database, channels, and settings from the connected radio" style="min-height:38px;padding:0.3rem 0.85rem;font-size:14px;display:none;" onclick="meshRequestConfig()">Sync Nodes</button>
+    <button type="button" id="mesh-btn-pos" class="btn" title="Broadcast your current GPS coordinates to the mesh" style="min-height:38px;padding:0.3rem 0.85rem;font-size:14px;display:none;" onclick="meshSharePosition()">Share My Position</button>
+    <button type="button" id="mesh-btn-settings" class="btn" title="Open firmware-specific settings and maintenance controls for the connected node" style="min-height:38px;padding:0.3rem 0.85rem;font-size:14px;display:none;" onclick="meshOpenSettingsModal()">Settings</button>
     {{ else if .IsLocal }}
     <span class="secondary-text" style="font-size:13px;padding:0.4rem 0;">Admin relay — messages queue for the host computer's connected radio.</span>
     {{ else }}
     <span class="secondary-text" style="font-size:13px;padding:0.4rem 0;">Read-only LAN view — connect radios &amp; transmit from the host computer.</span>
     {{ end }}
     <div style="margin-left:auto;display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
-      <a href="/maps?focus=mesh" class="btn" style="min-height:38px;padding:0.3rem 0.8rem;font-size:13px;">Mesh Map</a>
+      <a href="/maps?focus=mesh" class="btn" title="Open the offline map focused on the densest cluster of GPS-located mesh nodes" style="min-height:38px;padding:0.3rem 0.8rem;font-size:13px;">Mesh Map</a>
       {{ if .IsLocal }}
-      <select id="mesh-export-sel" class="form-control" style="min-height:38px;padding:0.3rem 0.6rem;font-size:13px;width:auto;" onchange="if(this.value){window.location=this.value;this.value='';}">
+      <select id="mesh-export-sel" class="form-control" title="Download saved mesh messages, discovered nodes, or GPX trails" style="min-height:38px;padding:0.3rem 0.6rem;font-size:13px;width:auto;" onchange="if(this.value){window.location=this.value;this.value='';}">
         <option value="">Export...</option>
         <option value="/api/mesh/export?kind=messages&format=csv">Messages (CSV)</option>
         <option value="/api/mesh/export?kind=nodes&format=csv">Nodes (CSV)</option>
         <option value="/api/mesh/export?kind=nodes&format=gpx">Nodes + Trails (GPX)</option>
         <option value="/api/mesh/export?format=json">Full Backup (JSON)</option>
       </select>
-      <button type="button" class="btn btn-danger" style="min-height:38px;padding:0.3rem 0.8rem;font-size:13px;" onclick="meshClearLog()">Clear Log</button>
+      <button type="button" class="btn btn-danger" title="Permanently delete all saved mesh messages, node history, traceroutes, and discovered nodes from Ark" style="min-height:38px;padding:0.3rem 0.8rem;font-size:13px;" onclick="meshClearLog()">Clear Log</button>
       {{ end }}
     </div>
   </div>
@@ -72,9 +73,9 @@
         <span id="mesh-msg-count" class="badge tabular">0</span>
       </div>
       <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
-        <input type="search" id="mesh-msg-search" class="form-control" placeholder="Search messages..." aria-label="Search mesh messages" style="min-height:32px;padding:0.2rem 0.55rem;font-size:13px;width:165px;">
+        <input type="search" id="mesh-msg-search" class="form-control" placeholder="Search messages..." title="Filter mesh messages by sender, node ID, or message text" aria-label="Search mesh messages" style="min-height:32px;padding:0.2rem 0.55rem;font-size:13px;width:165px;">
         {{ if .IsLocal }}
-        <button type="button" class="btn" style="min-height:32px;padding:0.15rem 0.55rem;font-size:12px;" onclick="meshMarkRead()">Mark Read</button>
+        <button type="button" class="btn" title="Mark unread messages in the active conversation as read" style="min-height:32px;padding:0.15rem 0.55rem;font-size:12px;" onclick="meshMarkRead()">Mark Read</button>
         {{ end }}
       </div>
     </div>
@@ -91,7 +92,7 @@
       <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:flex-end;">
         <div>
           <label for="mesh-tx-ch" class="form-label" style="font-size:12px;margin-bottom:0.2rem;">Channel</label>
-          <select id="mesh-tx-ch" class="form-control" aria-label="Channel" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;width:auto;">
+          <select id="mesh-tx-ch" class="form-control" title="Choose the mesh channel slot (0 is the primary channel)" aria-label="Channel" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;width:auto;">
             <option value="0" selected>0 (Primary)</option>
             <option value="1">1</option>
             <option value="2">2</option>
@@ -104,15 +105,15 @@
         </div>
         <div style="flex:1;min-width:160px;">
           <label for="mesh-tx-to" class="form-label" style="font-size:12px;margin-bottom:0.2rem;">To / Destination</label>
-          <select id="mesh-tx-to" class="form-control" aria-label="Destination node" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;">
+          <select id="mesh-tx-to" class="form-control" title="Send to everyone on the channel (^all) or pick a specific node for a direct message" aria-label="Destination node" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;">
             <option value="^all" selected>^all (Everyone)</option>
           </select>
         </div>
-        <span id="mesh-byte-counter" class="secondary-text tabular" style="font-size:12px;padding-bottom:0.45rem;">0 / 228 B</span>
+        <span id="mesh-byte-counter" class="secondary-text tabular" title="Current UTF-8 byte count versus the maximum LoRa payload size for this protocol" style="font-size:12px;padding-bottom:0.45rem;">0 / 228 B</span>
       </div>
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-        <input type="text" id="mesh-tx-body" class="form-control" placeholder="Type LoRa message or AT command..." required style="flex:1;min-width:180px;min-height:40px;padding:0.35rem 0.7rem;font-size:14px;">
-        <button type="submit" id="mesh-tx-btn" class="btn btn-primary" style="min-height:40px;padding:0.35rem 1.1rem;font-size:14px;">Send</button>
+        <input type="text" id="mesh-tx-body" class="form-control" title="Type a text message (or raw AT command in Generic mode) to transmit over LoRa" placeholder="Type LoRa message or AT command..." required style="flex:1;min-width:180px;min-height:40px;padding:0.35rem 0.7rem;font-size:14px;">
+        <button type="submit" id="mesh-tx-btn" class="btn btn-primary" title="Transmit this message over the connected LoRa radio" style="min-height:40px;padding:0.35rem 1.1rem;font-size:14px;">Send</button>
       </div>
     </form>
     {{ end }}
@@ -126,13 +127,13 @@
         <span id="mesh-node-count" class="badge tabular">0</span>
       </div>
       <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
-        <select id="mesh-node-proto-filter" class="form-control" style="min-height:30px;padding:0.15rem 0.45rem;font-size:12.5px;width:auto;" onchange="renderNodes()">
+        <select id="mesh-node-proto-filter" class="form-control" title="Filter discovered nodes by radio protocol" style="min-height:30px;padding:0.15rem 0.45rem;font-size:12.5px;width:auto;" onchange="renderNodes()">
           <option value="all">All Protocols</option>
           <option value="meshtastic">Meshtastic</option>
           <option value="meshcore">MeshCore</option>
           <option value="generic">Generic</option>
         </select>
-        <select id="mesh-node-sort" class="form-control" style="min-height:30px;padding:0.15rem 0.45rem;font-size:12.5px;width:auto;" onchange="renderNodes()">
+        <select id="mesh-node-sort" class="form-control" title="Sort discovered nodes by recency, signal strength, battery, name, role, or hardware" style="min-height:30px;padding:0.15rem 0.45rem;font-size:12.5px;width:auto;" onchange="renderNodes()">
           <option value="last_heard">Recent</option>
           <option value="snr">Best Signal</option>
           <option value="battery">Battery</option>
@@ -140,8 +141,8 @@
           <option value="role">Role</option>
           <option value="hardware">Hardware</option>
         </select>
-        <label style="display:inline-flex;align-items:center;gap:0.25rem;font-size:12px;cursor:pointer;">
-          <input type="checkbox" id="mesh-node-gps-only" onchange="renderNodes()"> GPS
+        <label style="display:inline-flex;align-items:center;gap:0.25rem;font-size:12px;cursor:pointer;" title="Show only nodes that have reported GPS coordinates">
+          <input type="checkbox" id="mesh-node-gps-only" title="Show only nodes that have reported GPS coordinates" onchange="renderNodes()"> GPS
         </label>
       </div>
     </div>
@@ -172,14 +173,14 @@
       <div class="secondary-text" style="font-size:12.5px;">Works with Meshtastic (RouteDiscovery), MeshCore (Trace Path), and Generic LoRa serial radios.</div>
     </div>
     <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
-      <select id="mesh-trace-target" aria-label="Traceroute destination" style="min-height:34px;min-width:190px;max-width:260px;font-size:13px;padding:0.2rem 0.45rem;border:1px solid var(--color-border);border-radius:6px;background:var(--color-surface);color:var(--color-text);">
+      <select id="mesh-trace-target" title="Choose the destination node to probe with a traceroute" aria-label="Traceroute destination" style="min-height:34px;min-width:190px;max-width:260px;font-size:13px;padding:0.2rem 0.45rem;border:1px solid var(--color-border);border-radius:6px;background:var(--color-surface);color:var(--color-text);">
         <option value="">Select destination node...</option>
       </select>
-      <input id="mesh-trace-path" type="text" placeholder="Relay hex path (e.g. A1,B2)" title="Optional MeshCore 1-byte relay hop hashes" style="display:none;min-height:34px;width:185px;font-size:12.5px;padding:0.2rem 0.5rem;border:1px solid var(--color-border);border-radius:6px;background:var(--color-surface);color:var(--color-text);">
+      <input id="mesh-trace-path" type="text" placeholder="Relay hex path (e.g. A1,B2)" title="Optional MeshCore 1-byte relay hop hashes (comma-separated hex)" style="display:none;min-height:34px;width:185px;font-size:12.5px;padding:0.2rem 0.5rem;border:1px solid var(--color-border);border-radius:6px;background:var(--color-surface);color:var(--color-text);">
       {{if .IsLocal}}
-      <button type="button" id="mesh-trace-run" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" onclick="meshRunTraceroute()">Run Traceroute</button>
+      <button type="button" id="mesh-trace-run" class="btn btn-primary" title="Send a live RF traceroute probe to the selected node and map every relay hop and SNR" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" onclick="meshRunTraceroute()">Run Traceroute</button>
       {{end}}
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem 0.65rem;font-size:13px;" onclick="loadTraceroutes()">Refresh</button>
+      <button type="button" class="btn" title="Reload saved traceroutes and redraw the mesh topology graph" style="min-height:34px;padding:0.2rem 0.65rem;font-size:13px;" onclick="loadTraceroutes()">Refresh</button>
     </div>
   </div>
   <div id="mesh-trace-status" class="secondary-text" style="font-size:12.5px;margin-bottom:0.55rem;min-height:1em;"></div>
@@ -216,7 +217,7 @@
       <h3 id="mesh-modal-title" style="margin:0;">Node Health</h3>
       <div id="mesh-modal-sub" class="secondary-text" style="font-size:13px;"></div>
     </div>
-    <button type="button" class="btn" style="min-height:32px;padding:0.15rem 0.65rem;" onclick="document.getElementById('mesh-node-modal').close()">Close</button>
+    <button type="button" class="btn" title="Close this node health popup" style="min-height:32px;padding:0.15rem 0.65rem;" onclick="document.getElementById('mesh-node-modal').close()">Close</button>
   </div>
   <div id="mesh-modal-chart" style="margin-bottom:0.85rem;"></div>
   <div id="mesh-modal-actions" style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;"></div>
@@ -227,6 +228,32 @@
     </table>
   </div>
 </dialog>
+
+<!-- Dynamic Connected Node Settings Modal -->
+<dialog id="mesh-settings-modal" class="app-modal" style="padding:1.25rem 1.4rem;max-width:860px;width:min(94vw,860px);">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;padding-bottom:0.75rem;border-bottom:1px solid var(--color-border);">
+    <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;">
+      <h3 style="margin:0;">Connected Node Settings</h3>
+      <span id="ms-fw-badge" class="badge">Meshtastic</span>
+    </div>
+    <div style="display:flex;gap:0.45rem;align-items:center;">
+      <button type="button" class="btn" title="Request the current configuration and channels from the connected radio" style="min-height:32px;padding:0.15rem 0.65rem;font-size:12.5px;" onclick="msReloadFromNode()">Reload from Node</button>
+      <button type="button" class="btn" title="Close the node settings popup" style="min-height:32px;padding:0.15rem 0.65rem;font-size:12.5px;" onclick="document.getElementById('mesh-settings-modal').close()">Close</button>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:170px minmax(0,1fr);gap:1rem;margin-top:0.85rem;align-items:start;">
+    <nav id="ms-tab-nav" aria-label="Node settings sections" style="display:flex;flex-direction:column;gap:0.35rem;max-height:60vh;overflow-y:auto;"></nav>
+    <div id="ms-tab-body" style="max-height:60vh;overflow-y:auto;padding:0.2rem 0.35rem;"></div>
+  </div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-top:0.9rem;padding-top:0.75rem;border-top:1px solid var(--color-border);">
+    <div id="ms-status" class="secondary-text" style="font-size:12.5px;flex:1;min-width:180px;"></div>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <button type="button" id="ms-btn-apply" class="btn btn-primary" title="Write only the currently visible settings section to the connected node" style="min-height:34px;padding:0.2rem 0.85rem;font-size:13px;" onclick="msApplySection()">Apply Section</button>
+      <button type="button" id="ms-btn-save-all" class="btn btn-primary" title="Commit all modified sections in a single Meshtastic edit transaction so the radio only reboots once" style="min-height:34px;padding:0.2rem 0.85rem;font-size:13px;display:none;" onclick="msSaveAllModified()">Save All Modified</button>
+    </div>
+  </div>
+</dialog>
+<script src="/static/mesh-settings.js"></script>
 
 <script>
 (function() {
@@ -290,7 +317,7 @@
       var el = document.getElementById(id);
       if (el) el.style.display = connected ? 'none' : '';
     });
-    ['mesh-btn-disc', 'mesh-btn-sync', 'mesh-btn-pos'].forEach(function(id) {
+    ['mesh-btn-disc', 'mesh-btn-sync', 'mesh-btn-pos', 'mesh-btn-settings'].forEach(function(id) {
       var el = document.getElementById(id);
       if (el) el.style.display = connected ? '' : 'none';
     });
@@ -355,7 +382,7 @@
       var t = map[k];
       var active = activeThread === k;
       var u = t.unread > 0 ? (' <span class="badge badge-accent tabular" style="font-size:10px;padding:0 0.35rem;">' + t.unread + '</span>') : '';
-      return '<button type="button" class="btn ' + (active ? 'btn-primary' : '') + '" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;" onclick="meshSelectThread(\'' + esc(k) + '\')">' + esc(t.label) + u + '</button>';
+      return '<button type="button" class="btn ' + (active ? 'btn-primary' : '') + '" title="Filter messages to ' + esc(t.label) + '" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;" onclick="meshSelectThread(\'' + esc(k) + '\')">' + esc(t.label) + u + '</button>';
     }).join('');
   }
 
@@ -374,7 +401,7 @@
       var statusBadge = '';
       if (isTx) {
         if (m.status === 'acked') statusBadge = '<span class="badge badge-success" style="font-size:10px;">Delivered</span>';
-        else if (m.status === 'failed') statusBadge = '<span class="badge badge-error" style="font-size:10px;">Failed</span>' + (window.ARK_IS_LOCAL ? ' <button type="button" class="btn" style="min-height:22px;padding:0 0.4rem;font-size:11px;" data-retry-body="' + esc(m.body) + '" data-retry-ch="' + esc(m.channel) + '" data-retry-to="' + esc(m.to_id) + '" onclick="meshRetryBtn(this)">Retry</button>' : '');
+        else if (m.status === 'failed') statusBadge = '<span class="badge badge-error" style="font-size:10px;">Failed</span>' + (window.ARK_IS_LOCAL ? ' <button type="button" class="btn" title="Retransmit this failed message over the radio" style="min-height:22px;padding:0 0.4rem;font-size:11px;" data-retry-body="' + esc(m.body) + '" data-retry-ch="' + esc(m.channel) + '" data-retry-to="' + esc(m.to_id) + '" onclick="meshRetryBtn(this)">Retry</button>' : '');
         else statusBadge = '<span class="badge" style="font-size:10px;">Sent</span>';
       } else if (m.unread) {
         statusBadge = '<span class="badge badge-accent" style="font-size:10px;">New</span>';
@@ -611,9 +638,9 @@
     document.getElementById('mesh-modal-title').textContent = node.long_name || node.short_name || node.node_id;
     document.getElementById('mesh-modal-sub').textContent = node.node_id + ' · ' + node.protocol + (node.role ? ' · ' + node.role : '') + (node.hardware ? ' · ' + node.hardware : '') + ' · Last heard ' + (fmtAge(parseAgeMin(node.last_heard)) || node.last_heard);
     var actions = document.getElementById('mesh-modal-actions');
-    actions.innerHTML = '<button type="button" class="btn btn-primary" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" onclick="meshSelectThread(\'dm:' + esc(node.node_id) + '\');document.getElementById(\'mesh-node-modal\').close();">Direct Message</button>' +
-      (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" onclick="meshQuickTrace(\'' + esc(node.node_id) + '\')">Run Traceroute</button>' : '') +
-      ((node.lat || node.lng) ? '<a class="btn" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" href="/maps?lat=' + encodeURIComponent(node.lat.toFixed(6)) + '&lng=' + encodeURIComponent(node.lng.toFixed(6)) + '&zoom=13">View on Map</a>' : '');
+    actions.innerHTML = '<button type="button" class="btn btn-primary" title="Switch to a direct message conversation with this node" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" onclick="meshSelectThread(\'dm:' + esc(node.node_id) + '\');document.getElementById(\'mesh-node-modal\').close();">Direct Message</button>' +
+      (window.ARK_IS_LOCAL ? '<button type="button" class="btn" title="Send a live traceroute probe to this node" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" onclick="meshQuickTrace(\'' + esc(node.node_id) + '\')">Run Traceroute</button>' : '') +
+      ((node.lat || node.lng) ? '<a class="btn" title="Open the offline map centered on this node\'s last reported GPS coordinates" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" href="/maps?lat=' + encodeURIComponent(node.lat.toFixed(6)) + '&lng=' + encodeURIComponent(node.lng.toFixed(6)) + '&zoom=13">View on Map</a>' : '');
     var chart = document.getElementById('mesh-modal-chart');
     var tbody = document.getElementById('mesh-modal-tbody');
     chart.innerHTML = '<span class="secondary-text" style="font-size:13px;">Loading history...</span>';

@@ -20,7 +20,12 @@
 
   var S = {
     transport: null, proto: 'meshtastic', baud: 115200, connected: false, owner: null, busy: false,
-    myNodeNum: 0, bleName: '', statusText: '', rawLines: [], nodeNames: {}, nodeTouch: {}
+    myNodeNum: 0, bleName: '', statusText: '', rawLines: [], nodeNames: {}, nodeTouch: {},
+    config: {
+      meshtastic: { owner: {}, device: {}, position: {}, power: {}, network: {}, display: {}, lora: {}, bluetooth: {}, telemetry: {}, channels: {}, metadata: {}, sessionPasskey: null },
+      meshcore: { adv_type: 1, tx_power: 22, max_tx_power: 22, public_key: '', lat: 0, lng: 0, multi_acks: 0, adv_loc_policy: 0, telemetry_mode: 0, manual_add: 0, radio_freq: 910525, radio_bw: 62500, radio_sf: 11, radio_cr: 5, name: '', channels: {} },
+      generic: { freq: 915.0, sf: 10, bw: 125, cr: 5, tx_power: 20, addr: 1, net_id: 18, style: 'at' }
+    }
   };
   var serialPort = null, serialReader = null, serialWriter = null, serialKeepReading = false;
   var bleDevice = null, bleServer = null, bleWriteChar = null, bleFromRadioChar = null, bleFromNumChar = null, bleMode = null;
@@ -210,6 +215,45 @@
     return out;
   }
   function pbUint(field, val) { return new Uint8Array(pbTag(field, 0).concat(pbVarint(val))); }
+  function pbBool(field, b) { return b ? pbUint(field, 1) : new Uint8Array(0); }
+  function pbStr(field, s) {
+    var str = String(s == null ? '' : s);
+    return str.length ? pbBytes(field, textEnc.encode(str)) : new Uint8Array(0);
+  }
+  function pbFloat(field, val) {
+    var n = Number(val);
+    if (isNaN(n) || n === 0) return new Uint8Array(0);
+    var tag = pbTag(field, 5);
+    var out = new Uint8Array(tag.length + 4);
+    out.set(tag, 0);
+    new DataView(out.buffer).setFloat32(tag.length, n, true);
+    return out;
+  }
+  function u8ToB64(u8) {
+    if (!u8 || !u8.length) return '';
+    var bin = '';
+    for (var i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+    return btoa(bin);
+  }
+  function b64ToU8(b64) {
+    var s = String(b64 || '').trim();
+    if (!s) return new Uint8Array(0);
+    var bin = atob(s);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i) & 0xff;
+    return out;
+  }
+  function hexToU8(hex) {
+    var clean = String(hex || '').replace(/^0x/i, '').replace(/[^0-9a-fA-F]/g, '');
+    var out = new Uint8Array(Math.floor(clean.length / 2));
+    for (var i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) & 0xff;
+    return out;
+  }
+  function pbIntVal(arr, def) { return arr && arr.length ? (arr[0] | 0) : (def || 0); }
+  function pbUintVal(arr, def) { return arr && arr.length ? (arr[0] >>> 0) : (def || 0); }
+  function pbBoolVal(arr) { return !!(arr && arr.length && arr[0]); }
+  function pbStrVal(arr) { return isBytes(arr) ? textDec.decode(arr[0]) : ''; }
+  function pbFloatVal(arr) { return (arr && arr[0] instanceof Uint8Array) ? u8ToFloat32LE(arr[0]) : 0; }
   function concatU8(list) {
     var len = 0;
     list.forEach(function (a) { len += a.length; });
@@ -353,10 +397,122 @@
           if (dm[2] && dm[2][0] instanceof Uint8Array) volt = r1(u8ToFloat32LE(dm[2][0]) * 10) / 10;
         }
         if (user.long_name || user.short_name) S.nodeNames[nid] = user.long_name || user.short_name;
+        if (num === S.myNodeNum) {
+          var rawU = isBytes(ni[2]) ? pbDecode(ni[2][0]) : {};
+          S.config.meshtastic.owner = {
+            id: pbStrVal(rawU[1]) || nid,
+            long_name: user.long_name,
+            short_name: user.short_name,
+            hw_model: rawU[5] ? pbUintVal(rawU[5]) : 0,
+            is_licensed: pbBoolVal(rawU[6]),
+            role: rawU[7] ? pbUintVal(rawU[7]) : 0
+          };
+          emit('config', { proto: 'meshtastic', section: 'owner' });
+        }
         S.nodeTouch[nid] = Date.now();
         persistNode({ node_id: nid, short_name: user.short_name, long_name: user.long_name, hardware: user.hardware, role: user.role, protocol: 'meshtastic', lat: lat, lng: lng, battery: batt, snr: snr, rssi: 0, voltage: volt });
         logRaw('RX', 'Meshtastic node_info ' + nid + ' (' + (user.long_name || user.short_name || 'unknown') + ')');
       }
+    }
+    if (isBytes(fr[5])) { // Config
+      var cfg = pbDecode(fr[5][0]);
+      var mc = S.config.meshtastic;
+      if (isBytes(cfg[1])) {
+        var d = pbDecode(cfg[1][0]);
+        mc.device = {
+          role: pbUintVal(d[1], 0), rebroadcast_mode: pbUintVal(d[6], 0),
+          node_info_broadcast_secs: pbUintVal(d[7], 0), double_tap_as_button_press: pbBoolVal(d[8]),
+          disable_triple_click: pbBoolVal(d[10]), tzdef: pbStrVal(d[11]), led_heartbeat_disabled: pbBoolVal(d[12])
+        };
+      }
+      if (isBytes(cfg[2])) {
+        var pos = pbDecode(cfg[2][0]);
+        mc.position = {
+          position_broadcast_secs: pbUintVal(pos[1], 0), position_broadcast_smart_enabled: pbBoolVal(pos[2]),
+          fixed_position: pbBoolVal(pos[3]), gps_update_interval: pbUintVal(pos[5], 0),
+          broadcast_smart_minimum_distance: pbUintVal(pos[10], 0), broadcast_smart_minimum_interval_secs: pbUintVal(pos[11], 0),
+          gps_mode: pbUintVal(pos[13], 0)
+        };
+      }
+      if (isBytes(cfg[3])) {
+        var pw = pbDecode(cfg[3][0]);
+        mc.power = {
+          is_power_saving: pbBoolVal(pw[1]), on_battery_shutdown_after_secs: pbUintVal(pw[2], 0),
+          wait_bluetooth_secs: pbUintVal(pw[4], 0), sds_secs: pbUintVal(pw[5], 0),
+          ls_secs: pbUintVal(pw[6], 0), min_wake_secs: pbUintVal(pw[7], 0)
+        };
+      }
+      if (isBytes(cfg[4])) {
+        var nw = pbDecode(cfg[4][0]);
+        mc.network = {
+          wifi_enabled: pbBoolVal(nw[1]), wifi_ssid: pbStrVal(nw[3]),
+          wifi_psk: pbStrVal(nw[4]), ntp_server: pbStrVal(nw[5]), eth_enabled: pbBoolVal(nw[6])
+        };
+      }
+      if (isBytes(cfg[5])) {
+        var dp = pbDecode(cfg[5][0]);
+        mc.display = {
+          screen_on_secs: pbUintVal(dp[1], 0), auto_screen_carousel_secs: pbUintVal(dp[3], 0),
+          flip_screen: pbBoolVal(dp[5]), units: pbUintVal(dp[6], 0),
+          oled: pbUintVal(dp[7], 0), displaymode: pbUintVal(dp[8], 0), wake_on_tap_or_motion: pbBoolVal(dp[10])
+        };
+      }
+      if (isBytes(cfg[6])) {
+        var lo = pbDecode(cfg[6][0]);
+        mc.lora = {
+          use_preset: pbBoolVal(lo[1]), modem_preset: pbUintVal(lo[2], 0),
+          bandwidth: pbUintVal(lo[3], 0), spread_factor: pbUintVal(lo[4], 0), coding_rate: pbUintVal(lo[5], 0),
+          region: pbUintVal(lo[7], 0), hop_limit: pbUintVal(lo[8], 3), tx_enabled: pbBoolVal(lo[9]),
+          tx_power: pbIntVal(lo[10], 0), channel_num: pbUintVal(lo[11], 0),
+          override_frequency: r1(pbFloatVal(lo[14]) * 1000) / 1000,
+          ignore_mqtt: pbBoolVal(lo[104]), config_ok_to_mqtt: pbBoolVal(lo[105])
+        };
+      }
+      if (isBytes(cfg[7])) {
+        var bt = pbDecode(cfg[7][0]);
+        mc.bluetooth = { enabled: pbBoolVal(bt[1]), mode: pbUintVal(bt[2], 0), fixed_pin: pbUintVal(bt[3], 123456) };
+      }
+      emit('config', { proto: 'meshtastic', section: 'config' });
+    }
+    if (isBytes(fr[9])) { // ModuleConfig
+      var mod = pbDecode(fr[9][0]);
+      if (isBytes(mod[5])) {
+        var tc = pbDecode(mod[5][0]);
+        S.config.meshtastic.telemetry = {
+          device_update_interval: pbUintVal(tc[1], 0), environment_update_interval: pbUintVal(tc[2], 0),
+          environment_measurement_enabled: pbBoolVal(tc[3]), environment_screen_enabled: pbBoolVal(tc[4]),
+          environment_display_fahrenheit: pbBoolVal(tc[5]), air_quality_enabled: pbBoolVal(tc[6]),
+          air_quality_interval: pbUintVal(tc[7], 0)
+        };
+        emit('config', { proto: 'meshtastic', section: 'telemetry' });
+      }
+    }
+    if (isBytes(fr[10])) { // Channel
+      var chm = pbDecode(fr[10][0]);
+      var idx = pbIntVal(chm[1], 0);
+      var cs = isBytes(chm[2]) ? pbDecode(chm[2][0]) : {};
+      S.config.meshtastic.channels[idx] = {
+        index: idx,
+        role: pbUintVal(chm[3], 0),
+        psk: isBytes(cs[2]) ? u8ToB64(cs[2][0]) : '',
+        name: pbStrVal(cs[3]),
+        uplink_enabled: pbBoolVal(cs[5]),
+        downlink_enabled: pbBoolVal(cs[6])
+      };
+      emit('config', { proto: 'meshtastic', section: 'channel' });
+    }
+    if (isBytes(fr[13])) { // DeviceMetadata
+      var md = pbDecode(fr[13][0]);
+      S.config.meshtastic.metadata = {
+        firmware_version: pbStrVal(md[1]),
+        can_shutdown: pbBoolVal(md[3]),
+        has_wifi: pbBoolVal(md[4]),
+        has_bluetooth: pbBoolVal(md[5]),
+        has_ethernet: pbBoolVal(md[6]),
+        role: pbUintVal(md[7], 0),
+        hw_model: pbUintVal(md[10], 0)
+      };
+      emit('config', { proto: 'meshtastic', section: 'metadata' });
     }
     if (isBytes(fr[6])) { // log_record
       var lr = pbDecode(fr[6][0]);
@@ -427,6 +583,10 @@
         markAck(reqId, reason === 0 ? 'acked' : 'failed');
         logRaw('RX', 'Meshtastic ' + (reason === 0 ? 'ACK' : 'NAK(' + reason + ')') + ' for packet ' + reqId);
       }
+    } else if (portnum === 6 && pay) { // ADMIN_APP response (capture session_passkey)
+      var adm = pbDecode(pay);
+      if (isBytes(adm[101])) S.config.meshtastic.sessionPasskey = adm[101][0];
+      logRaw('RX', 'Meshtastic ADMIN response');
     } else if (portnum === 70 && !isSelf) { // TRACEROUTE_APP (RouteDiscovery response)
       var trReqId = dataMsg[6] && dataMsg[6][0] instanceof Uint8Array ? String(u8ToUint32LE(dataMsg[6][0])) : '';
       var rd = pay ? decodeRouteDiscovery(pay) : { route_towards: [], snr_towards: [], route_back: [], snr_back: [] };
@@ -632,9 +792,38 @@
       return;
     }
     if (code === 0x05 && payload.length > 2) { // SELF_INFO
-      var info = textDec.decode(payload.slice(1)).replace(/[^\x20-\x7E]/g, ' ').trim();
-      if (info) persistNode({ node_id: 'meshcore-self', short_name: 'MC', long_name: info.slice(0, 32), hardware: 'MeshCore', role: 'Companion', protocol: 'meshcore', lat: 0, lng: 0, battery: -1, snr: 0, rssi: 0 });
+      var mc = S.config.meshcore;
+      if (payload.length >= 58) {
+        var dv = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+        mc.adv_type = payload[1];
+        mc.tx_power = payload[2];
+        mc.max_tx_power = payload[3];
+        mc.public_key = hexStr(payload.slice(4, 36)).replace(/\s+/g, '');
+        mc.lat = dv.getInt32(36, true) / 1e6;
+        mc.lng = dv.getInt32(40, true) / 1e6;
+        mc.multi_acks = payload[44];
+        mc.adv_loc_policy = payload[45];
+        mc.telemetry_mode = payload[46];
+        mc.manual_add = payload[47];
+        mc.radio_freq = dv.getUint32(48, true);
+        mc.radio_bw = dv.getUint32(52, true);
+        mc.radio_sf = payload[56];
+        mc.radio_cr = payload[57];
+        mc.name = textDec.decode(payload.slice(58)).replace(/\0/g, '').trim();
+      } else {
+        mc.name = textDec.decode(payload.slice(1)).replace(/[^\x20-\x7E]/g, ' ').trim();
+      }
+      if (mc.name) persistNode({ node_id: 'meshcore-self', short_name: 'MC', long_name: mc.name.slice(0, 32), hardware: 'MeshCore', role: 'Companion', protocol: 'meshcore', lat: mc.lat || 0, lng: mc.lng || 0, battery: -1, snr: 0, rssi: 0 });
+      emit('config', { proto: 'meshcore', section: 'self' });
       requestNextMeshCoreMsg();
+      return;
+    }
+    if (code === 0x12 && payload.length >= 50) { // RESP_CODE_CHANNEL_INFO
+      var cIdx = payload[1];
+      var cName = textDec.decode(payload.slice(2, 34)).replace(/\0/g, '').trim();
+      var cSec = hexStr(payload.slice(34, 50)).replace(/\s+/g, '').toUpperCase();
+      S.config.meshcore.channels[cIdx] = { index: cIdx, name: cName, secret: cSec };
+      emit('config', { proto: 'meshcore', section: 'channel' });
       return;
     }
     if (code === 0x89 && payload.length >= 12) { // PUSH_CODE_TRACE_DATA
@@ -1033,6 +1222,232 @@
     });
   }
 
+  // ---- node configuration & maintenance (Meshtastic / MeshCore / Generic) ------------------------------------
+  async function sendMeshtasticAdmin(adminFields) {
+    if (!S.connected || S.proto !== 'meshtastic') throw new Error('Connect a Meshtastic radio first.');
+    var parts = adminFields.slice();
+    if (S.config.meshtastic.sessionPasskey && S.config.meshtastic.sessionPasskey.length) {
+      parts.push(pbBytes(101, S.config.meshtastic.sessionPasskey));
+    }
+    var adminPb = concatU8(parts);
+    var dest = S.myNodeNum || 0xffffffff;
+    var built = buildMeshtasticToRadio(6, adminPb, dest, 0, true, false);
+    await writeRaw(S.transport === 'usb' ? wrapMeshtasticSerial(built.bytes) : built.bytes);
+    return built.packetId;
+  }
+
+  function encodeMeshtasticSection(section, d) {
+    d = d || {};
+    if (section === 'owner') {
+      var uParts = [];
+      if (d.id) uParts.push(pbStr(1, d.id));
+      uParts.push(pbStr(2, d.long_name || ''));
+      uParts.push(pbStr(3, (d.short_name || '').slice(0, 4)));
+      if (d.is_licensed) uParts.push(pbBool(6, true));
+      return [pbBytes(32, concatU8(uParts))];
+    }
+    if (section === 'device') {
+      var dev = concatU8([
+        pbUint(1, d.role | 0), pbUint(6, d.rebroadcast_mode | 0),
+        pbUint(7, d.node_info_broadcast_secs | 0), pbBool(8, !!d.double_tap_as_button_press),
+        pbBool(10, !!d.disable_triple_click), pbStr(11, d.tzdef || ''), pbBool(12, !!d.led_heartbeat_disabled)
+      ]);
+      return [pbBytes(34, pbBytes(1, dev))];
+    }
+    if (section === 'position') {
+      var pos = concatU8([
+        pbUint(1, d.position_broadcast_secs | 0), pbBool(2, !!d.position_broadcast_smart_enabled),
+        pbBool(3, !!d.fixed_position), pbUint(5, d.gps_update_interval | 0),
+        pbUint(10, d.broadcast_smart_minimum_distance | 0), pbUint(11, d.broadcast_smart_minimum_interval_secs | 0),
+        pbUint(13, d.gps_mode | 0)
+      ]);
+      return [pbBytes(34, pbBytes(2, pos))];
+    }
+    if (section === 'power') {
+      var pw = concatU8([
+        pbBool(1, !!d.is_power_saving), pbUint(2, d.on_battery_shutdown_after_secs | 0),
+        pbUint(4, d.wait_bluetooth_secs | 0), pbUint(5, d.sds_secs | 0),
+        pbUint(6, d.ls_secs | 0), pbUint(7, d.min_wake_secs | 0)
+      ]);
+      return [pbBytes(34, pbBytes(3, pw))];
+    }
+    if (section === 'network') {
+      var nw = concatU8([
+        pbBool(1, !!d.wifi_enabled), pbStr(3, d.wifi_ssid || ''),
+        pbStr(4, d.wifi_psk || ''), pbStr(5, d.ntp_server || ''), pbBool(6, !!d.eth_enabled)
+      ]);
+      return [pbBytes(34, pbBytes(4, nw))];
+    }
+    if (section === 'display') {
+      var dp = concatU8([
+        pbUint(1, d.screen_on_secs | 0), pbUint(3, d.auto_screen_carousel_secs | 0),
+        pbBool(5, !!d.flip_screen), pbUint(6, d.units | 0),
+        pbUint(7, d.oled | 0), pbUint(8, d.displaymode | 0), pbBool(10, !!d.wake_on_tap_or_motion)
+      ]);
+      return [pbBytes(34, pbBytes(5, dp))];
+    }
+    if (section === 'lora') {
+      var lo = concatU8([
+        pbBool(1, !!d.use_preset), pbUint(2, d.modem_preset | 0),
+        pbUint(3, d.bandwidth | 0), pbUint(4, d.spread_factor | 0), pbUint(5, d.coding_rate | 0),
+        pbUint(7, d.region | 0), pbUint(8, d.hop_limit | 0), pbBool(9, !!d.tx_enabled),
+        pbUint(10, d.tx_power | 0), pbUint(11, d.channel_num | 0),
+        pbFloat(14, d.override_frequency || 0), pbBool(104, !!d.ignore_mqtt), pbBool(105, !!d.config_ok_to_mqtt)
+      ]);
+      return [pbBytes(34, pbBytes(6, lo))];
+    }
+    if (section === 'bluetooth') {
+      var bt = concatU8([pbBool(1, !!d.enabled), pbUint(2, d.mode | 0), pbUint(3, d.fixed_pin | 0)]);
+      return [pbBytes(34, pbBytes(7, bt))];
+    }
+    if (section === 'telemetry') {
+      var tc = concatU8([
+        pbUint(1, d.device_update_interval | 0), pbUint(2, d.environment_update_interval | 0),
+        pbBool(3, !!d.environment_measurement_enabled), pbBool(4, !!d.environment_screen_enabled),
+        pbBool(5, !!d.environment_display_fahrenheit), pbBool(6, !!d.air_quality_enabled),
+        pbUint(7, d.air_quality_interval | 0)
+      ]);
+      return [pbBytes(35, pbBytes(5, tc))];
+    }
+    if (section === 'channel') {
+      var pskU8 = b64ToU8(d.psk || '');
+      var cs = concatU8([
+        pskU8.length ? pbBytes(2, pskU8) : new Uint8Array(0),
+        pbStr(3, (d.name || '').slice(0, 12)),
+        pbBool(5, !!d.uplink_enabled), pbBool(6, !!d.downlink_enabled)
+      ]);
+      var chPb = concatU8([pbUint(1, d.index | 0), pbBytes(2, cs), pbUint(3, d.role | 0)]);
+      return [pbBytes(33, chPb)];
+    }
+    throw new Error('Unknown Meshtastic config section: ' + section);
+  }
+
+  async function saveMeshtasticSection(section, data) {
+    var fields = encodeMeshtasticSection(section, data);
+    await sendMeshtasticAdmin(fields);
+    if (section === 'channel') S.config.meshtastic.channels[data.index | 0] = data;
+    else S.config.meshtastic[section] = Object.assign({}, S.config.meshtastic[section] || {}, data);
+    logRaw('TX', 'Meshtastic ADMIN set ' + section);
+    emit('config', { proto: 'meshtastic', section: section });
+  }
+
+  async function saveMeshtasticBatch(sectionsMap) {
+    var keys = Object.keys(sectionsMap || {});
+    if (!keys.length) return;
+    await sendMeshtasticAdmin([pbBool(64, true)]); // begin_edit_settings
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (k === 'channels' && Array.isArray(sectionsMap[k])) {
+        for (var j = 0; j < sectionsMap[k].length; j++) {
+          await saveMeshtasticSection('channel', sectionsMap[k][j]);
+        }
+      } else {
+        await saveMeshtasticSection(k, sectionsMap[k]);
+      }
+    }
+    await sendMeshtasticAdmin([pbBool(65, true)]); // commit_edit_settings
+    logRaw('TX', 'Meshtastic ADMIN commit_edit_settings (' + keys.join(', ') + ')');
+  }
+
+  async function sendMeshtasticAction(action) {
+    if (action === 'reboot') await sendMeshtasticAdmin([pbUint(97, 2)]);
+    else if (action === 'shutdown') await sendMeshtasticAdmin([pbUint(98, 2)]);
+    else if (action === 'nodedb_reset') await sendMeshtasticAdmin([pbUint(100, 1)]);
+    else if (action === 'factory_reset_config') await sendMeshtasticAdmin([pbUint(99, 1)]);
+    else if (action === 'factory_reset_device') await sendMeshtasticAdmin([pbUint(94, 1)]);
+    else throw new Error('Unknown Meshtastic action: ' + action);
+    logRaw('TX', 'Meshtastic ADMIN action=' + action);
+  }
+
+  async function saveMeshCoreSection(section, d) {
+    if (!S.connected || S.proto !== 'meshcore') throw new Error('Connect a MeshCore radio first.');
+    d = d || {};
+    if (section === 'identity') {
+      if (d.name != null) {
+        var nameU8 = textEnc.encode(String(d.name).trim().slice(0, 32));
+        var nb = new Uint8Array(1 + nameU8.length);
+        nb[0] = 0x08; nb.set(nameU8, 1); // CMD_SET_ADVERT_NAME
+        await sendMeshCorePacket(nb);
+        S.config.meshcore.name = String(d.name).trim().slice(0, 32);
+      }
+      if (d.lat != null && d.lng != null && !isNaN(Number(d.lat)) && !isNaN(Number(d.lng))) {
+        var lb = new Uint8Array(9);
+        lb[0] = 0x0E; // CMD_SET_ADVERT_LATLON
+        var ldv = new DataView(lb.buffer);
+        ldv.setInt32(1, Math.round(Number(d.lat) * 1e6), true);
+        ldv.setInt32(5, Math.round(Number(d.lng) * 1e6), true);
+        await sendMeshCorePacket(lb);
+        S.config.meshcore.lat = Number(d.lat);
+        S.config.meshcore.lng = Number(d.lng);
+      }
+      logRaw('TX', 'MeshCore set identity/location');
+    } else if (section === 'radio') {
+      var rb = new Uint8Array(11);
+      rb[0] = 0x0B; // CMD_SET_RADIO_PARAMS
+      var rdv = new DataView(rb.buffer);
+      rdv.setUint32(1, Math.round(Number(d.radio_freq) || 910525) >>> 0, true);
+      rdv.setUint32(5, Math.round(Number(d.radio_bw) || 62500) >>> 0, true);
+      rb[9] = Math.max(5, Math.min(12, parseInt(d.radio_sf, 10) || 11));
+      rb[10] = Math.max(5, Math.min(8, parseInt(d.radio_cr, 10) || 5));
+      await sendMeshCorePacket(rb);
+      if (d.tx_power != null && !isNaN(Number(d.tx_power))) {
+        var tp = new Uint8Array([0x0C, Math.max(0, Math.min(30, parseInt(d.tx_power, 10) || 22))]); // CMD_SET_RADIO_TX_POWER
+        await sendMeshCorePacket(tp);
+        S.config.meshcore.tx_power = tp[1];
+      }
+      S.config.meshcore.radio_freq = Math.round(Number(d.radio_freq) || 910525);
+      S.config.meshcore.radio_bw = Math.round(Number(d.radio_bw) || 62500);
+      S.config.meshcore.radio_sf = rb[9];
+      S.config.meshcore.radio_cr = rb[10];
+      logRaw('TX', 'MeshCore set radio params');
+    } else if (section === 'channel') {
+      var cb = new Uint8Array(50);
+      cb[0] = 0x20; // CMD_SET_CHANNEL
+      cb[1] = (parseInt(d.index, 10) || 0) & 0xff;
+      var cn = textEnc.encode(String(d.name || '').slice(0, 31));
+      cb.set(cn, 2);
+      var sec = hexToU8(d.secret || '');
+      cb.set(sec.slice(0, 16), 34);
+      await sendMeshCorePacket(cb);
+      S.config.meshcore.channels[cb[1]] = { index: cb[1], name: String(d.name || '').slice(0, 31), secret: hexStr(cb.slice(34, 50)).replace(/\s+/g, '').toUpperCase() };
+      logRaw('TX', 'MeshCore set channel ' + cb[1]);
+    } else {
+      throw new Error('Unknown MeshCore section: ' + section);
+    }
+    emit('config', { proto: 'meshcore', section: section });
+  }
+
+  async function requestMeshCoreChannels() {
+    if (!S.connected || S.proto !== 'meshcore') return;
+    for (var i = 0; i < 8; i++) {
+      await sendMeshCorePacket(new Uint8Array([0x1F, i])); // CMD_GET_CHANNEL
+    }
+  }
+
+  async function sendMeshCoreAction(action) {
+    if (!S.connected || S.proto !== 'meshcore') throw new Error('Connect a MeshCore radio first.');
+    if (action === 'reboot') {
+      var rb = new Uint8Array(7);
+      rb[0] = 0x13; // CMD_REBOOT + "reboot"
+      rb.set(textEnc.encode('reboot'), 1);
+      await sendMeshCorePacket(rb);
+      logRaw('TX', 'MeshCore CMD_REBOOT');
+    } else if (action === 'advert') {
+      await sendMeshCorePacket(new Uint8Array([0x07, 0x01])); // CMD_SEND_SELF_ADVERT (flood)
+      logRaw('TX', 'MeshCore CMD_SEND_SELF_ADVERT');
+    } else {
+      throw new Error('Unknown MeshCore action: ' + action);
+    }
+  }
+
+  async function sendGenericAT(cmdLine) {
+    if (!S.connected) throw new Error('Connect a radio first.');
+    var line = String(cmdLine || '').trim();
+    if (!line) throw new Error('Command is empty.');
+    await writeRaw(textEnc.encode(line + '\r\n'));
+    logRaw('TX', line);
+  }
+
   // ---- host outbox: transmit messages queued by admin clients -------------------------------------------------
   async function pollOutbox() {
     if (!IS_HOST || S.owner !== true) return;
@@ -1058,6 +1473,9 @@
   window.ArkMesh = {
     state: S, on: on, connectUSB: connectUSB, connectBLE: connectBLE, disconnect: disconnect,
     requestConfig: requestConfig, sendText: sendText, sendTraceroute: sendTraceroute, sendPosition: sendPosition, getPosition: getPosition,
+    saveMeshtasticSection: saveMeshtasticSection, saveMeshtasticBatch: saveMeshtasticBatch, sendMeshtasticAction: sendMeshtasticAction,
+    saveMeshCoreSection: saveMeshCoreSection, requestMeshCoreChannels: requestMeshCoreChannels, sendMeshCoreAction: sendMeshCoreAction,
+    sendGenericAT: sendGenericAT,
     refreshUnread: refreshUnread, limitFor: limitFor, fmtNodeID: fmtNodeID, autoReconnect: autoReconnect,
     setProto: function (p) { S.proto = p; savePrefs({ proto: p }); },
     setBaud: function (b) { S.baud = b; savePrefs({ baud: b }); },
