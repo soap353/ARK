@@ -176,25 +176,17 @@
   }
   .ark-popup-delete-btn {
     position: absolute;
-    top: 5px;
-    left: 6px;
-    width: 20px;
-    height: 20px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(185, 28, 28, 0.08);
-    border: 1px solid rgba(185, 28, 28, 0.28);
-    color: var(--color-error, #B91C1C);
-    font-size: 15px;
-    font-weight: 700;
-    line-height: 1;
-    padding: 0;
-    border-radius: 4px;
+    top: 0;
+    left: 0;
+    right: auto;
+    border: 0;
+    border-radius: 3px 0 0 0;
     cursor: pointer;
+    background-color: transparent;
   }
   .ark-popup-delete-btn:hover {
-    background: rgba(185, 28, 28, 0.18);
+    background-color: rgb(0 0 0 / 5%);
+    color: var(--color-error, #B91C1C);
   }
 </style>
 
@@ -702,7 +694,7 @@
       el.title = pin.title;
 
       var popupHTML =
-        (window.ARK_IS_LOCAL ? '<button type="button" class="ark-popup-delete-btn" title="Delete pin" aria-label="Delete pin" onclick="deletePinById(\'' + escapeHTML(pin.id) + '\')">&minus;</button>' : '') +
+        (window.ARK_IS_LOCAL ? '<button type="button" class="maplibregl-popup-close-button ark-popup-delete-btn" title="Delete pin" aria-label="Delete pin" onclick="deletePinById(\'' + escapeHTML(pin.id) + '\')">&minus;</button>' : '') +
         '<div style="font-weight:700;font-size:14px;margin-bottom:3px;">' + escapeHTML(pin.title) + '</div>' +
         '<div style="font-size:11px;color:#525B54;margin-bottom:5px;">' +
           escapeHTML(CATEGORY_LABELS[pin.category] || pin.category) + ' &bull; ' +
