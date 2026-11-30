@@ -121,7 +121,7 @@
 
   <div class="app-grid">
     {{ range .InstalledApps }}
-    <a href="{{ .OpenURL }}" target="_blank" rel="noopener noreferrer" class="app-tile" data-app-id="{{ .ID }}" data-app-name="{{ .Name }}" data-app-status="{{ .Status }}" data-open="{{ .OpenURL }}" aria-label="Open {{ .Name }}">
+    <a href="{{ .OpenURL }}" {{ if ne .ProxyMode "native" }}target="_blank" rel="noopener noreferrer"{{ end }} class="app-tile" data-app-id="{{ .ID }}" data-app-name="{{ .Name }}" data-app-status="{{ .Status }}" data-open="{{ .OpenURL }}" aria-label="Open {{ .Name }}">
       <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
         {{ appIcon .ID }}
         <span class="badge {{ if eq .Status "running" }}badge-success{{ end }}" style="font-size: 11px; text-transform: capitalize;">{{ .Status }}</span>

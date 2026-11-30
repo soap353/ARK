@@ -1,6 +1,6 @@
 version: 1
 id: meshtastic
-name: Meshtastic / LoRa Bridge
+name: LoRa Radio
 category: tools
 description: Connect Meshtastic, MeshCore, or LoRa radios via USB Serial or Bluetooth LE for off-grid messaging and node telemetry.
 icon: radio.svg

@@ -469,7 +469,7 @@ func (s *Server) pruneMesh() {
 func (s *Server) handleMeshPage(w http.ResponseWriter, r *http.Request) {
 	s.ensureMeshTables()
 	data := PageData{
-		Title:        "Meshtastic / LoRa Bridge",
+		Title:        "LoRa Radio",
 		ActiveNav:    "mesh",
 		SessionToken: s.sessionStart.Format(time.RFC3339),
 	}

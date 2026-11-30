@@ -2918,13 +2918,20 @@ func TestMeshRadioBridgeAndCelestialTracker(t *testing.T) {
 		t.Fatalf("RegisterRoutes: %v", err)
 	}
 
-	// 1. /apps lists Meshtastic / LoRa Bridge natively
+	// 1. /apps lists LoRa Radio natively
 	req := httptest.NewRequest(http.MethodGet, "/apps", nil)
 	req.RemoteAddr = "127.0.0.1:12345"
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Meshtastic / LoRa Bridge") || !strings.Contains(w.Body.String(), `data-open-url="/mesh"`) {
-		t.Errorf("expected /apps to include native Meshtastic / LoRa Bridge app")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "LoRa Radio") || !strings.Contains(w.Body.String(), `data-open-url="/mesh"`) {
+		t.Errorf("expected /apps to include native LoRa Radio app")
+	}
+
+	// 1b. Home page opens native LoRa Radio in the same tab (no target="_blank")
+	homeW := httptest.NewRecorder()
+	mux.ServeHTTP(homeW, httptest.NewRequest(http.MethodGet, "/", nil))
+	if strings.Contains(homeW.Body.String(), `href="/mesh" target="_blank"`) {
+		t.Errorf("expected Home page /mesh link to open in the same tab without target=_blank")
 	}
 
 	// 2. /mesh renders USB + Bluetooth + Meshtastic/MeshCore UI offline
@@ -2933,7 +2940,7 @@ func TestMeshRadioBridgeAndCelestialTracker(t *testing.T) {
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	meshHTML := w.Body.String()
-	for _, want := range []string{"Meshtastic / LoRa Radio Bridge", "Connect USB", "Connect Bluetooth", "MeshCore", `id="mesh-msg-feed"`, `id="mesh-nodes-tbody"`} {
+	for _, want := range []string{"LoRa Radio", "Connect USB", "Connect Bluetooth", "MeshCore", `id="mesh-msg-feed"`, `id="mesh-nodes-tbody"`, `id="mesh-my-node-info"`} {
 		if w.Code != http.StatusOK || !strings.Contains(meshHTML, want) {
 			t.Errorf("expected /mesh (status=%d) to contain %q", w.Code, want)
 		}

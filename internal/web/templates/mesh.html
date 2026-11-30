@@ -2,12 +2,12 @@
 <div class="card" data-mesh-root="1">
   <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
     <div>
-      <h1 style="margin:0;">Meshtastic / LoRa Radio Bridge</h1>
+      <h1 style="margin:0;">LoRa Radio</h1>
       <p class="secondary-text" style="margin:0.3rem 0 0;">Connect a Meshtastic, MeshCore, or generic LoRa transceiver over USB Serial or Bluetooth LE for off-grid messaging, telemetry, and node tracking.</p>
     </div>
-    <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+    <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
       <span id="mesh-conn-badge" class="badge">Disconnected</span>
-      <span id="mesh-node-badge" class="badge" style="display:none;"></span>
+      <span id="mesh-my-node-info" class="secondary-text tabular" style="font-size:13px;display:none;"></span>
       <span id="mesh-unread-badge" class="badge badge-accent tabular" style="display:none;">0 unread</span>
     </div>
   </div>
@@ -241,7 +241,7 @@
   function renderStatusUI() {
     var eng = getEng();
     var badge = document.getElementById('mesh-conn-badge');
-    var nb = document.getElementById('mesh-node-badge');
+    var myInfoEl = document.getElementById('mesh-my-node-info');
     var msg = document.getElementById('mesh-status-msg');
     var connected = eng ? !!eng.state.connected : false;
     var hostOnline = !!lastState.host_radio;
@@ -258,9 +258,30 @@
         badge.className = 'badge';
       }
     }
-    if (nb && eng && eng.state.myNodeNum) {
-      nb.textContent = 'My Node: ' + eng.fmtNodeID(eng.state.myNodeNum);
-      nb.style.display = '';
+    if (myInfoEl) {
+      var myId = (eng && eng.state.myNodeNum) ? eng.fmtNodeID(eng.state.myNodeNum) : '';
+      var myNode = myId ? (lastState.nodes || []).find(function(n) { return n.node_id === myId; }) : null;
+      if (!myNode && eng && eng.state.proto === 'meshcore') {
+        myNode = (lastState.nodes || []).find(function(n) { return n.node_id === 'meshcore-self'; }) || null;
+        if (myNode) myId = myNode.node_id;
+      }
+      if (myNode) {
+        var parts = [];
+        var nm = myNode.long_name || myNode.short_name || '';
+        if (nm && nm !== myNode.node_id) parts.push(nm);
+        parts.push(myNode.node_id);
+        if (myNode.role) parts.push(myNode.role);
+        if (myNode.hardware) parts.push(myNode.hardware);
+        if (myNode.battery >= 0) parts.push(myNode.battery + '%' + (myNode.voltage > 0 ? (' (' + myNode.voltage.toFixed(2) + 'V)') : ''));
+        myInfoEl.textContent = parts.join(' \u00b7 ');
+        myInfoEl.style.display = '';
+      } else if (myId) {
+        myInfoEl.textContent = myId;
+        myInfoEl.style.display = '';
+      } else {
+        myInfoEl.textContent = '';
+        myInfoEl.style.display = 'none';
+      }
     }
     if (msg && eng && eng.state.statusText) {
       msg.textContent = eng.state.statusText;

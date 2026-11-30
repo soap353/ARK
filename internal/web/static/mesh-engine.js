@@ -111,12 +111,25 @@
   function toastRx(text) {
     if (!onMeshPage() && window.arkShowDownloadToast) window.arkShowDownloadToast(text);
   }
+  var lockRelease = null;
+  var releaseWaiters = [];
   if (bc) {
     bc.onmessage = function (ev) {
       var d = ev && ev.data;
       if (!d) return;
       if (d.type === 'rx') { toastRx(d.text); refreshUnread(true); emit('data', {}); }
       if (d.type === 'data') emit('data', {});
+      if (d.type === 'release_radio' && S.owner === true) {
+        (async function () {
+          try { if (S.connected || serialPort || bleDevice) await disconnect(true); } catch (_) {}
+          S.owner = false;
+          if (lockRelease) { var rel = lockRelease; lockRelease = null; rel(); }
+          bc.postMessage({ type: 'radio_released' });
+        })();
+      }
+      if (d.type === 'radio_released') {
+        releaseWaiters.splice(0).forEach(function (fn) { try { fn(); } catch (_) {} });
+      }
     };
   }
 
@@ -789,21 +802,35 @@
     }
   }
 
-  async function ensureOwner() {
-    if (S.owner === true) return true;
-    if (S.owner === false) {
-      // Another Ark tab holds the radio. Re-check in case that tab was closed.
-      S.owner = null;
-    }
+  function tryAcquireLock() {
     return new Promise(function (resolve) {
       if (!navigator.locks || !navigator.locks.request) { S.owner = true; resolve(true); return; }
       navigator.locks.request('ark-mesh-radio', { ifAvailable: true }, function (lock) {
         if (!lock) { S.owner = false; resolve(false); return; }
         S.owner = true;
-        resolve(true);
-        return new Promise(function () {}); // hold the lock for the lifetime of this page
+        return new Promise(function (rel) {
+          lockRelease = rel;
+          resolve(true);
+        });
       }).catch(function () { S.owner = true; resolve(true); });
     });
+  }
+
+  async function ensureOwner(takeOver) {
+    if (S.owner === true) return true;
+    S.owner = null;
+    if (await tryAcquireLock()) return true;
+    if (takeOver && bc) {
+      await new Promise(function (resolve) {
+        var done = false;
+        function fin() { if (!done) { done = true; resolve(); } }
+        releaseWaiters.push(fin);
+        bc.postMessage({ type: 'release_radio' });
+        setTimeout(fin, 700);
+      });
+      if (await tryAcquireLock()) return true;
+    }
+    return false;
   }
 
   function pickPort(ports, p) {
@@ -819,7 +846,7 @@
   async function autoReconnect() {
     var p = loadPrefs();
     if (!p.autoconnect || !p.transport || S.connected || S.busy) return false;
-    if (!(await ensureOwner())) return false;
+    if (!(await ensureOwner(onMeshPage()))) return false;
     S.proto = p.proto || S.proto;
     S.busy = true;
     try {
@@ -851,7 +878,7 @@
   async function connectUSB(opts) {
     opts = opts || {};
     if (!('serial' in navigator)) throw new Error('Web Serial API is not supported in this browser. Open Ark on localhost in Chrome or Edge to connect via USB.');
-    if (!(await ensureOwner())) throw new Error('Another Ark tab already controls the radio. Close it or use that tab.');
+    if (!(await ensureOwner(true))) throw new Error('Another Ark tab already controls the radio. Close it or use that tab.');
     if (S.connected) await disconnect(true);
     var port = await navigator.serial.requestPort();
     await openSerial(port, opts.baud || S.baud || 115200, false);
@@ -859,7 +886,7 @@
 
   async function connectBLE() {
     if (!('bluetooth' in navigator)) throw new Error('Web Bluetooth API is not supported in this browser. Open Ark on localhost in Chrome or Edge to connect via Bluetooth.');
-    if (!(await ensureOwner())) throw new Error('Another Ark tab already controls the radio. Close it or use that tab.');
+    if (!(await ensureOwner(true))) throw new Error('Another Ark tab already controls the radio. Close it or use that tab.');
     if (S.connected) await disconnect(true);
     var device = await navigator.bluetooth.requestDevice({
       filters: [{ services: [MESHTASTIC_SVC] }, { services: [NUS_SVC] }],
