@@ -1500,7 +1500,7 @@ func TestOfflineMapsViewerAndPMTiles(t *testing.T) {
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	body := w.Body.String()
-	for _, want := range []string{"maplibre-gl.js", "basemaps.js", "/maps/tiles/{z}/{x}/{y}.mvt", "test_nj.pmtiles", `id="extract-maps-details"`, "Download Maps", "ark-popup-delete-btn"} {
+	for _, want := range []string{"maplibre-gl.js", "basemaps.js", "/maps/tiles/{z}/{x}/{y}.mvt", "test_nj.pmtiles", `id="extract-maps-details"`, "Download Maps", "ark-popup-delete-btn", "ark_maps_prefs", "saveCurrentViewport"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("expected /maps HTML to contain %q", want)
 		}

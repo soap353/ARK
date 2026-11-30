@@ -564,19 +564,60 @@
     }
   }
 
+  function loadMapPrefs() {
+    try { return JSON.parse(localStorage.getItem('ark_maps_prefs') || '{}') || {}; } catch (_) { return {}; }
+  }
+  function saveMapPrefs(patch) {
+    var p = loadMapPrefs();
+    Object.keys(patch).forEach(function(k) { p[k] = patch[k]; });
+    try { localStorage.setItem('ark_maps_prefs', JSON.stringify(p)); } catch (_) {}
+  }
+  function saveCurrentViewport() {
+    if (!map) return;
+    var c = map.getCenter();
+    if (!c || isNaN(c.lat) || isNaN(c.lng)) return;
+    saveMapPrefs({
+      lat: Number(c.lat.toFixed(6)),
+      lng: Number(c.lng.toFixed(6)),
+      zoom: Number(map.getZoom().toFixed(2)),
+      bearing: Number(map.getBearing().toFixed(1)),
+      pitch: Number(map.getPitch().toFixed(1))
+    });
+  }
+
   function initMap() {
     if (!window.maplibregl || ARCHIVES.length === 0) return;
-    var theme = document.getElementById('map-theme-select').value || 'contrast';
+    var prefs = loadMapPrefs();
+    var themeSel = document.getElementById('map-theme-select');
+    if (themeSel && prefs.theme && ['contrast', 'light', 'dark', 'grayscale'].indexOf(prefs.theme) !== -1) {
+      themeSel.value = prefs.theme;
+    }
+    var theme = (themeSel && themeSel.value) || 'contrast';
     var style = buildUnifiedStyle(theme);
-    var initCenter = (activeArchive && activeArchive.has_geo_meta && activeArchive.bounds)
-      ? [(activeArchive.bounds[0] + activeArchive.bounds[2]) / 2, (activeArchive.bounds[1] + activeArchive.bounds[3]) / 2]
-      : [0, 20];
+
+    var spInit = new URLSearchParams(window.location.search);
+    var hasExplicitView = (!isNaN(parseFloat(spInit.get('lat'))) && !isNaN(parseFloat(spInit.get('lng')))) ||
+      spInit.get('focus') === 'mesh' || !!spInit.get('place');
+    var hasSavedView = typeof prefs.lat === 'number' && typeof prefs.lng === 'number' &&
+      !isNaN(prefs.lat) && !isNaN(prefs.lng) && prefs.lat >= -90 && prefs.lat <= 90 && prefs.lng >= -180 && prefs.lng <= 180;
+    var restoredViewport = !hasExplicitView && hasSavedView;
+
+    var initCenter = restoredViewport
+      ? [prefs.lng, prefs.lat]
+      : ((activeArchive && activeArchive.has_geo_meta && activeArchive.bounds)
+        ? [(activeArchive.bounds[0] + activeArchive.bounds[2]) / 2, (activeArchive.bounds[1] + activeArchive.bounds[3]) / 2]
+        : [0, 20]);
+    var initZoom = (restoredViewport && typeof prefs.zoom === 'number' && !isNaN(prefs.zoom)) ? prefs.zoom : 6;
+    var initBearing = (restoredViewport && typeof prefs.bearing === 'number' && !isNaN(prefs.bearing)) ? prefs.bearing : 0;
+    var initPitch = (restoredViewport && typeof prefs.pitch === 'number' && !isNaN(prefs.pitch)) ? prefs.pitch : 0;
 
     map = new maplibregl.Map({
       container: 'ark-map',
       style: style,
       center: initCenter,
-      zoom: 6,
+      zoom: initZoom,
+      bearing: initBearing,
+      pitch: initPitch,
       minZoom: 0,
       maxZoom: 20, // Smoothly overzooms vector tiles past archive native maxzoom down to building/block scale
       maxTileCacheSize: 40, // keep client decoded-tile RAM bounded on low-memory devices
@@ -591,6 +632,7 @@
       if (e.id === 'townspot') addTownspotImage(map);
     });
 
+    var mapLoaded = false;
     map.on('load', function() {
       addTownspotImage(map);
       var sp = new URLSearchParams(window.location.search);
@@ -602,18 +644,26 @@
       } else if (sp.get('focus') === 'mesh') {
         pendingFocusMesh = true;
         fitAllInstalled();
-      } else if (activeArchive) {
-        fitToBounds(activeArchive, true);
-      } else {
-        fitAllInstalled();
+      } else if (!restoredViewport) {
+        if (activeArchive) {
+          fitToBounds(activeArchive, true);
+        } else {
+          fitAllInstalled();
+        }
       }
+      mapLoaded = true;
       updateCoordsReadout();
       loadMeshOverlay();
       setInterval(loadMeshOverlay, 15000);
     });
     map.on('mousemove', function(e) { updateCoordsReadout(e.lngLat); });
     map.on('zoom', function() { updateCoordsReadout(); });
-    map.on('moveend', function() { updateCoordsReadout(); });
+    map.on('moveend', function() {
+      updateCoordsReadout();
+      if (mapLoaded) saveCurrentViewport();
+    });
+    window.addEventListener('pagehide', saveCurrentViewport);
+    window.addEventListener('beforeunload', saveCurrentViewport);
 
     map.on('click', function(e) {
       if (!dropPinMode && !(e.originalEvent && e.originalEvent.shiftKey)) return;
@@ -883,9 +933,10 @@
   var themeSelect = document.getElementById('map-theme-select');
   if (themeSelect) {
     themeSelect.addEventListener('change', function() {
+      saveMapPrefs({ theme: this.value });
       if (map && ARCHIVES.length > 0) {
         map.setStyle(buildUnifiedStyle(this.value));
-        map.once('styledata', function() { addTownspotImage(map); });
+        map.once('styledata', function() { addTownspotImage(map); loadMeshOverlay(); });
       }
     });
   }
