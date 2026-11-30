@@ -11,26 +11,91 @@
   };
 
   var MT_ROLES = [
-    [0, 'Client'], [1, 'Client Mute'], [2, 'Router'], [3, 'Router Client (deprecated)'],
-    [4, 'Repeater'], [5, 'Tracker'], [6, 'Sensor'], [7, 'TAK'],
-    [8, 'Client Hidden'], [9, 'Lost & Found'], [10, 'TAK Tracker'], [11, 'Router Late'], [12, 'Client Base']
+    [0, 'Client', 'Standard messaging node; relays packets only when needed'],
+    [1, 'Client Mute', 'Receives and sends messages but never relays other nodes\' packets'],
+    [2, 'Router', 'High-elevation infrastructure node; prioritizes relaying and disables client WiFi/BLE'],
+    [3, 'Router Client (deprecated)', 'Legacy combined router and client role (use Client Base or Router Late instead)'],
+    [4, 'Repeater', 'Dedicated blind packet forwarder with minimal overhead and no telemetry/NodeInfo'],
+    [5, 'Tracker', 'Optimized for GPS tracking; prioritizes frequent position broadcasts and deep sleep'],
+    [6, 'Sensor', 'Optimized for environmental/telemetry sensors with sleep cycles between readings'],
+    [7, 'TAK', 'Integrated with ATAK / Team Awareness Kit; trims routine NodeInfo/position clutter'],
+    [8, 'Client Hidden', 'Stealth client that only transmits when sending user payloads'],
+    [9, 'Lost & Found', 'Asset recovery mode that beacons periodically so the device can be located'],
+    [10, 'TAK Tracker', 'ATAK tracker role optimized for PLI position reporting'],
+    [11, 'Router Late', 'Infrastructure relay that waits for normal clients first to avoid airtime collisions'],
+    [12, 'Client Base', 'Home/attic base station that prioritizes routing for your favorited nodes']
   ];
-  var MT_REBROADCAST = [[0, 'All'], [1, 'All Skip Decoding'], [2, 'Local Only'], [3, 'Known Only'], [4, 'None'], [5, 'Core Portnums Only']];
+  var MT_REBROADCAST = [
+    [0, 'All', 'Rebroadcast every valid packet on your configured channels (default)'],
+    [1, 'All Skip Decoding', 'Rebroadcast all packets without attempting decryption (for dedicated repeaters)'],
+    [2, 'Local Only', 'Ignore packets from external bridges/MQTT and only rebroadcast local RF traffic'],
+    [3, 'Known Only', 'Only rebroadcast packets from nodes already in your NodeDB'],
+    [4, 'None', 'Never rebroadcast packets from other nodes'],
+    [5, 'Core Portnums Only', 'Only rebroadcast core messaging, position, NodeInfo, routing, and telemetry']
+  ];
   var MT_REGIONS = [
-    [0, 'Unset'], [1, 'US (902-928 MHz)'], [2, 'EU 433 MHz'], [3, 'EU 868 MHz'], [4, 'CN'], [5, 'JP'],
-    [6, 'ANZ (915-928 MHz)'], [7, 'KR'], [8, 'TW'], [9, 'RU'], [10, 'IN'], [11, 'NZ 865 MHz'],
-    [12, 'TH'], [13, 'LoRa 2.4 GHz'], [14, 'UA 433 MHz'], [15, 'UA 868 MHz'], [16, 'MY 433 MHz'], [17, 'MY 919 MHz'], [18, 'SG 923 MHz']
+    [0, 'Unset', 'Region not configured yet — select your country/band before transmitting'],
+    [1, 'US (902-928 MHz)', 'United States & Canada 915 MHz ISM band'],
+    [2, 'EU 433 MHz', 'Europe 433 MHz ISM band'],
+    [3, 'EU 868 MHz', 'Europe 868 MHz SRD band (10% duty cycle)'],
+    [4, 'CN', 'China 470-510 MHz band'],
+    [5, 'JP', 'Japan 920-923 MHz band'],
+    [6, 'ANZ (915-928 MHz)', 'Australia & New Zealand 915 MHz band'],
+    [7, 'KR', 'South Korea 920-923 MHz band'],
+    [8, 'TW', 'Taiwan 920-925 MHz band'],
+    [9, 'RU', 'Russia 868.7-869.2 MHz band'],
+    [10, 'IN', 'India 865-867 MHz band'],
+    [11, 'NZ 865 MHz', 'New Zealand 864-868 MHz band'],
+    [12, 'TH', 'Thailand 920-925 MHz band'],
+    [13, 'LoRa 2.4 GHz', 'Worldwide 2.4 GHz LoRa band (SX1280 hardware only)'],
+    [14, 'UA 433 MHz', 'Ukraine 433 MHz band'],
+    [15, 'UA 868 MHz', 'Ukraine 868 MHz band'],
+    [16, 'MY 433 MHz', 'Malaysia 433 MHz band'],
+    [17, 'MY 919 MHz', 'Malaysia 919-923 MHz band'],
+    [18, 'SG 923 MHz', 'Singapore 917-925 MHz band']
   ];
   var MT_PRESETS = [
-    [0, 'LongFast (default)'], [1, 'LongSlow'], [2, 'VeryLongSlow'], [3, 'MediumSlow'],
-    [4, 'MediumFast'], [5, 'ShortSlow'], [6, 'ShortFast'], [7, 'LongModerate'], [8, 'ShortTurbo']
+    [0, 'LongFast (default)', 'SF11 / 250 kHz — best balance of range and speed (standard public mesh)'],
+    [1, 'LongSlow', 'SF12 / 125 kHz — longer range with much slower airtime'],
+    [2, 'VeryLongSlow', 'SF12 / 62.5 kHz — extreme range, very slow data rate'],
+    [3, 'MediumSlow', 'SF10 / 250 kHz — moderate range and higher capacity than LongFast'],
+    [4, 'MediumFast', 'SF9 / 250 kHz — good balance for denser urban meshes'],
+    [5, 'ShortSlow', 'SF8 / 250 kHz — shorter range, fast airtime'],
+    [6, 'ShortFast', 'SF7 / 250 kHz — high speed for dense local meshes'],
+    [7, 'LongModerate', 'SF11 / 125 kHz — slightly longer range than LongFast'],
+    [8, 'ShortTurbo', 'SF7 / 500 kHz — fastest throughput, shortest range']
   ];
-  var MT_GPS_MODES = [[0, 'Disabled'], [1, 'Enabled'], [2, 'Not Present']];
-  var MT_BT_MODES = [[0, 'Random PIN'], [1, 'Fixed PIN'], [2, 'No PIN']];
-  var MT_UNITS = [[0, 'Metric (km, °C)'], [1, 'Imperial (mi, °F)']];
-  var MT_OLED = [[0, 'Auto'], [1, 'SSD1306'], [2, 'SH1106'], [3, 'SH1107']];
-  var MT_DISP_MODE = [[0, 'Default'], [1, 'Two Color'], [2, 'Inverted'], [3, 'Color']];
-  var MT_CH_ROLES = [[0, 'Disabled'], [1, 'Primary'], [2, 'Secondary']];
+  var MT_GPS_MODES = [
+    [0, 'Disabled', 'GPS receiver is turned off to save battery'],
+    [1, 'Enabled', 'Actively poll GPS for live coordinates'],
+    [2, 'Not Present', 'Hardware has no GPS module installed']
+  ];
+  var MT_BT_MODES = [
+    [0, 'Random PIN', 'Generate a new random pairing PIN shown on the node screen'],
+    [1, 'Fixed PIN', 'Always use the Fixed PIN configured below (good for headless nodes)'],
+    [2, 'No PIN', 'Allow Bluetooth pairing without entering a PIN']
+  ];
+  var MT_UNITS = [
+    [0, 'Metric (km, °C)', 'Show distances in meters/km and temperatures in Celsius'],
+    [1, 'Imperial (mi, °F)', 'Show distances in feet/miles and temperatures in Fahrenheit']
+  ];
+  var MT_OLED = [
+    [0, 'Auto', 'Automatically detect the OLED controller'],
+    [1, 'SSD1306', 'Force SSD1306 0.96" OLED driver'],
+    [2, 'SH1106', 'Force SH1106 1.3" OLED driver'],
+    [3, 'SH1107', 'Force SH1107 square OLED driver']
+  ];
+  var MT_DISP_MODE = [
+    [0, 'Default', 'Standard Meshtastic screen layout'],
+    [1, 'Two Color', 'Layout tuned for yellow/blue two-tone OLED panels'],
+    [2, 'Inverted', 'Invert foreground/background colors on screen'],
+    [3, 'Color', 'Color TFT/IPS layout']
+  ];
+  var MT_CH_ROLES = [
+    [0, 'Disabled', 'Channel slot is unused and ignored'],
+    [1, 'Primary', 'Main channel (slot 0); determines the default LoRa frequency slot'],
+    [2, 'Secondary', 'Additional encrypted channel sharing the primary radio frequency']
+  ];
 
   var TABS_BY_PROTO = {
     meshtastic: [
@@ -100,7 +165,7 @@
   function sel(id, opts, val, tip, sec, extraOnchange) {
     var h = '<select id="' + esc(id) + '" class="form-control" style="min-height:34px;padding:0.2rem 0.45rem;font-size:13px;" title="' + esc(tip) + '" onchange="msDirty(\'' + esc(sec) + '\');' + (extraOnchange || '') + '">';
     opts.forEach(function (o) {
-      h += '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+      h += '<option value="' + esc(o[0]) + '"' + (o[2] ? (' title="' + esc(o[2]) + '"') : '') + (String(o[0]) === String(val) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
     });
     return h + '</select>';
   }
@@ -326,7 +391,11 @@
       var g = c.generic || {};
       if (activeTab === 'at_config') {
         body.innerHTML = '<h4 style="margin:0 0 0.65rem;">Generic LoRa / AT Serial Config Builder</h4>' + grid +
-          fld('Command Dialect', sel('ms-g-style', [['at', 'Standard AT+ (AT+FREQ / AT+SF / AT+TXP)'], ['rylr', 'REYAX RYLR (AT+BAND / AT+PARAMETER / AT+CRFOP)'], ['raw', 'Raw Custom Command']], g.style || 'at', 'Select your transceiver\'s AT command syntax', 'at_config', 'msUpdateAtPreview()'), 'AT command dialect') +
+          fld('Command Dialect', sel('ms-g-style', [
+            ['at', 'Standard AT+ (AT+FREQ / AT+SF / AT+TXP)', 'Generate standard AT+FREQ / AT+SF / AT+BW / AT+TXP / AT+ADDR lines'],
+            ['rylr', 'REYAX RYLR (AT+BAND / AT+PARAMETER / AT+CRFOP)', 'Generate REYAX RYLR896/998 AT+BAND / AT+PARAMETER / AT+CRFOP / AT+ADDRESS lines'],
+            ['raw', 'Raw Custom Command', 'Write your own custom serial commands in the box below without auto-overwriting']
+          ], g.style || 'at', 'Select your transceiver\'s AT command syntax', 'at_config', 'msUpdateAtPreview()'), 'AT command dialect') +
           fld('Frequency (MHz)', inp('ms-g-freq', 'number', g.freq || 915.0, 'Operating carrier frequency in MHz', 'at_config', 'step="0.001" oninput="msUpdateAtPreview()"'), 'Frequency MHz') +
           fld('Spreading Factor (7-12)', inp('ms-g-sf', 'number', g.sf || 10, 'LoRa Spreading Factor (7-12)', 'at_config', 'min="7" max="12" oninput="msUpdateAtPreview()"'), 'Spreading Factor') +
           fld('Bandwidth (kHz)', inp('ms-g-bw', 'number', g.bw || 125, 'Channel bandwidth in kHz (e.g. 125, 250, 500)', 'at_config', 'oninput="msUpdateAtPreview()"'), 'Bandwidth kHz') +
