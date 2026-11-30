@@ -209,7 +209,7 @@
     <div class="map-toolbar">
       <div class="map-toolbar-group" style="flex: 1; min-width: 220px;">
         <label for="map-place-select" style="font-size: 13px; font-weight: 600; color: var(--color-text-secondary); white-space: nowrap;">Go to:</label>
-        <select id="map-place-select" class="form-control" style="max-width: 250px; min-height: 36px; padding: 0.3rem 0.65rem; font-size: 14px;" {{ if not .MapArchives }}disabled{{ end }}>
+        <select id="map-place-select" class="form-control" style="max-width: 250px; min-height: 36px; padding: 0.3rem 0.65rem; font-size: 14px;" title="Jump to an installed map region" {{ if not .MapArchives }}disabled{{ end }}>
           {{ if .MapArchives }}
             {{ range .MapArchives }}
             <option value="{{ .Name }}" {{ if eq $.SelectedMap .Name }}selected{{ end }}>{{ .Title }}</option>
@@ -220,7 +220,7 @@
         </select>
 
         <label for="map-theme-select" style="font-size: 13px; font-weight: 600; color: var(--color-text-secondary); margin-left: 0.25rem;">Style:</label>
-        <select id="map-theme-select" class="form-control" style="width: auto; min-height: 36px; padding: 0.3rem 0.65rem; font-size: 14px;">
+        <select id="map-theme-select" class="form-control" style="width: auto; min-height: 36px; padding: 0.3rem 0.65rem; font-size: 14px;" title="Select map color style">
           <option value="contrast" selected>Standard Color</option>
           <option value="light">Light</option>
           <option value="dark">Dark</option>
@@ -239,7 +239,7 @@
       <div id="ark-map"></div>
       <div id="map-drop-banner" class="map-drop-banner">
         <span>Click anywhere on the map to set pin coordinates</span>
-        <button type="button" onclick="toggleDropPinMode(false)" style="background:rgba(255,255,255,0.18);color:#F5F2EB;border:none;border-radius:4px;padding:2px 8px;cursor:pointer;font-size:12px;">Cancel</button>
+        <button type="button" onclick="toggleDropPinMode(false)" title="Cancel waypoint placement mode" style="background:rgba(255,255,255,0.18);color:#F5F2EB;border:none;border-radius:4px;padding:2px 8px;cursor:pointer;font-size:12px;">Cancel</button>
       </div>
       <div id="map-coords-pill" class="map-coords-pill">Move cursor or pan map &bull; Zoom 0.0</div>
 
@@ -250,7 +250,7 @@
           Download a high-zoom US state, country, or world <code>.pmtiles</code> map file below (or from Get Content) to explore offline.
         </p>
         <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; justify-content: center;">
-          <button type="button" class="btn btn-primary" onclick="openDownloadMaps()">Download Maps</button>
+          <button type="button" class="btn btn-primary" title="Open offline map download section" onclick="openDownloadMaps()">Download Maps</button>
           <a href="/get-content" class="btn">Browse Regional Packs</a>
         </div>
       </div>
@@ -263,26 +263,26 @@
     <section class="card" style="margin-bottom: 0;" aria-label="Add Waypoint">
       <div class="card-header" style="margin-bottom: 0.65rem;">
         <h2 style="margin: 0; font-size: 17px;">Save Waypoint</h2>
-        <button type="button" onclick="toggleDropPinMode()" class="btn" style="min-height: 30px; padding: 0.15rem 0.6rem; font-size: 12px;">Pick on Map</button>
+        <button type="button" onclick="toggleDropPinMode()" class="btn" style="min-height: 30px; padding: 0.15rem 0.6rem; font-size: 12px;" title="Click location on the map to set coordinates">Pick on Map</button>
       </div>
       <form id="pin-save-form" action="/api/maps/pins" method="POST" style="display: flex; flex-direction: column; gap: 0.6rem;">
         <div>
           <label for="pin_title" class="form-label" style="font-size: 13px;">Location Name</label>
-          <input type="text" id="pin_title" name="title" class="form-control" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="e.g. Base Camp / Spring" required>
+          <input type="text" id="pin_title" name="title" class="form-control" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="e.g. Base Camp / Spring" title="Waypoint name" required>
         </div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
           <div>
             <label for="pin_lat" class="form-label" style="font-size: 13px;">Latitude</label>
-            <input type="number" step="any" id="pin_lat" name="lat" class="form-control tabular" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="40.0731" required>
+            <input type="number" step="any" id="pin_lat" name="lat" class="form-control tabular" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="40.0731" title="Latitude coordinate (-90 to 90)" required>
           </div>
           <div>
             <label for="pin_lng" class="form-label" style="font-size: 13px;">Longitude</label>
-            <input type="number" step="any" id="pin_lng" name="lng" class="form-control tabular" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="-74.7243" required>
+            <input type="number" step="any" id="pin_lng" name="lng" class="form-control tabular" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="-74.7243" title="Longitude coordinate (-180 to 180)" required>
           </div>
         </div>
         <div>
           <label for="pin_cat" class="form-label" style="font-size: 13px;">Category</label>
-          <select id="pin_cat" name="category" class="form-control" style="min-height: 36px; padding: 0.35rem 0.65rem;">
+          <select id="pin_cat" name="category" class="form-control" style="min-height: 36px; padding: 0.35rem 0.65rem;" title="Select waypoint category">
             <option value="waypoint">Waypoint</option>
             <option value="water">Water Source</option>
             <option value="shelter">Shelter</option>
@@ -292,9 +292,9 @@
         </div>
         <div>
           <label for="pin_note" class="form-label" style="font-size: 13px;">Notes</label>
-          <input type="text" id="pin_note" name="note" class="form-control" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="Access notes, elevation, etc.">
+          <input type="text" id="pin_note" name="note" class="form-control" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="Access notes, elevation, etc." title="Optional waypoint notes">
         </div>
-        <button type="submit" class="btn btn-primary" style="width: 100%; min-height: 38px;">Save Pin</button>
+        <button type="submit" class="btn btn-primary" style="width: 100%; min-height: 38px;" title="Save waypoint to offline map">Save Pin</button>
       </form>
     </section>
 
@@ -302,7 +302,7 @@
       <div class="card-header" style="margin-bottom: 0.65rem;">
         <h2 style="margin: 0; font-size: 17px;">Saved Pins (<span id="pins-count">{{ len .MapPins }}</span>)</h2>
       </div>
-      <input type="search" id="pin-filter-input" class="form-control" style="min-height: 34px; padding: 0.3rem 0.65rem; font-size: 13px; margin-bottom: 0.65rem;" placeholder="Filter pins...">
+      <input type="search" id="pin-filter-input" class="form-control" style="min-height: 34px; padding: 0.3rem 0.65rem; font-size: 13px; margin-bottom: 0.65rem;" placeholder="Filter pins..." title="Filter saved pins by title, category, or note">
       <div id="pins-list-container" class="pin-list"></div>
     </section>
   </aside>
@@ -322,15 +322,15 @@
     <div class="extract-body">
       <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.65rem; margin-bottom: 0.8rem;">
         <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;" id="extract-region-filters">
-          <button type="button" class="btn btn-primary" data-region-filter="all" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;">All</button>
-          <button type="button" class="btn" data-region-filter="US States (z15)" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;">US States</button>
-          <button type="button" class="btn" data-region-filter="Global" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;">World</button>
-          <button type="button" class="btn" data-region-filter="North America" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;">North America</button>
-          <button type="button" class="btn" data-region-filter="Europe" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;">Europe</button>
-          <button type="button" class="btn" data-region-filter="Asia" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;">Asia &amp; Pacific</button>
-          <button type="button" class="btn" data-region-filter="Other" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;">Other Regions</button>
+          <button type="button" class="btn btn-primary" data-region-filter="all" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;" title="Show all available map regions">All</button>
+          <button type="button" class="btn" data-region-filter="US States (z15)" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;" title="Filter by US States (zoom 0-15)">US States</button>
+          <button type="button" class="btn" data-region-filter="Global" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;" title="Filter by global world maps">World</button>
+          <button type="button" class="btn" data-region-filter="North America" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;" title="Filter by North America">North America</button>
+          <button type="button" class="btn" data-region-filter="Europe" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;" title="Filter by Europe">Europe</button>
+          <button type="button" class="btn" data-region-filter="Asia" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;" title="Filter by Asia & Pacific">Asia &amp; Pacific</button>
+          <button type="button" class="btn" data-region-filter="Other" style="min-height: 32px; padding: 0.15rem 0.75rem; font-size: 13px;" title="Filter by other regions">Other Regions</button>
         </div>
-        <input type="search" id="extract-search" class="form-control" style="max-width: 240px; min-height: 36px; padding: 0.3rem 0.7rem; font-size: 14px;" placeholder="Search states, countries...">
+        <input type="search" id="extract-search" class="form-control" style="max-width: 240px; min-height: 36px; padding: 0.3rem 0.7rem; font-size: 14px;" placeholder="Search states, countries..." title="Search available maps by name or region">
       </div>
 
       <div class="extract-grid" id="extract-grid">
@@ -342,7 +342,7 @@
           </div>
           <form action="/api/maps/extract" method="POST" style="margin: 0;">
             <input type="hidden" name="slug" value="{{ .Slug }}">
-            <button type="submit" class="btn btn-primary" style="width: 100%; min-height: 36px; font-size: 13px;">Download .pmtiles</button>
+            <button type="submit" class="btn btn-primary" style="width: 100%; min-height: 36px; font-size: 13px;" title="Download offline .pmtiles map for {{ .Name }}">Download .pmtiles</button>
           </form>
         </div>
         {{ end }}
@@ -355,7 +355,7 @@
           <form action="/api/jobs" method="POST" data-dl-label="{{ .Title }} Map" style="margin: 0;">
             <input type="hidden" name="type" value="map_pmtiles">
             <input type="hidden" name="target" value="{{ .FallbackURL }}">
-            <button type="submit" class="btn btn-primary" style="width: 100%; min-height: 36px; font-size: 13px;">Download .pmtiles</button>
+            <button type="submit" class="btn btn-primary" style="width: 100%; min-height: 36px; font-size: 13px;" title="Download offline .pmtiles map for {{ .Title }}">Download .pmtiles</button>
           </form>
         </div>
         {{ end }}
@@ -898,8 +898,8 @@
           '</div>' +
           (p.note ? '<div class="secondary-text" style="font-size:12px;margin-top:0.2rem;">' + escapeHTML(p.note) + '</div>' : '') +
           '<div style="display:flex;gap:0.4rem;margin-top:0.5rem;">' +
-            '<button type="button" class="btn" style="flex:1;min-height:28px;padding:0.15rem 0.5rem;font-size:12px;" onclick="flyToPin(\'' + escapeHTML(p.id) + '\')">Fly To</button>' +
-            (window.ARK_IS_LOCAL ? '<button type="button" class="btn btn-danger" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;" onclick="deletePinById(\'' + escapeHTML(p.id) + '\')">Remove</button>' : '') +
+            '<button type="button" class="btn" style="flex:1;min-height:28px;padding:0.15rem 0.5rem;font-size:12px;" title="Fly map view to this waypoint" onclick="flyToPin(\'' + escapeHTML(p.id) + '\')">Fly To</button>' +
+            (window.ARK_IS_LOCAL ? '<button type="button" class="btn btn-danger" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;" title="Delete this waypoint" onclick="deletePinById(\'' + escapeHTML(p.id) + '\')">Remove</button>' : '') +
           '</div>' +
         '</div>'
       );

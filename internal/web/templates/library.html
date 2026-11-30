@@ -1,6 +1,6 @@
 {{ define "content" }}
 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; margin-bottom: 1rem;">
-  <button type="button" class="btn" onclick="checkZimUpdates()">Check ZIM Updates</button>
+  <button type="button" class="btn" title="Check installed ZIM archives for available updates" onclick="checkZimUpdates()">Check ZIM Updates</button>
   <a href="/kiwix" class="btn">Browse Kiwix Catalog</a>
   <a href="/get-content" class="btn btn-primary">+ Get Content</a>
 </div>
@@ -19,15 +19,15 @@
 <div id="zim-updates-panel" class="card" style="display: none; border-color: var(--color-accent);">
   <div class="card-header" style="margin-bottom: 0.5rem;">
     <h3 style="margin: 0;">ZIM Content Update Check</h3>
-    <button type="button" class="btn" style="min-height: 32px; padding: 0.15rem 0.65rem;" onclick="document.getElementById('zim-updates-panel').style.display='none'">Close</button>
+    <button type="button" class="btn" title="Close update panel" style="min-height: 32px; padding: 0.15rem 0.65rem;" onclick="document.getElementById('zim-updates-panel').style.display='none'">Close</button>
   </div>
   <div id="zim-updates-body" class="secondary-text">Checking library.kiwix.org...</div>
 </div>
 
 <div class="card">
   <form action="/library" method="GET" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem;">
-    <input type="search" name="q" value="{{ .InitialQuery }}" placeholder="Filter library by filename or title..." class="form-control" style="flex: 1; min-width: 220px;">
-    <button type="submit" class="btn btn-primary">Filter</button>
+    <input type="search" name="q" title="Filter library by filename or title" value="{{ .InitialQuery }}" placeholder="Filter library by filename or title..." class="form-control" style="flex: 1; min-width: 220px;">
+    <button type="submit" class="btn btn-primary" title="Filter library">Filter</button>
   </form>
 
   {{ if .Items }}
@@ -52,8 +52,8 @@
         </a>
         {{ if .Stem }}
         <form action="/read/zim/{{ .Stem }}/" method="GET" target="_blank" style="display: flex; gap: 0.4rem; margin: 0; padding-top: 0.35rem; border-top: 1px solid var(--color-border);">
-          <input type="search" name="q" placeholder="Search inside book..." class="form-control" style="flex: 1; min-height: 30px; padding: 0.2rem 0.55rem; font-size: 12.5px;" required>
-          <button type="submit" class="btn" style="min-height: 30px; padding: 0.15rem 0.65rem; font-size: 12.5px;">Search</button>
+          <input type="search" name="q" title="Search inside this ZIM archive" placeholder="Search inside book..." class="form-control" style="flex: 1; min-height: 30px; padding: 0.2rem 0.55rem; font-size: 12.5px;" required>
+          <button type="submit" class="btn" title="Search inside book" style="min-height: 30px; padding: 0.15rem 0.65rem; font-size: 12.5px;">Search</button>
         </form>
         {{ end }}
       </div>
@@ -78,8 +78,8 @@
 <div id="lib-context-menu" class="context-menu" role="menu" aria-label="Library item actions">
   <a id="ctx-open" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">Open</a>
   {{ if .IsLocal }}
-  <button type="button" id="ctx-add-ai" role="menuitem">Add to AI</button>
-  <button type="button" id="ctx-delete" class="ctx-danger" role="menuitem">Delete</button>
+  <button type="button" id="ctx-add-ai" title="Index this document for AI search" role="menuitem">Add to AI</button>
+  <button type="button" id="ctx-delete" class="ctx-danger" title="Permanently delete this item from disk" role="menuitem">Delete</button>
   {{ end }}
 </div>
 
@@ -87,7 +87,7 @@
 <div id="peer-context-menu" class="context-menu" role="menu" aria-label="Peer library item actions">
   <a id="peer-ctx-open" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">Open</a>
   {{ if .IsLocal }}
-  <button type="button" id="peer-ctx-download" role="menuitem">Download to this computer</button>
+  <button type="button" id="peer-ctx-download" title="Download item from peer Ark device" role="menuitem">Download to this computer</button>
   {{ end }}
 </div>
 
@@ -307,7 +307,7 @@
               peerDlBtn.title = 'This Ark instance has disabled downloads';
             } else {
               peerDlBtn.disabled = false;
-              peerDlBtn.title = '';
+              peerDlBtn.title = 'Download item to this computer';
             }
             var x = Math.min(ev.clientX, window.innerWidth - 225);
             var y = Math.min(ev.clientY, window.innerHeight - 110);
@@ -342,7 +342,7 @@ function checkZimUpdates() {
         if (it.has_update) {
           html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;padding:0.5rem;border:1px solid var(--color-border);border-radius:6px;">' +
             '<span><strong>' + esc(it.title) + '</strong> — update available (' + esc(it.latest_date || 'newer') + ')</span>' +
-            '<form action="/api/jobs" method="POST" style="margin:0;"><input type="hidden" name="type" value="kiwix_zim"><input type="hidden" name="target" value="' + esc(it.latest_url) + '"><button type="submit" class="btn btn-primary"' + (!window.ARK_IS_LOCAL ? ' disabled title="Downloads are only available on the host computer"' : '') + ' style="min-height:32px;padding:0.15rem 0.7rem;font-size:13px;">Download Update</button></form></div>';
+            '<form action="/api/jobs" method="POST" style="margin:0;"><input type="hidden" name="type" value="kiwix_zim"><input type="hidden" name="target" value="' + esc(it.latest_url) + '"><button type="submit" class="btn btn-primary"' + (!window.ARK_IS_LOCAL ? ' disabled title="Downloads are only available on the host computer"' : ' title="Download updated version of ' + esc(it.title) + '"') + ' style="min-height:32px;padding:0.15rem 0.7rem;font-size:13px;">Download Update</button></form></div>';
         } else {
           html += '<div style="font-size:14px;">&#x2713; <strong>' + esc(it.file_name) + '</strong> is up to date.</div>';
         }

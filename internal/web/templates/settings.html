@@ -21,7 +21,7 @@
   </div>
   {{ if .IsHost }}
   <form action="/settings/restart" method="POST" style="margin: 0;">
-    <button type="submit" class="btn btn-primary" style="min-height: 36px; padding: 0.3rem 0.9rem; font-size: 14px;">Restart Ark Now</button>
+    <button type="submit" class="btn btn-primary" style="min-height: 36px; padding: 0.3rem 0.9rem; font-size: 14px;" title="Restart Ark service to apply changes">Restart Ark Now</button>
   </form>
   {{ end }}
 </div>
@@ -32,16 +32,16 @@
   <form action="/settings/general" method="POST" style="max-width: 600px;">
     <div class="form-group">
       <label for="device_name" class="form-label">Device Name</label>
-      <input type="text" id="device_name" name="device_name" class="form-control" value="{{ index .Settings "device_name" }}">
+      <input type="text" id="device_name" name="device_name" class="form-control" value="{{ index .Settings "device_name" }}" title="Device name displayed to peer Ark instances and network clients">
     </div>
     <div class="form-group">
       <label for="port" class="form-label">Port</label>
-      <input type="number" id="port" name="port" class="form-control" value="{{ index .Settings "port" }}">
+      <input type="number" id="port" name="port" class="form-control" value="{{ index .Settings "port" }}" title="HTTP web server port (default: 8080)">
     </div>
     <div class="form-group">
       <label for="ui_theme" class="form-label">Color Palette</label>
       {{ $uiTheme := index .Settings "ui_theme" }}
-      <select id="ui_theme" name="ui_theme" class="form-control">
+      <select id="ui_theme" name="ui_theme" class="form-control" title="Select visual color theme for the interface">
         <option value="almanac" {{ if or (eq $uiTheme "") (eq $uiTheme "almanac") }}selected{{ end }}>Field Almanac (Default &mdash; Warm Parchment &amp; Forest)</option>
         <option value="topo" {{ if eq $uiTheme "topo" }}selected{{ end }}>Expedition Topo Atlas (Crisp Stone &amp; Signal Orange)</option>
         <option value="nightwatch" {{ if eq $uiTheme "nightwatch" }}selected{{ end }}>Nightwatch Console (Dark Charcoal &amp; Amber)</option>
@@ -50,19 +50,19 @@
     <div class="form-group">
       <label class="form-label">LAN Access &amp; Security</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px;">
-        <input type="checkbox" id="lan_enabled" name="lan_enabled" {{ if ne (index .Settings "lan_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;">
+        <input type="checkbox" id="lan_enabled" name="lan_enabled" {{ if ne (index .Settings "lan_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Allow other devices on local network to browse Ark">
         <label for="lan_enabled">Allow read-only browsing from local network (LAN)</label>
       </div>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px;">
-        <input type="checkbox" id="lan_passcode_enabled" name="lan_passcode_enabled" {{ if eq (index .Settings "lan_passcode_enabled") "true" }}checked{{ end }} style="width: 24px; height: 24px;">
+        <input type="checkbox" id="lan_passcode_enabled" name="lan_passcode_enabled" {{ if eq (index .Settings "lan_passcode_enabled") "true" }}checked{{ end }} style="width: 24px; height: 24px;" title="Require entering a passcode before granting LAN access">
         <label for="lan_passcode_enabled">Require LAN Passcode for new remote devices (auto-allowlists verified IPs)</label>
       </div>
       <div style="margin-top: 0.35rem;">
         <label for="lan_passcode" class="secondary-text" style="display: block; font-size: 13px; margin-bottom: 0.25rem;">LAN Passcode / PIN</label>
-        <input type="password" id="lan_passcode" name="lan_passcode" class="form-control" autocomplete="new-password" placeholder="{{ if .LANPasscodeSet }}Passcode is set (leave blank to keep){{ else }}Enter a passcode / PIN for LAN access...{{ end }}">
+        <input type="password" id="lan_passcode" name="lan_passcode" class="form-control" autocomplete="new-password" placeholder="{{ if .LANPasscodeSet }}Passcode is set (leave blank to keep){{ else }}Enter a passcode / PIN for LAN access...{{ end }}" title="LAN access passcode or PIN">
       </div>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px; margin-top: 0.45rem;">
-        <input type="checkbox" id="https_enabled" name="https_enabled" {{ if eq (index .Settings "https_enabled") "true" }}checked{{ end }} style="width: 24px; height: 24px;">
+        <input type="checkbox" id="https_enabled" name="https_enabled" {{ if eq (index .Settings "https_enabled") "true" }}checked{{ end }} style="width: 24px; height: 24px;" title="Enable self-signed HTTPS encryption for local network traffic">
         <label for="https_enabled">Encrypt LAN traffic with auto-generated Self-Signed HTTPS (takes effect on restart)</label>
       </div>
       {{ if or (eq (index .Settings "https_enabled") "true") .TLSCertReady }}
@@ -79,33 +79,33 @@
     <div class="form-group">
       <label class="form-label">Local Bulletin Board &amp; LAN Drop (#41)</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 48px;">
-        <input type="checkbox" id="lan_drop_enabled" name="lan_drop_enabled" {{ if ne (index .Settings "lan_drop_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;">
+        <input type="checkbox" id="lan_drop_enabled" name="lan_drop_enabled" {{ if ne (index .Settings "lan_drop_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Enable local network file drop and bulletin board">
         <label for="lan_drop_enabled">Enable shared message board &amp; file drop at <a href="/lan-drop">/lan-drop</a></label>
       </div>
     </div>
     <div class="form-group">
       <label class="form-label">OPDS E-Reader Catalog Feed (#42)</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 48px;">
-        <input type="checkbox" id="opds_enabled" name="opds_enabled" {{ if ne (index .Settings "opds_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;">
+        <input type="checkbox" id="opds_enabled" name="opds_enabled" {{ if ne (index .Settings "opds_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Enable OPDS 1.2 catalog feed for e-readers">
         <label for="opds_enabled">Enable OPDS 1.2 XML feed at <a href="/opds" target="_blank">/opds</a> (for KOReader, ReadEra, Calibre)</label>
       </div>
     </div>
     <div class="form-group">
       <label class="form-label">Ark Network Discovery</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px;">
-        <input type="checkbox" id="peer_discoverable" name="peer_discoverable" {{ if ne (index .Settings "peer_discoverable") "false" }}checked{{ end }} style="width: 24px; height: 24px;">
+        <input type="checkbox" id="peer_discoverable" name="peer_discoverable" {{ if ne (index .Settings "peer_discoverable") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Broadcast presence to other Ark instances on this network">
         <label for="peer_discoverable">Make this computer discoverable to other Ark instances on the same network</label>
       </div>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px;">
-        <input type="checkbox" id="peer_allow_downloads" name="peer_allow_downloads" {{ if ne (index .Settings "peer_allow_downloads") "false" }}checked{{ end }} style="width: 24px; height: 24px;">
+        <input type="checkbox" id="peer_allow_downloads" name="peer_allow_downloads" {{ if ne (index .Settings "peer_allow_downloads") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Allow peer Ark nodes to download content from this library">
         <label for="peer_allow_downloads">Allow other Ark instances to download library items from this computer</label>
       </div>
       <div style="margin-top: 0.5rem;">
         <label for="peer_manual_hosts" class="secondary-text" style="display: block; font-size: 13px; margin-bottom: 0.25rem;">Manual Peer Addresses (optional, comma-separated, for networks blocking UDP broadcast)</label>
-        <input type="text" id="peer_manual_hosts" name="peer_manual_hosts" class="form-control" value="{{ index .Settings "peer_manual_hosts" }}" placeholder="e.g. 192.168.1.50:8080, 10.0.0.12:8080">
+        <input type="text" id="peer_manual_hosts" name="peer_manual_hosts" class="form-control" value="{{ index .Settings "peer_manual_hosts" }}" placeholder="e.g. 192.168.1.50:8080, 10.0.0.12:8080" title="Comma-separated peer IP:port addresses">
       </div>
     </div>
-    <button type="submit" class="btn btn-primary">Save General Settings</button>
+    <button type="submit" class="btn btn-primary" title="Save general and network configuration">Save General Settings</button>
   </form>
 
   <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--color-border); max-width: 600px;">
@@ -113,7 +113,7 @@
       <h3 style="margin: 0; font-size: 16px;">Trusted LAN Devices (IP Allowlist)</h3>
       {{ if .LANAllowlist }}
       <form action="/settings/lan-allowlist/clear" method="POST" style="margin: 0;" onsubmit="return confirm('Revoke all trusted LAN devices? They will need to re-enter the LAN passcode.');">
-        <button type="submit" class="btn btn-danger" style="min-height: 30px; padding: 0.15rem 0.7rem; font-size: 12.5px;">Revoke All Devices</button>
+        <button type="submit" class="btn btn-danger" style="min-height: 30px; padding: 0.15rem 0.7rem; font-size: 12.5px;" title="Revoke access for all allowlisted LAN devices">Revoke All Devices</button>
       </form>
       {{ end }}
     </div>
@@ -131,7 +131,7 @@
         </div>
         <form action="/settings/lan-allowlist/remove" method="POST" style="margin: 0;">
           <input type="hidden" name="ip" value="{{ .IP }}">
-          <button type="submit" class="btn btn-danger" style="min-height: 28px; padding: 0.15rem 0.6rem; font-size: 12px;">Remove</button>
+          <button type="submit" class="btn btn-danger" style="min-height: 28px; padding: 0.15rem 0.6rem; font-size: 12px;" title="Revoke access for this IP address">Remove</button>
         </form>
       </div>
       {{ end }}
@@ -140,9 +140,9 @@
     <p class="secondary-text" style="font-size: 13px; margin: 0 0 0.75rem;">No trusted LAN IPs saved yet.</p>
     {{ end }}
     <form action="/settings/lan-allowlist/add" method="POST" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-      <input type="text" name="ip" class="form-control" placeholder="IP address (e.g. 192.168.1.50)" required style="flex: 1; min-width: 170px;">
-      <input type="text" name="label" class="form-control" placeholder="Label (optional)" style="width: 150px;">
-      <button type="submit" class="btn">Add IP</button>
+      <input type="text" name="ip" class="form-control" placeholder="IP address (e.g. 192.168.1.50)" required style="flex: 1; min-width: 170px;" title="IP address to allowlist for LAN access">
+      <input type="text" name="label" class="form-control" placeholder="Label (optional)" style="width: 150px;" title="Optional friendly label for this device">
+      <button type="submit" class="btn" title="Add IP address to trusted LAN allowlist">Add IP</button>
     </form>
   </div>
 </div>
@@ -156,18 +156,18 @@
     <div class="form-group">
       <label for="ai_server_url" class="form-label">Server Address</label>
       <div style="display: flex; gap: 0.5rem;">
-        <input type="text" id="ai_server_url" name="ai_server_url" class="form-control" value="{{ index .Settings "ai_server_url" }}" placeholder="http://127.0.0.1:11434">
-        <button type="button" class="btn" onclick="detectAI()" style="white-space: nowrap;">Detect</button>
+        <input type="text" id="ai_server_url" name="ai_server_url" class="form-control" value="{{ index .Settings "ai_server_url" }}" placeholder="http://127.0.0.1:11434" title="OpenAI-compatible server endpoint URL">
+        <button type="button" class="btn" onclick="detectAI()" style="white-space: nowrap;" title="Scan common local ports for running AI servers">Detect</button>
       </div>
     </div>
     <div class="form-group">
       <label for="ai_api_key" class="form-label">API Key (optional)</label>
-      <input type="password" id="ai_api_key" name="ai_api_key" class="form-control" placeholder="{{ if index .Settings "ai_api_key" }}Saved (leave blank to keep existing){{ else }}Bearer key if required{{ end }}">
+      <input type="password" id="ai_api_key" name="ai_api_key" class="form-control" placeholder="{{ if index .Settings "ai_api_key" }}Saved (leave blank to keep existing){{ else }}Bearer key if required{{ end }}" title="API key or bearer token (optional)">
     </div>
     <div class="form-group">
       <label for="ai_chat_model" class="form-label">Chat Model</label>
       {{ $chatModel := index .Settings "ai_chat_model" }}
-      <select id="ai_chat_model" name="ai_chat_model" class="form-control" data-saved="{{ $chatModel }}" onchange="refreshAIProperties()">
+      <select id="ai_chat_model" name="ai_chat_model" class="form-control" data-saved="{{ $chatModel }}" onchange="refreshAIProperties()" title="Select model for offline AI chat and reasoning">
         {{ if $chatModel }}
         <option value="{{ $chatModel }}" selected>{{ $chatModel }}</option>
         {{ else }}
@@ -179,7 +179,7 @@
       <label for="ai_context_length" class="form-label">Context Length (Tokens)</label>
       <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
         {{ $ctx := index .Settings "ai_context_length" }}
-        <select id="ai_context_length" name="ai_context_length" class="form-control" data-saved="{{ $ctx }}" style="flex: 1; min-width: 190px;" onchange="toggleCustomAIContext()">
+        <select id="ai_context_length" name="ai_context_length" class="form-control" data-saved="{{ $ctx }}" style="flex: 1; min-width: 190px;" onchange="toggleCustomAIContext()" title="Select AI context window size in tokens">
           <option value="0" {{ if or (eq $ctx "") (eq $ctx "0") }}selected{{ end }}>Auto (Model / Loaded Default)</option>
           <option value="2048" {{ if eq $ctx "2048" }}selected{{ end }}>2,048 (Low RAM)</option>
           <option value="4096" {{ if eq $ctx "4096" }}selected{{ end }}>4,096</option>
@@ -191,21 +191,21 @@
           <option value="262144" {{ if eq $ctx "262144" }}selected{{ end }}>262,144 (256k)</option>
           <option value="custom">Custom...</option>
         </select>
-        <input type="number" id="ai_context_length_custom" name="ai_context_length_custom" min="512" step="512" class="form-control tabular" style="width: 140px; display: none;" value="{{ if and (ne $ctx "") (ne $ctx "0") }}{{ $ctx }}{{ end }}" placeholder="e.g. 12288" disabled>
+        <input type="number" id="ai_context_length_custom" name="ai_context_length_custom" min="512" step="512" class="form-control tabular" style="width: 140px; display: none;" value="{{ if and (ne $ctx "") (ne $ctx "0") }}{{ $ctx }}{{ end }}" placeholder="e.g. 12288" title="Custom context window size in tokens" disabled>
       </div>
       <div id="ai-model-props" class="secondary-text" style="font-size: 13px; margin-top: 0.35rem;">Checking model capabilities &amp; loaded state...</div>
     </div>
     <div class="form-group">
       <label for="ai_embed_model" class="form-label">Embedding Model</label>
-      <input type="text" id="ai_embed_model" name="ai_embed_model" list="ai-models-list" class="form-control" value="{{ index .Settings "ai_embed_model" }}" placeholder="nomic-embed-text">
+      <input type="text" id="ai_embed_model" name="ai_embed_model" list="ai-models-list" class="form-control" value="{{ index .Settings "ai_embed_model" }}" placeholder="nomic-embed-text" title="Model used for semantic embeddings and offline search">
     </div>
     <datalist id="ai-models-list"></datalist>
 
     <div id="ai-test-result" class="secondary-text" style="margin-bottom: 1rem; font-size: 14px;"></div>
 
     <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
-      <button type="submit" class="btn btn-primary">Save AI Settings</button>
-      <button type="button" class="btn" onclick="testAI()">Test Connection</button>
+      <button type="submit" class="btn btn-primary" title="Save AI server endpoint and model settings">Save AI Settings</button>
+      <button type="button" class="btn" onclick="testAI()" title="Test connection to AI server and list models">Test Connection</button>
     </div>
   </form>
 </div>
@@ -215,17 +215,17 @@
   <form action="/settings/downloads" method="POST" style="max-width: 600px;">
     <div class="form-group">
       <label for="max_concurrent_jobs" class="form-label">Max Concurrent Jobs</label>
-      <input type="number" id="max_concurrent_jobs" name="max_concurrent_jobs" class="form-control" value="{{ index .Settings "max_concurrent_jobs" }}">
+      <input type="number" id="max_concurrent_jobs" name="max_concurrent_jobs" class="form-control" value="{{ index .Settings "max_concurrent_jobs" }}" title="Maximum number of simultaneous download and processing jobs">
     </div>
     <div class="form-group">
       <label for="video_quality" class="form-label">Default Video Quality</label>
-      <select id="video_quality" name="video_quality" class="form-control">
+      <select id="video_quality" name="video_quality" class="form-control" title="Default video quality profile for YouTube and media archival">
         <option value="balanced" {{ if eq (index .Settings "video_quality") "balanced" }}selected{{ end }}>Balanced (AV1 CRF 35, 720p, Opus 96k)</option>
         <option value="aggressive" {{ if eq (index .Settings "video_quality") "aggressive" }}selected{{ end }}>Aggressive (480p, Opus 48k)</option>
         <option value="compatible" {{ if eq (index .Settings "video_quality") "compatible" }}selected{{ end }}>Compatible (H.264 mp4)</option>
       </select>
     </div>
-    <button type="submit" class="btn btn-primary">Save Download Settings</button>
+    <button type="submit" class="btn btn-primary" title="Save download and archival settings">Save Download Settings</button>
   </form>
 </div>
 
@@ -240,7 +240,7 @@
     <span class="form-label" style="display:block; margin-bottom:0.4rem;">Saved Export Profiles</span>
     <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
       {{ range .USBProfiles }}
-      <button type="button" class="btn" onclick='applyUSBProfile({{ .Config.IncludeDockerImages }}, {{ .Config.IncludeConfig }}, {{ range .Config.Categories }}"{{ . }}",{{ end }})'>{{ .Name }}</button>
+      <button type="button" class="btn" onclick='applyUSBProfile({{ .Config.IncludeDockerImages }}, {{ .Config.IncludeConfig }}, {{ range .Config.Categories }}"{{ . }}",{{ end }})' title="Apply saved export profile '{{ .Name }}'">{{ .Name }}</button>
       {{ end }}
     </div>
   </div>
@@ -249,7 +249,7 @@
   <form action="/settings/usb-export" method="POST" style="max-width: 720px;">
     <div class="form-group">
       <label for="usb_target_path" class="form-label">Destination Drive</label>
-      <select id="usb_target_path" name="target_path" class="form-control" onchange="toggleCustomUSBPath()">
+      <select id="usb_target_path" name="target_path" class="form-control" onchange="toggleCustomUSBPath()" title="Select target external drive or destination path">
         {{ range .USBDrives }}
         <option value="{{ .MountPoint }}/ArkBundle" data-fat32="{{ .FAT32Warning }}">
           {{ .MountPoint }} ({{ .FSType }} — {{ .FreeGB }} free / {{ .TotalGB }}){{ if .FAT32Warning }} [FAT32 4GB file limit]{{ end }}
@@ -264,7 +264,7 @@
 
     <div class="form-group" id="usb-custom-path-wrap" style="display: {{ if .USBDrives }}none{{ else }}block{{ end }};">
       <label for="usb_custom_path" class="form-label">Custom Target Folder</label>
-      <input type="text" id="usb_custom_path" name="custom_path" class="form-control" placeholder="D:\ArkBundle or /mnt/usb/ArkBundle">
+      <input type="text" id="usb_custom_path" name="custom_path" class="form-control" placeholder="D:\ArkBundle or /mnt/usb/ArkBundle" title="Custom destination directory path for USB export">
     </div>
 
     <div class="form-group">
@@ -272,7 +272,7 @@
       <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.5rem;">
         {{ range .USBCategories }}
         <label style="display:flex; align-items:center; gap:0.5rem; padding:0.5rem 0.75rem; border:1px solid var(--color-border); border-radius:6px; cursor:pointer;">
-          <input type="checkbox" name="categories" value="{{ .Key }}" class="usb-cat-cb" {{ if gt .FileCount 0 }}checked{{ end }}>
+          <input type="checkbox" name="categories" value="{{ .Key }}" class="usb-cat-cb" {{ if gt .FileCount 0 }}checked{{ end }} title="Include {{ .Label }} in USB export">
           <span>
             <strong>{{ .Label }}</strong><br>
             <span class="secondary-text" style="font-size:13px;">{{ .FileCount }} file(s) &bull; {{ .SizeText }}</span>
@@ -286,21 +286,21 @@
       <span class="form-label" style="display:block; margin-bottom:0.5rem;">Bundle Options</span>
       <div style="display:flex; flex-direction:column; gap:0.45rem;">
         <label style="display:flex; align-items:center; gap:0.5rem;">
-          <input type="checkbox" id="usb_include_config" name="include_config" value="1" checked style="width:20px; height:20px;">
+          <input type="checkbox" id="usb_include_config" name="include_config" value="1" checked style="width:20px; height:20px;" title="Include settings database and catalog metadata">
           <span>Include Ark catalog &amp; settings database (credentials stripped)</span>
         </label>
         <label style="display:flex; align-items:center; gap:0.5rem;">
-          <input type="checkbox" id="usb_include_docker" name="include_docker" value="1" style="width:20px; height:20px;">
+          <input type="checkbox" id="usb_include_docker" name="include_docker" value="1" style="width:20px; height:20px;" title="Export installed Docker images as tar archives">
           <span>Export installed Docker app images (.tar archive for air-gapped install)</span>
         </label>
       </div>
     </div>
 
     <div style="display:flex; gap:0.75rem; flex-wrap:wrap; align-items:center; margin-top:1rem;">
-      <button type="submit" class="btn btn-primary">Start USB Export Job</button>
+      <button type="submit" class="btn btn-primary" title="Start offline USB export process">Start USB Export Job</button>
       <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-        <input type="text" name="profile_name" placeholder="Profile name (e.g. starter_pack)" class="form-control" style="max-width:220px;">
-        <button type="submit" formaction="/settings/usb-profile" class="btn">Save Profile</button>
+        <input type="text" name="profile_name" placeholder="Profile name (e.g. starter_pack)" class="form-control" style="max-width:220px;" title="Name for saving this export configuration profile">
+        <button type="submit" formaction="/settings/usb-profile" class="btn" title="Save current export selections as a reusable profile">Save Profile</button>
       </div>
     </div>
   </form>
@@ -320,14 +320,14 @@
       <div>
         <label for="github_repo" class="form-label">GitHub Repository (<code>owner/repo</code>)</label>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-          <input type="text" id="github_repo" name="github_repo" class="form-control" style="flex: 1; min-width: 220px;" value="{{ .GitHubRepo }}" placeholder="soap353/ARK">
-          <button type="button" class="btn" onclick="checkGitHubRelease()">Check Releases</button>
+          <input type="text" id="github_repo" name="github_repo" class="form-control" style="flex: 1; min-width: 220px;" value="{{ .GitHubRepo }}" placeholder="soap353/ARK" title="GitHub repository in owner/repo format">
+          <button type="button" class="btn" onclick="checkGitHubRelease()" title="Check GitHub for newer releases">Check Releases</button>
         </div>
       </div>
       <div id="gh-release-status" class="secondary-text" style="font-size: 14px;">Click <strong>Check Releases</strong> to query the latest release tag on GitHub.</div>
       <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
-        <button type="submit" id="gh-update-btn" class="btn btn-primary">Download &amp; Install Latest Release</button>
-        <button type="submit" formaction="/settings/restart" class="btn">Restart Ark Service</button>
+        <button type="submit" id="gh-update-btn" class="btn btn-primary" title="Download and install the latest release from GitHub">Download &amp; Install Latest Release</button>
+        <button type="submit" formaction="/settings/restart" class="btn" title="Restart Ark service">Restart Ark Service</button>
       </div>
     </form>
   </div>
@@ -341,13 +341,13 @@
     {{ end }}
     <div class="form-group">
       <label for="update_source" class="form-label">Offline Update Bundle Directory or USB Path</label>
-      <input type="text" id="update_source" name="update_source" class="form-control" placeholder="/mnt/usb/ark-update or D:\ArkUpdate">
+      <input type="text" id="update_source" name="update_source" class="form-control" placeholder="/mnt/usb/ark-update or D:\ArkUpdate" title="Directory containing offline Ark update files">
     </div>
-    <button type="submit" class="btn">Verify Signature &amp; Stage Offline Update</button>
+    <button type="submit" class="btn" title="Verify update bundle signature and stage installation">Verify Signature &amp; Stage Offline Update</button>
   </form>
 
   <form action="/settings/rollback" method="POST">
-    <button type="submit" class="btn" {{ if not .RollbackAvailable }}disabled{{ end }}>
+    <button type="submit" class="btn" {{ if not .RollbackAvailable }}disabled{{ end }} title="{{ if .RollbackAvailable }}Restore previous binary and database backup{{ else }}No rollback backup available{{ end }}">
       {{ if .RollbackAvailable }}Rollback to Previous Version &amp; DB Snapshot{{ else }}No Previous Version Backup Available{{ end }}
     </button>
   </form>

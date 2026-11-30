@@ -16,7 +16,7 @@
     <strong>Native Mode Active</strong> &mdash; Core Ark tools (Library, ZIMs, Maps, Remedy, Ask AI) work with zero Docker. Install Podman or Docker to run optional containerized modules below.
   </div>
   {{ if .CanInstallRuntime }}
-  <button type="button" class="btn btn-primary" style="min-height:34px;padding:0.25rem 0.85rem;font-size:13px;white-space:nowrap;" onclick="installAppsRuntime(this)">Install Podman (No Docker)</button>
+  <button type="button" class="btn btn-primary" style="min-height:34px;padding:0.25rem 0.85rem;font-size:13px;white-space:nowrap;" title="Install Podman container runtime on host" onclick="installAppsRuntime(this)">Install Podman (No Docker)</button>
   {{ end }}
 </div>
 {{ end }}
@@ -43,6 +43,7 @@
                 <button
                   type="button"
                   class="app-name-trigger"
+                  title="View and configure {{ .Name }}"
                   data-id="{{ .ID }}"
                   data-name="{{ .Name }}"
                   data-desc="{{ .Description }}"
@@ -93,7 +94,7 @@
           <span id="modal-app-status" class="badge"></span>
         </div>
       </div>
-      <button type="button" class="btn" style="min-height: 34px; padding: 0.2rem 0.7rem;" onclick="closeAppModal()">Close</button>
+      <button type="button" class="btn" style="min-height: 34px; padding: 0.2rem 0.7rem;" title="Close dialog" onclick="closeAppModal()">Close</button>
     </div>
 
     <p id="modal-app-desc" class="secondary-text" style="font-size: 14px; margin-bottom: 1rem;"></p>
@@ -118,7 +119,7 @@ function closeAppModal() {
   if (dlg && dlg.open) dlg.close();
 }
 
-function makeActionForm(action, appId, label, btnClass, redirect, extraHidden) {
+function makeActionForm(action, appId, label, btnClass, redirect, extraHidden, title) {
   var f = document.createElement('form');
   f.action = action;
   f.method = 'POST';
@@ -126,7 +127,8 @@ function makeActionForm(action, appId, label, btnClass, redirect, extraHidden) {
   var html = '<input type="hidden" name="id" value="' + appId + '">';
   if (redirect) html += '<input type="hidden" name="redirect" value="' + redirect + '">';
   if (extraHidden) html += extraHidden;
-  html += '<button type="submit" class="btn ' + btnClass + '" style="min-height:38px;padding:0.25rem 0.9rem;font-size:14px;">' + label + '</button>';
+  var tooltip = title || (label + ' module');
+  html += '<button type="submit" class="btn ' + btnClass + '" title="' + tooltip + '" style="min-height:38px;padding:0.25rem 0.9rem;font-size:14px;">' + label + '</button>';
   f.innerHTML = html;
   return f;
 }
@@ -165,21 +167,23 @@ function openAppModal(btn) {
     openA.className = 'btn btn-primary';
     openA.style.cssText = 'min-height:38px;padding:0.25rem 0.95rem;font-size:14px;';
     openA.textContent = 'Open App';
+    openA.title = 'Open app in a new tab';
     actions.appendChild(openA);
-    actions.appendChild(makeActionForm('/api/apps/stop', id, 'Stop', '', '/apps'));
-    actions.appendChild(makeActionForm('/api/containers/restart', id, 'Restart', '', '/apps'));
-    actions.appendChild(makeActionForm('/api/apps/update', id, 'Pull Update', '', '/apps'));
+    actions.appendChild(makeActionForm('/api/apps/stop', id, 'Stop', '', '/apps', '', 'Stop container'));
+    actions.appendChild(makeActionForm('/api/containers/restart', id, 'Restart', '', '/apps', '', 'Restart container'));
+    actions.appendChild(makeActionForm('/api/apps/update', id, 'Pull Update', '', '/apps', '', 'Pull latest container update'));
   } else if (status === 'stopped') {
-    actions.appendChild(makeActionForm('/api/apps/start', id, 'Start', 'btn-primary', '/apps'));
-    actions.appendChild(makeActionForm('/api/apps/update', id, 'Pull Update', '', '/apps'));
+    actions.appendChild(makeActionForm('/api/apps/start', id, 'Start', 'btn-primary', '/apps', '', 'Start container'));
+    actions.appendChild(makeActionForm('/api/apps/update', id, 'Pull Update', '', '/apps', '', 'Pull latest container update'));
   } else {
-    actions.appendChild(makeActionForm('/api/apps/install', id, 'Install', 'btn-primary', '/apps'));
+    actions.appendChild(makeActionForm('/api/apps/install', id, 'Install', 'btn-primary', '/apps', '', 'Install container image'));
   }
 
   if (status === 'running' || status === 'stopped') {
     var logBtn = document.createElement('button');
     logBtn.type = 'button';
     logBtn.className = 'btn';
+    logBtn.title = 'View recent container console logs';
     logBtn.style.cssText = 'min-height:38px;padding:0.25rem 0.9rem;font-size:14px;';
     logBtn.textContent = 'View Logs';
     logBtn.onclick = function() {
@@ -198,7 +202,8 @@ function openAppModal(btn) {
   if (window.ARK_IS_LOCAL && (status !== 'not_installed' || isCustom)) {
     var extra = isCustom ? '<input type="hidden" name="delete_custom" value="1">' : '';
     var rmLabel = status === 'not_installed' ? 'Delete Custom App' : 'Uninstall';
-    actions.appendChild(makeActionForm('/api/apps/uninstall', id, rmLabel, 'btn-danger', '/apps', extra));
+    var rmTitle = status === 'not_installed' ? 'Delete custom app manifest' : 'Uninstall container';
+    actions.appendChild(makeActionForm('/api/apps/uninstall', id, rmLabel, 'btn-danger', '/apps', extra, rmTitle));
   }
   if (!window.ARK_IS_LOCAL) {
     actions.querySelectorAll('form button[type="submit"]').forEach(function(b) {

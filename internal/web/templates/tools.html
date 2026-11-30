@@ -6,14 +6,14 @@
       <p class="secondary-text" style="margin:0.3rem 0 0;">Instant calculators for graphing, medical dosing, solar/battery sizing, RF antennas, coordinates, unit conversions, and real-time celestial tracking.</p>
     </div>
     <div id="calc-tabs" data-session-token="{{ .SessionToken }}" style="min-width:240px;">
-      <select id="calc-select" class="form-control" aria-label="Select calculator" onchange="showCalcTab(this.value)">
-        <option value="graph" selected>Graphing Calculator</option>
-        <option value="dosage">Dosage</option>
-        <option value="solar">Solar &amp; Battery</option>
-        <option value="radio">Radio &amp; Antenna</option>
-        <option value="coords">Coordinates &amp; Bearing</option>
-        <option value="units">Unit Converter</option>
-        <option value="celestial">Celestial &amp; Stars</option>
+      <select id="calc-select" class="form-control" aria-label="Select calculator" title="Select calculator tool" onchange="showCalcTab(this.value)">
+        <option value="graph" title="Desmos-style graphing and scientific calculator" selected>Graphing Calculator</option>
+        <option value="dosage" title="Medical dosage calculator for weight-based prescriptions">Dosage</option>
+        <option value="solar" title="Off-grid solar and battery storage sizing calculator">Solar &amp; Battery</option>
+        <option value="radio" title="RF frequency, wavelength, and antenna length calculator">Radio &amp; Antenna</option>
+        <option value="coords" title="WGS84 coordinate converter and distance/bearing navigator">Coordinates &amp; Bearing</option>
+        <option value="units" title="Multi-category unit conversion tool">Unit Converter</option>
+        <option value="celestial" title="Real-time sky dome, stars, planets, and celestial body tracker">Celestial &amp; Stars</option>
       </select>
     </div>
   </div>
@@ -27,18 +27,18 @@
       <button type="button" id="gc-sidebar-toggle" class="btn" title="Show/Hide Expression List" style="min-height:30px;padding:0.2rem 0.6rem;font-size:13px;background:#2A4338;color:#F5F2EB;border-color:#436153;" onclick="gcToggleSidebar()">&laquo;</button>
     </div>
     <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
-      <select id="gc-preset-sel" style="min-height:30px;padding:0.2rem 0.55rem;font-size:12px;width:auto;border-radius:6px;border:1px solid #436153;background:#2A4338;color:#F5F2EB;cursor:pointer;" onchange="if(this.value){gcLoadPreset(this.value);this.value='';}">
-        <option value="">Examples...</option>
-        <option value="trig">Damped Wave + Slider</option>
-        <option value="intersect">Parabola &amp; Line</option>
-        <option value="circle">Circle &amp; Hyperbola</option>
-        <option value="polar">Polar Rose</option>
-        <option value="param">Lissajous Parametric</option>
-        <option value="heart">Heart Implicit</option>
-        <option value="ineq">Linear Inequalities</option>
-        <option value="scatter">Scatter + Regression</option>
+      <select id="gc-preset-sel" title="Select an example graph or equation preset" style="min-height:30px;padding:0.2rem 0.55rem;font-size:12px;width:auto;border-radius:6px;border:1px solid #436153;background:#2A4338;color:#F5F2EB;cursor:pointer;" onchange="if(this.value){gcLoadPreset(this.value);this.value='';}">
+        <option value="" title="Choose an example preset">Examples...</option>
+        <option value="trig" title="Damped sine wave with adjustable slider">Damped Wave + Slider</option>
+        <option value="intersect" title="Parabola and intersecting line system">Parabola &amp; Line</option>
+        <option value="circle" title="Circle and hyperbola conic sections">Circle &amp; Hyperbola</option>
+        <option value="polar" title="Polar coordinate rose curve">Polar Rose</option>
+        <option value="param" title="Parametric Lissajous figure">Lissajous Parametric</option>
+        <option value="heart" title="Implicit algebraic heart shape">Heart Implicit</option>
+        <option value="ineq" title="Linear inequality shaded regions">Linear Inequalities</option>
+        <option value="scatter" title="Scatter plot points with linear regression">Scatter + Regression</option>
       </select>
-      <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.6rem;font-size:12px;background:#2A4338;color:#F5F2EB;border-color:#436153;" onclick="gcToggleKeypad()">Keypad</button>
+      <button type="button" class="btn" title="Toggle on-screen math keypad" style="min-height:30px;padding:0.15rem 0.6rem;font-size:12px;background:#2A4338;color:#F5F2EB;border-color:#436153;" onclick="gcToggleKeypad()">Keypad</button>
     </div>
   </div>
 
@@ -48,7 +48,7 @@
     <div id="gc-sidebar" style="width:345px;max-width:46vw;flex:0 0 auto;display:flex;flex-direction:column;border-right:1px solid #DCD6CC;background:#F7F7F7;overflow:hidden;">
       <!-- Add Expression Toolbar -->
       <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;padding:0.45rem 0.6rem;background:#EEEEEE;border-bottom:1px solid #DCD6CC;">
-        <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.65rem;font-size:13px;font-weight:600;background:#FFFFFF;" onclick="gcAddExpr('')">+ Expression</button>
+        <button type="button" class="btn" title="Add a new mathematical expression" style="min-height:30px;padding:0.2rem 0.65rem;font-size:13px;font-weight:600;background:#FFFFFF;" onclick="gcAddExpr('')">+ Expression</button>
         <div style="display:flex;gap:0.3rem;">
           <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.5rem;font-size:12px;background:#FFFFFF;" title="Clear all expressions" onclick="gcClearAll()">Clear</button>
         </div>
@@ -60,19 +60,19 @@
       <!-- Compact Calculus & Intersections Strip -->
       <div id="gc-calc-strip" style="flex:0 0 auto;padding:0.5rem 0.65rem;border-top:1px solid #DCD6CC;background:#F5F5F5;font-size:12px;">
         <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;margin-bottom:0.35rem;">
-          <select id="gc-analyze-target" class="form-control" style="flex:1;min-width:95px;min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcRenderTable()"></select>
-          <button type="button" class="btn" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;background:#fff;" onclick="gcAnalyzeSelected()">Key Pts</button>
-          <button type="button" class="btn" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;background:#fff;" onclick="gcFindIntersections()">Intersect</button>
-          <button type="button" class="btn" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;background:#fff;" onclick="gcToggleTableModal()">Table</button>
+          <select id="gc-analyze-target" class="form-control" title="Select expression curve to analyze" style="flex:1;min-width:95px;min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcRenderTable()"></select>
+          <button type="button" class="btn" title="Calculate roots, extrema, and intercepts" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;background:#fff;" onclick="gcAnalyzeSelected()">Key Pts</button>
+          <button type="button" class="btn" title="Find intersection points between curves" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;background:#fff;" onclick="gcFindIntersections()">Intersect</button>
+          <button type="button" class="btn" title="Toggle values table for active expression" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;background:#fff;" onclick="gcToggleTableModal()">Table</button>
         </div>
         <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;">
           <span>&int;</span>
-          <input id="gc-int-a" type="number" step="any" value="0" class="form-control tabular" style="width:54px;min-height:26px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcUpdateIntegral()">
+          <input id="gc-int-a" type="number" step="any" value="0" class="form-control tabular" title="Integral lower limit (a)" style="width:54px;min-height:26px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcUpdateIntegral()">
           <span>..</span>
-          <input id="gc-int-b" type="number" step="any" value="3.14159" class="form-control tabular" style="width:62px;min-height:26px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcUpdateIntegral()">
-          <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;"><input id="gc-int-show" type="checkbox" onchange="gcUpdateIntegral()"> Area</label>
+          <input id="gc-int-b" type="number" step="any" value="3.14159" class="form-control tabular" title="Integral upper limit (b)" style="width:62px;min-height:26px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcUpdateIntegral()">
+          <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;"><input id="gc-int-show" type="checkbox" title="Shade definite integral area under curve" onchange="gcUpdateIntegral()"> Area</label>
         </div>
-        <div id="gc-analysis-out" class="tabular" style="margin-top:0.3rem;color:#1B2E26;line-height:1.45;max-height:74px;overflow-y:auto;"></div>
+        <div id="gc-analysis-out" class="tabular" title="Calculus and curve analysis results" style="margin-top:0.3rem;color:#1B2E26;line-height:1.45;max-height:74px;overflow-y:auto;"></div>
       </div>
     </div>
 
@@ -94,26 +94,26 @@
       <div id="gc-settings-pop" style="display:none;position:absolute;top:12px;right:56px;width:270px;background:#FFFFFF;border:1px solid #CCCCCC;border-radius:8px;box-shadow:0 6px 22px rgba(0,0,0,0.18);padding:0.75rem;z-index:10;font-size:12px;color:#222;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
           <strong style="font-size:13px;">Graph Settings</strong>
-          <button type="button" onclick="gcToggleSettings()" style="border:none;background:none;font-size:16px;cursor:pointer;color:#666;">&times;</button>
+          <button type="button" title="Close graph settings" onclick="gcToggleSettings()" style="border:none;background:none;font-size:16px;cursor:pointer;color:#666;">&times;</button>
         </div>
         <div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.6rem;">
-          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="gc-opt-grid" type="checkbox" checked onchange="gcDraw()"> Grid</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="gc-opt-minor" type="checkbox" checked onchange="gcDraw()"> Minor</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="gc-opt-nums" type="checkbox" checked onchange="gcDraw()"> Numbers</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="gc-opt-arrows" type="checkbox" checked onchange="gcDraw()"> Arrows</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="gc-opt-grid" type="checkbox" title="Toggle Cartesian coordinate grid" checked onchange="gcDraw()"> Grid</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="gc-opt-minor" type="checkbox" title="Toggle minor grid lines" checked onchange="gcDraw()"> Minor</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="gc-opt-nums" type="checkbox" title="Toggle axis number labels" checked onchange="gcDraw()"> Numbers</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="gc-opt-arrows" type="checkbox" title="Toggle axis directional arrows" checked onchange="gcDraw()"> Arrows</label>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.4rem;margin-bottom:0.55rem;">
-          <label>X min<input id="gc-xmin" type="number" step="any" class="form-control tabular" style="min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcApplyBounds()"></label>
-          <label>X max<input id="gc-xmax" type="number" step="any" class="form-control tabular" style="min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcApplyBounds()"></label>
-          <label>Y min<input id="gc-ymin" type="number" step="any" class="form-control tabular" style="min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcApplyBounds()"></label>
-          <label>Y max<input id="gc-ymax" type="number" step="any" class="form-control tabular" style="min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcApplyBounds()"></label>
+          <label>X min<input id="gc-xmin" type="number" step="any" class="form-control tabular" title="Minimum visible X axis coordinate" style="min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcApplyBounds()"></label>
+          <label>X max<input id="gc-xmax" type="number" step="any" class="form-control tabular" title="Maximum visible X axis coordinate" style="min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcApplyBounds()"></label>
+          <label>Y min<input id="gc-ymin" type="number" step="any" class="form-control tabular" title="Minimum visible Y axis coordinate" style="min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcApplyBounds()"></label>
+          <label>Y max<input id="gc-ymax" type="number" step="any" class="form-control tabular" title="Maximum visible Y axis coordinate" style="min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcApplyBounds()"></label>
         </div>
         <div style="display:flex;gap:0.4rem;align-items:center;justify-content:space-between;">
           <div style="display:inline-flex;border:1px solid #CCC;border-radius:6px;overflow:hidden;">
-            <button type="button" id="gc-mode-rad" onclick="gcSetAngleMode('RAD')" style="border:none;padding:4px 10px;font-size:12px;cursor:pointer;background:#1B2E26;color:#fff;font-weight:600;">Radians</button>
-            <button type="button" id="gc-mode-deg" onclick="gcSetAngleMode('DEG')" style="border:none;padding:4px 10px;font-size:12px;cursor:pointer;background:#F3F3F3;color:#222;">Degrees</button>
+            <button type="button" id="gc-mode-rad" title="Use radians for trigonometric calculations" onclick="gcSetAngleMode('RAD')" style="border:none;padding:4px 10px;font-size:12px;cursor:pointer;background:#1B2E26;color:#fff;font-weight:600;">Radians</button>
+            <button type="button" id="gc-mode-deg" title="Use degrees for trigonometric calculations" onclick="gcSetAngleMode('DEG')" style="border:none;padding:4px 10px;font-size:12px;cursor:pointer;background:#F3F3F3;color:#222;">Degrees</button>
           </div>
-          <button type="button" id="gc-trig-btn" class="btn" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;" onclick="gcToggleTrigGrid()">&pi; Axis</button>
+          <button type="button" id="gc-trig-btn" class="btn" title="Toggle π multiples along X axis" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;" onclick="gcToggleTrigGrid()">&pi; Axis</button>
         </div>
       </div>
 
@@ -121,14 +121,14 @@
       <div id="gc-table-pop" style="display:none;position:absolute;bottom:12px;right:12px;width:290px;max-height:270px;background:#FFFFFF;border:1px solid #CCCCCC;border-radius:8px;box-shadow:0 6px 22px rgba(0,0,0,0.18);padding:0.65rem;z-index:9;overflow-y:auto;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
           <strong style="font-size:12px;">Values Table</strong>
-          <button type="button" onclick="gcToggleTableModal()" style="border:none;background:none;font-size:16px;cursor:pointer;color:#666;">&times;</button>
+          <button type="button" title="Close values table" onclick="gcToggleTableModal()" style="border:none;background:none;font-size:16px;cursor:pointer;color:#666;">&times;</button>
         </div>
         <div style="display:flex;gap:0.35rem;align-items:center;margin-bottom:0.4rem;font-size:11px;">
-          <label>Start <input id="gc-tbl-start" type="number" step="any" value="-3" class="form-control tabular" style="display:inline-block;width:54px;min-height:24px;padding:0.1rem 0.25rem;font-size:11px;" oninput="gcRenderTable()"></label>
-          <label>Step <input id="gc-tbl-step" type="number" step="any" value="1" min="0.0001" class="form-control tabular" style="display:inline-block;width:48px;min-height:24px;padding:0.1rem 0.25rem;font-size:11px;" oninput="gcRenderTable()"></label>
-          <label>Rows <input id="gc-tbl-count" type="number" step="1" min="2" max="40" value="9" class="form-control tabular" style="display:inline-block;width:44px;min-height:24px;padding:0.1rem 0.25rem;font-size:11px;" oninput="gcRenderTable()"></label>
+          <label>Start <input id="gc-tbl-start" type="number" step="any" value="-3" class="form-control tabular" title="Table starting X value" style="display:inline-block;width:54px;min-height:24px;padding:0.1rem 0.25rem;font-size:11px;" oninput="gcRenderTable()"></label>
+          <label>Step <input id="gc-tbl-step" type="number" step="any" value="1" min="0.0001" class="form-control tabular" title="Table X increment step" style="display:inline-block;width:48px;min-height:24px;padding:0.1rem 0.25rem;font-size:11px;" oninput="gcRenderTable()"></label>
+          <label>Rows <input id="gc-tbl-count" type="number" step="1" min="2" max="40" value="9" class="form-control tabular" title="Number of table rows to generate" style="display:inline-block;width:44px;min-height:24px;padding:0.1rem 0.25rem;font-size:11px;" oninput="gcRenderTable()"></label>
         </div>
-        <div id="gc-table-wrap"></div>
+        <div id="gc-table-wrap" title="Calculated coordinate points table"></div>
       </div>
 
       <!-- Floating Bottom-Left Desmos Coord Pill + Keypad Toggle -->
@@ -174,38 +174,34 @@
     <div class="form-group">
       <label class="form-label" for="dose-weight">Patient Weight</label>
       <div style="display:flex;gap:0.4rem;">
-        <input id="dose-weight" type="number" step="any" min="0" value="70" class="form-control tabular" oninput="calcDosage()">
-        <select id="dose-wt-unit" class="form-control" style="width:90px;" onchange="calcDosage()">
-          <option value="kg">kg</option>
-          <option value="lb">lb</option>
+        <input id="dose-weight" type="number" step="any" min="0" value="70" class="form-control tabular" title="Patient body mass in kilograms or pounds" oninput="calcDosage()">
+        <select id="dose-wt-unit" class="form-control" title="Select unit of patient weight (kg or lb)" style="width:90px;" onchange="calcDosage()">
+          <option value="kg" title="Kilograms">kg</option>
+          <option value="lb" title="Pounds">lb</option>
         </select>
       </div>
     </div>
     <div class="form-group">
       <label class="form-label" for="dose-mgkg">Target Dose (mg/kg)</label>
-      <input id="dose-mgkg" type="number" step="any" min="0" value="10" class="form-control tabular" oninput="calcDosage()">
+      <input id="dose-mgkg" type="number" step="any" min="0" value="10" class="form-control tabular" title="Prescribed target dose in milligrams per kilogram of body weight (mg/kg)" oninput="calcDosage()">
     </div>
     <div class="form-group">
       <label class="form-label" for="dose-freq">Doses per Day</label>
-      <input id="dose-freq" type="number" step="1" min="1" value="3" class="form-control tabular" oninput="calcDosage()">
+      <input id="dose-freq" type="number" step="1" min="1" value="3" class="form-control tabular" title="Number of scheduled dose administrations per day" oninput="calcDosage()">
     </div>
     <div class="form-group">
       <label class="form-label" for="dose-conc">Suspension / Tablet Strength</label>
       <div style="display:flex;gap:0.4rem;">
-        <input id="dose-conc" type="number" step="any" min="0" value="200" class="form-control tabular" oninput="calcDosage()">
-        <select id="dose-conc-type" class="form-control" style="width:125px;" onchange="calcDosage()">
-          <option value="tab">mg / tablet</option>
-          <option value="ml">mg / mL</option>
-          <option value="5ml">mg / 5 mL</option>
+        <input id="dose-conc" type="number" step="any" min="0" value="200" class="form-control tabular" title="Medication suspension or tablet strength" oninput="calcDosage()">
+        <select id="dose-conc-type" class="form-control" title="Select strength concentration unit (mg/tablet, mg/mL, or mg/5 mL)" style="width:125px;" onchange="calcDosage()">
+          <option value="tab" title="Milligrams per tablet">mg / tablet</option>
+          <option value="ml" title="Milligrams per milliliter">mg / mL</option>
+          <option value="5ml" title="Milligrams per 5 milliliters">mg / 5 mL</option>
         </select>
       </div>
     </div>
   </div>
-  <div id="dose-out" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.75rem;"></div>
-  <ul class="secondary-text" style="margin:0.75rem 0 0;padding-left:1.2rem;font-size:13px;line-height:1.55;">
-    <li><strong>Inputs:</strong> Patient Weight (body mass in kg/lb), Target Dose (prescribed mg per kg), Doses/Day (daily administrations), Strength (mg per tablet or per mL/5 mL).</li>
-    <li><strong>Outputs:</strong> Patient Weight (converted kg/lb), Single Dose (exact mg &amp; tablets or mL per dose), Daily Total (combined 24-hour mg across all doses).</li>
-  </ul>
+  <div id="dose-out" title="Calculated dosage results: Patient weight, single dose amount, and daily total" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.75rem;"></div>
 </div>
 
 <!-- 2. Solar & Battery -->
@@ -213,71 +209,63 @@
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;">
     <div class="form-group">
       <label class="form-label" for="sol-ah">Battery Capacity (Ah)</label>
-      <input id="sol-ah" type="number" step="any" min="0" value="100" class="form-control tabular" oninput="calcSolar()">
+      <input id="sol-ah" type="number" step="any" min="0" value="100" class="form-control tabular" title="Battery capacity in Ampere-hours (Ah)" oninput="calcSolar()">
     </div>
     <div class="form-group">
       <label class="form-label" for="sol-v">System Voltage (V)</label>
-      <select id="sol-v" class="form-control tabular" onchange="calcSolar()">
-        <option value="12.8" selected>12.8V (LiFePO4 12V)</option>
-        <option value="12">12.0V (Lead-Acid)</option>
-        <option value="24">24.0V</option>
-        <option value="48">48.0V</option>
-        <option value="3.7">3.7V (Single Li-ion)</option>
-        <option value="5">5.0V (USB Powerbank)</option>
+      <select id="sol-v" class="form-control tabular" title="Select nominal battery bank system voltage" onchange="calcSolar()">
+        <option value="12.8" title="12.8V Lithium Iron Phosphate (LiFePO4)" selected>12.8V (LiFePO4 12V)</option>
+        <option value="12" title="12.0V Lead-Acid / AGM / Gel">12.0V (Lead-Acid)</option>
+        <option value="24" title="24.0V Battery Bank">24.0V</option>
+        <option value="48" title="48.0V High-Capacity Battery Bank">48.0V</option>
+        <option value="3.7" title="3.7V Single Lithium-ion Cell">3.7V (Single Li-ion)</option>
+        <option value="5" title="5.0V USB Power Bank Output">5.0V (USB Powerbank)</option>
       </select>
     </div>
     <div class="form-group">
       <label class="form-label" for="sol-dod">Usable Depth of Discharge (%)</label>
-      <input id="sol-dod" type="number" step="1" min="10" max="100" value="80" class="form-control tabular" oninput="calcSolar()">
+      <input id="sol-dod" type="number" step="1" min="10" max="100" value="80" class="form-control tabular" title="Safe usable depth of discharge percentage (~80% LiFePO4, ~50% Lead-Acid)" oninput="calcSolar()">
     </div>
     <div class="form-group">
       <label class="form-label" for="sol-eff">Inverter / System Efficiency (%)</label>
-      <input id="sol-eff" type="number" step="1" min="10" max="100" value="88" class="form-control tabular" oninput="calcSolar()">
+      <input id="sol-eff" type="number" step="1" min="10" max="100" value="88" class="form-control tabular" title="Total electrical efficiency percentage accounting for inverter and wiring losses" oninput="calcSolar()">
     </div>
     <div class="form-group">
       <label class="form-label" for="sol-load">Continuous Load (Watts)</label>
-      <input id="sol-load" type="number" step="any" min="0" value="45" class="form-control tabular" oninput="calcSolar()">
+      <input id="sol-load" type="number" step="any" min="0" value="45" class="form-control tabular" title="Continuous electrical power draw in Watts" oninput="calcSolar()">
     </div>
     <div class="form-group">
       <label class="form-label" for="sol-panel">Solar Panel Input (Watts)</label>
-      <input id="sol-panel" type="number" step="any" min="0" value="200" class="form-control tabular" oninput="calcSolar()">
+      <input id="sol-panel" type="number" step="any" min="0" value="200" class="form-control tabular" title="Total solar photovoltaic array peak rated input in Watts" oninput="calcSolar()">
     </div>
   </div>
-  <div id="sol-out" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.75rem;"></div>
-  <ul class="secondary-text" style="margin:0.75rem 0 0;padding-left:1.2rem;font-size:13px;line-height:1.55;">
-    <li><strong>Inputs:</strong> Capacity &amp; Voltage (battery size), Usable DoD (safe discharge %: ~80% LiFePO4, ~50% Lead-Acid), Efficiency (inverter/wiring losses), Load &amp; Solar Panel (continuous draw vs panel peak Watts).</li>
-    <li><strong>Outputs:</strong> Total Capacity (raw stored Wh), Usable Energy (safe deliverable Wh after losses), Estimated Runtime (how long the battery runs your load), Full Recharge Time (peak sun hours at ~85% controller yield).</li>
-  </ul>
+  <div id="sol-out" title="Calculated battery &amp; solar results: Total capacity, usable energy, estimated runtime, and recharge time" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.75rem;"></div>
 </div>
 
 <!-- 3. Radio & Antenna -->
 <div id="tab-radio" class="card calc-panel" style="display:none;">
   <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:1rem;">
-    <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(7.2)">40m NVIS (7.2 MHz)</button>
-    <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(27.185)">CB Ch 19 (27.185 MHz)</button>
-    <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(146.52)">2m Ham (146.52 MHz)</button>
-    <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(151.82)">MURS (151.82 MHz)</button>
-    <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(156.8)">Marine Ch 16 (156.8 MHz)</button>
-    <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(162.55)">NOAA WX (162.55 MHz)</button>
-    <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(446.0)">70cm / PMR (446 MHz)</button>
-    <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(462.5625)">FRS/GMRS (462.5625 MHz)</button>
-    <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(906.875)">Meshtastic US (906.875 MHz)</button>
+    <button type="button" class="btn" title="Set 40-meter amateur radio / NVIS frequency (7.2 MHz)" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(7.2)">40m NVIS (7.2 MHz)</button>
+    <button type="button" class="btn" title="Set Citizens Band Channel 19 frequency (27.185 MHz)" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(27.185)">CB Ch 19 (27.185 MHz)</button>
+    <button type="button" class="btn" title="Set 2-meter VHF national calling frequency (146.52 MHz)" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(146.52)">2m Ham (146.52 MHz)</button>
+    <button type="button" class="btn" title="Set Multi-Use Radio Service Channel 1 (151.82 MHz)" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(151.82)">MURS (151.82 MHz)</button>
+    <button type="button" class="btn" title="Set VHF Marine distress and safety Channel 16 (156.8 MHz)" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(156.8)">Marine Ch 16 (156.8 MHz)</button>
+    <button type="button" class="btn" title="Set NOAA Weather Radio standard broadcast (162.55 MHz)" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(162.55)">NOAA WX (162.55 MHz)</button>
+    <button type="button" class="btn" title="Set 70-centimeter UHF / PMR446 frequency (446 MHz)" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(446.0)">70cm / PMR (446 MHz)</button>
+    <button type="button" class="btn" title="Set FRS / GMRS Channel 1 frequency (462.5625 MHz)" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(462.5625)">FRS/GMRS (462.5625 MHz)</button>
+    <button type="button" class="btn" title="Set Meshtastic LongFast US frequency (906.875 MHz)" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12px;" onclick="setFreqMHz(906.875)">Meshtastic US (906.875 MHz)</button>
   </div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;">
     <div class="form-group">
       <label class="form-label" for="rf-freq">Frequency (MHz)</label>
-      <input id="rf-freq" type="number" step="any" min="0.001" value="146.52" class="form-control tabular" oninput="calcRadio()">
+      <input id="rf-freq" type="number" step="any" min="0.001" value="146.52" class="form-control tabular" title="Radio operating center frequency in Megahertz (MHz)" oninput="calcRadio()">
     </div>
     <div class="form-group">
       <label class="form-label" for="rf-vf">End-Effect / Velocity Factor</label>
-      <input id="rf-vf" type="number" step="0.01" min="0.5" max="1" value="0.95" class="form-control tabular" oninput="calcRadio()">
+      <input id="rf-vf" type="number" step="0.01" min="0.5" max="1" value="0.95" class="form-control tabular" title="Velocity factor / end-effect ratio (0.95 typical for wire in air, 1.0 in vacuum)" oninput="calcRadio()">
     </div>
   </div>
-  <div id="rf-out" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:0.75rem;"></div>
-  <ul class="secondary-text" style="margin:0.75rem 0 0;padding-left:1.2rem;font-size:13px;line-height:1.55;">
-    <li><strong>Inputs:</strong> Frequency (operating channel in MHz) and Velocity Factor (0.95 accounts for wire end-effects vs 1.0 in vacuum).</li>
-    <li><strong>Outputs:</strong> Full Wavelength (&lambda; distance per wave cycle), Half-Wave Dipole (total wire span &amp; each &lambda;/4 leg from feedpoint), 1/4-Wave Vertical Whip (single element over a ground plane).</li>
-  </ul>
+  <div id="rf-out" title="Calculated RF antenna dimensions: Full wavelength, half-wave dipole, and quarter-wave whip" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:0.75rem;"></div>
 </div>
 
 <!-- 4. Coordinates & Bearing -->
@@ -287,34 +275,30 @@
       <h3>Format Converter (WGS84)</h3>
       <div class="form-group">
         <label class="form-label" for="coord-dd">Point A (Decimal Degrees: <code>lat, lng</code>)</label>
-        <input id="coord-dd" type="text" value="40.7128, -74.0060" class="form-control tabular" oninput="calcCoords()">
+        <input id="coord-dd" type="text" value="40.7128, -74.0060" class="form-control tabular" title="Point A latitude and longitude in decimal degrees (e.g. 40.7128, -74.0060)" oninput="calcCoords()">
       </div>
       <div id="coord-pin-a-wrap" style="margin-bottom:0.75rem;display:none;">
-        <select id="coord-pin-a" class="form-control" onchange="if(this.value){document.getElementById('coord-dd').value=this.value;calcCoords();}">
-          <option value="">-- Load Saved Map Pin as Point A --</option>
+        <select id="coord-pin-a" class="form-control" title="Load saved map pin as Point A coordinates" onchange="if(this.value){document.getElementById('coord-dd').value=this.value;calcCoords();}">
+          <option value="" title="Select a pin to load coordinates">-- Load Saved Map Pin as Point A --</option>
         </select>
       </div>
-      <div id="coord-conv-out" style="padding:0.9rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);font-size:14px;line-height:1.7;"></div>
+      <div id="coord-conv-out" title="Point A coordinate format conversions: Decimal, DMS, DDM, and UTM" style="padding:0.9rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);font-size:14px;line-height:1.7;"></div>
     </div>
 
     <div>
       <h3>Point A &rarr; Point B Distance &amp; Bearing</h3>
       <div class="form-group">
         <label class="form-label" for="coord-b">Point B (Decimal Degrees: <code>lat, lng</code>)</label>
-        <input id="coord-b" type="text" value="40.7580, -73.9855" class="form-control tabular" oninput="calcCoords()">
+        <input id="coord-b" type="text" value="40.7580, -73.9855" class="form-control tabular" title="Point B latitude and longitude in decimal degrees (e.g. 40.7580, -73.9855)" oninput="calcCoords()">
       </div>
       <div id="coord-pin-b-wrap" style="margin-bottom:0.75rem;display:none;">
-        <select id="coord-pin-b" class="form-control" onchange="if(this.value){document.getElementById('coord-b').value=this.value;calcCoords();}">
-          <option value="">-- Load Saved Map Pin as Point B --</option>
+        <select id="coord-pin-b" class="form-control" title="Load saved map pin as Point B coordinates" onchange="if(this.value){document.getElementById('coord-b').value=this.value;calcCoords();}">
+          <option value="" title="Select a pin to load coordinates">-- Load Saved Map Pin as Point B --</option>
         </select>
       </div>
-      <div id="coord-nav-out" style="padding:0.9rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);font-size:14px;line-height:1.7;"></div>
+      <div id="coord-nav-out" title="Point A to Point B navigation: Distance, compass bearing, and walking ETA" style="padding:0.9rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);font-size:14px;line-height:1.7;"></div>
     </div>
   </div>
-  <ul class="secondary-text" style="margin:0.85rem 0 0;padding-left:1.2rem;font-size:13px;line-height:1.55;">
-    <li><strong>Inputs:</strong> Point A &amp; Point B entered as <code>lat, lng</code> Decimal Degrees (or loaded from saved Map pins).</li>
-    <li><strong>Outputs:</strong> DMS (Degrees-Minutes-Seconds), DDM (Degrees-Decimal-Minutes), WGS84 UTM (grid zone &amp; meters east/north), Great-Circle Distance, Compass Bearing A&rarr;B / Return, and walking ETA at 4.5 km/h.</li>
-  </ul>
 </div>
 
 <!-- 5. Unit Converter -->
@@ -322,37 +306,33 @@
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1rem;">
     <div class="form-group">
       <label class="form-label" for="unit-cat">Category</label>
-      <select id="unit-cat" class="form-control" onchange="populateUnits()">
-        <option value="temp">Temperature</option>
-        <option value="weight">Weight / Mass</option>
-        <option value="volume">Liquid Volume</option>
-        <option value="length">Distance / Length</option>
-        <option value="speed">Speed</option>
-        <option value="pressure">Pressure</option>
+      <select id="unit-cat" class="form-control" title="Select measurement category to convert" onchange="populateUnits()">
+        <option value="temp" title="Temperature (Celsius, Fahrenheit, Kelvin)">Temperature</option>
+        <option value="weight" title="Weight and mass (kg, g, mg, lb, oz)">Weight / Mass</option>
+        <option value="volume" title="Liquid volume (L, mL, gal, qt, fl oz, tsp)">Liquid Volume</option>
+        <option value="length" title="Distance and length (km, m, cm, mi, nmi, ft, in)">Distance / Length</option>
+        <option value="speed" title="Speed (km/h, mph, knots, m/s)">Speed</option>
+        <option value="pressure" title="Pressure (kPa, bar, PSI, atm, mmHg)">Pressure</option>
       </select>
     </div>
     <div class="form-group">
       <label class="form-label" for="unit-val">Value</label>
-      <input id="unit-val" type="number" step="any" value="100" class="form-control tabular" oninput="calcUnits()">
+      <input id="unit-val" type="number" step="any" value="100" class="form-control tabular" title="Numeric quantity to convert" oninput="calcUnits()">
     </div>
     <div class="form-group">
       <label class="form-label" for="unit-from">From Unit</label>
-      <select id="unit-from" class="form-control" onchange="calcUnits()"></select>
+      <select id="unit-from" class="form-control" title="Select source unit to convert from" onchange="calcUnits()"></select>
     </div>
   </div>
-  <div id="unit-out" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:0.75rem;"></div>
-  <ul class="secondary-text" style="margin:0.75rem 0 0;padding-left:1.2rem;font-size:13px;line-height:1.55;">
-    <li><strong>Inputs:</strong> Category (measurement family), Value (numeric amount), and From Unit (starting unit).</li>
-    <li><strong>Outputs:</strong> Simultaneous conversions across all metric, US customary, and field/nautical units in that category.</li>
-  </ul>
+  <div id="unit-out" title="Simultaneous unit conversions across metric and customary units" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:0.75rem;"></div>
 </div>
 
 <!-- 6. Real-Time Celestial Body & Star Tracker -->
 <div id="tab-celestial" class="card calc-panel" style="display:none;">
   <div style="display:flex;justify-content:flex-end;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.85rem;">
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
-      <select id="cel-pin-select" class="form-control" aria-label="Select a saved map pin" style="min-height:36px;padding:0.25rem 0.65rem;font-size:13px;width:auto;min-width:190px;" onchange="celSelectMapPin(this.value)">
-        <option value="">Select Map Pin...</option>
+      <select id="cel-pin-select" class="form-control" aria-label="Select a saved map pin" title="Load observer latitude and longitude from saved map pin" style="min-height:36px;padding:0.25rem 0.65rem;font-size:13px;width:auto;min-width:190px;" onchange="celSelectMapPin(this.value)">
+        <option value="" title="Select a saved map pin">Select Map Pin...</option>
       </select>
     </div>
   </div>
@@ -361,57 +341,57 @@
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:0.75rem;margin-bottom:0.85rem;">
     <div class="form-group" style="margin:0;">
       <label class="form-label" for="cel-lat">Latitude (&deg;N / -&deg;S)</label>
-      <input id="cel-lat" type="number" step="0.0001" min="-90" max="90" value="39.8283" class="form-control tabular" oninput="celUpdate()">
+      <input id="cel-lat" type="number" step="0.0001" min="-90" max="90" value="39.8283" class="form-control tabular" title="Observer latitude in decimal degrees (-90 to +90)" oninput="celUpdate()">
     </div>
     <div class="form-group" style="margin:0;">
       <label class="form-label" for="cel-lon">Longitude (&deg;E / -&deg;W)</label>
-      <input id="cel-lon" type="number" step="0.0001" min="-180" max="180" value="-98.5795" class="form-control tabular" oninput="celUpdate()">
+      <input id="cel-lon" type="number" step="0.0001" min="-180" max="180" value="-98.5795" class="form-control tabular" title="Observer longitude in decimal degrees (-180 to +180)" oninput="celUpdate()">
     </div>
     <div class="form-group" style="margin:0;">
       <label class="form-label" for="cel-heading">Compass Facing: <span id="cel-heading-lbl" class="tabular">0&deg; N</span></label>
-      <input id="cel-heading" type="range" min="0" max="359" step="1" value="0" style="width:100%;margin-top:0.55rem;" oninput="if(window.celSetHeading)celSetHeading(this.value);else celUpdate();">
+      <input id="cel-heading" type="range" min="0" max="359" step="1" value="0" title="Rotate compass heading view (0° North, 90° East, 180° South, 270° West)" style="width:100%;margin-top:0.55rem;" oninput="if(window.celSetHeading)celSetHeading(this.value);else celUpdate();">
     </div>
     <div class="form-group" style="margin:0;">
-      <label class="form-label" for="cel-datetime">Time (<label style="font-weight:500;cursor:pointer;"><input type="checkbox" id="cel-live" checked onchange="celToggleLive()"> Live</label>)</label>
-      <input id="cel-datetime" type="datetime-local" class="form-control tabular" disabled onchange="celUpdate()">
+      <label class="form-label" for="cel-datetime">Time (<label style="font-weight:500;cursor:pointer;"><input type="checkbox" id="cel-live" title="Lock to current system time and update continuously" checked onchange="celToggleLive()"> Live</label>)</label>
+      <input id="cel-datetime" type="datetime-local" class="form-control tabular" title="Observer date and local time for astronomical calculations" disabled onchange="celUpdate()">
     </div>
   </div>
 
   <!-- Live Time / Sidereal / Twilight Strip -->
-  <div id="cel-meta-strip" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.65rem;padding:0.75rem 0.9rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);margin-bottom:1rem;"></div>
+  <div id="cel-meta-strip" title="Real-time astronomical time, Local Sidereal Time, and solar twilight stages" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.65rem;padding:0.75rem 0.9rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);margin-bottom:1rem;"></div>
 
   <!-- Hero Sky Dome -->
   <div style="display:flex;flex-direction:column;align-items:center;gap:0.65rem;">
     <div style="position:relative;width:100%;max-width:740px;aspect-ratio:1/1;">
-      <canvas id="cel-canvas" width="760" height="760" style="width:100%;height:100%;display:block;border-radius:14px;background:#070C14;box-shadow:0 6px 24px rgba(0,0,0,0.28);cursor:grab;touch-action:none;"></canvas>
+      <canvas id="cel-canvas" width="760" height="760" title="Interactive sky dome view: drag horizontally to rotate compass, click or hover objects to view celestial coordinates" style="width:100%;height:100%;display:block;border-radius:14px;background:#070C14;box-shadow:0 6px 24px rgba(0,0,0,0.28);cursor:grab;touch-action:none;"></canvas>
     </div>
     <div style="display:flex;gap:0.85rem;flex-wrap:wrap;justify-content:center;font-size:13px;">
-      <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-const" checked onchange="celUpdate()"> Constellations</label>
-      <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-labels" checked onchange="celUpdate()"> Labels</label>
-      <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-planets" checked onchange="celUpdate()"> Planets</label>
-      <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-mw" checked onchange="celUpdate()"> Milky Way</label>
-      <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-ecliptic" checked onchange="celUpdate()"> Ecliptic</label>
-      <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-dso" checked onchange="celUpdate()"> Deep Sky</label>
+      <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-const" title="Toggle constellation outline lines" checked onchange="celUpdate()"> Constellations</label>
+      <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-labels" title="Toggle star and celestial body text labels" checked onchange="celUpdate()"> Labels</label>
+      <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-planets" title="Toggle solar system planet markers and tracks" checked onchange="celUpdate()"> Planets</label>
+      <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-mw" title="Toggle Milky Way galactic plane band" checked onchange="celUpdate()"> Milky Way</label>
+      <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-ecliptic" title="Toggle ecliptic sun/planet orbital path" checked onchange="celUpdate()"> Ecliptic</label>
+      <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-dso" title="Toggle deep-sky objects (nebulae, clusters, galaxies)" checked onchange="celUpdate()"> Deep Sky</label>
     </div>
-    <div id="cel-hover-info" class="secondary-text tabular" style="font-size:13px;min-height:1.4em;text-align:center;">Hover any star, planet, DSO, Sun, or Moon &bull; Drag sky dome to rotate compass</div>
+    <div id="cel-hover-info" class="secondary-text tabular" title="Current targeted celestial object information" style="font-size:13px;min-height:1.4em;text-align:center;">Hover any star, planet, DSO, Sun, or Moon &bull; Drag sky dome to rotate compass</div>
   </div>
 
   <!-- Cards Under the Sky Dome: Lunar Phase & Solar/Compass -->
   <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:0.85rem;margin-top:1rem;align-items:stretch;">
     <div style="padding:1rem;border-radius:10px;border:1px solid var(--color-border);background:var(--color-surface);">
       <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
-        <canvas id="cel-moon-canvas" width="110" height="110" style="width:96px;height:96px;border-radius:50%;background:#0B131E;flex-shrink:0;"></canvas>
+        <canvas id="cel-moon-canvas" width="110" height="110" title="Simulated lunar illumination and phase appearance" style="width:96px;height:96px;border-radius:50%;background:#0B131E;flex-shrink:0;"></canvas>
         <div style="min-width:140px;flex:1;">
           <div class="secondary-text" style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;">Lunar Phase</div>
-          <div id="cel-moon-phase-name" style="font-size:19px;font-weight:700;margin:0.15rem 0;">—</div>
-          <div id="cel-moon-stats" class="secondary-text tabular" style="font-size:13px;line-height:1.5;"></div>
+          <div id="cel-moon-phase-name" title="Current lunar phase name" style="font-size:19px;font-weight:700;margin:0.15rem 0;">—</div>
+          <div id="cel-moon-stats" class="secondary-text tabular" title="Lunar illumination percentage, age in cycle, and distance" style="font-size:13px;line-height:1.5;"></div>
         </div>
       </div>
     </div>
 
     <div style="padding:1rem;border-radius:10px;border:1px solid var(--color-border);background:var(--color-surface);">
       <div class="secondary-text" style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.35rem;">Solar &amp; Compass Summary</div>
-      <div id="cel-sun-stats" class="tabular" style="font-size:13.5px;line-height:1.6;"></div>
+      <div id="cel-sun-stats" class="tabular" title="Solar altitude, azimuth, sunrise, transit, and sunset timings" style="font-size:13.5px;line-height:1.6;"></div>
     </div>
   </div>
 </div>
@@ -434,8 +414,9 @@ function showCalcTab(name) {
   }
 }
 
-function statBox(label, val, sub) {
-  return '<div><div class="secondary-text" style="font-size:12px;">' + label + '</div>' +
+function statBox(label, val, sub, tip) {
+  var titleAttr = tip ? ' title="' + tip.replace(/"/g, '&quot;') + '"' : '';
+  return '<div' + titleAttr + '><div class="secondary-text" style="font-size:12px;">' + label + '</div>' +
     '<div class="tabular" style="font-size:20px;font-weight:700;">' + val + '</div>' +
     (sub ? '<div class="secondary-text" style="font-size:12px;">' + sub + '</div>' : '') + '</div>';
 }
@@ -458,9 +439,9 @@ function calcDosage() {
     else formStr = ((singleMg / conc) * 5).toFixed(2) + ' mL';
   }
   document.getElementById('dose-out').innerHTML =
-    statBox('Patient Weight', wKg.toFixed(1) + ' kg', (wKg * 2.20462).toFixed(1) + ' lb') +
-    statBox('Single Dose', singleMg.toFixed(1) + ' mg', formStr) +
-    statBox('Daily Total', dailyMg.toFixed(1) + ' mg', freq + 'x per day');
+    statBox('Patient Weight', wKg.toFixed(1) + ' kg', (wKg * 2.20462).toFixed(1) + ' lb', 'Patient weight converted between kg and lb') +
+    statBox('Single Dose', singleMg.toFixed(1) + ' mg', formStr, 'Exact mg & tablets or mL per individual dose') +
+    statBox('Daily Total', dailyMg.toFixed(1) + ' mg', freq + 'x per day', 'Combined 24-hour mg across all scheduled administrations');
 }
 
 function calcSolar() {
@@ -476,10 +457,10 @@ function calcSolar() {
   var hours = load > 0 ? (usableWh / load) : 0;
   var rechargeH = panel > 0 ? (usableWh / (panel * 0.85)) : 0;
   document.getElementById('sol-out').innerHTML =
-    statBox('Total Capacity', totalWh.toFixed(0) + ' Wh', (totalWh / 1000).toFixed(2) + ' kWh') +
-    statBox('Usable Energy', usableWh.toFixed(0) + ' Wh', Math.round(dod*100) + '% DoD, ' + Math.round(eff*100) + '% eff') +
-    statBox('Estimated Runtime', load > 0 ? (hours.toFixed(1) + ' hrs') : '—', hours >= 24 ? (hours / 24).toFixed(1) + ' days' : '') +
-    statBox('Full Recharge Time', panel > 0 ? (rechargeH.toFixed(1) + ' sun hrs') : '—', 'at ~85% MPPT yield');
+    statBox('Total Capacity', totalWh.toFixed(0) + ' Wh', (totalWh / 1000).toFixed(2) + ' kWh', 'Raw stored battery energy in Wh and kWh') +
+    statBox('Usable Energy', usableWh.toFixed(0) + ' Wh', Math.round(dod*100) + '% DoD, ' + Math.round(eff*100) + '% eff', 'Safe deliverable Wh after DoD and inverter efficiency losses') +
+    statBox('Estimated Runtime', load > 0 ? (hours.toFixed(1) + ' hrs') : '—', hours >= 24 ? (hours / 24).toFixed(1) + ' days' : '', 'Continuous operating duration under specified load') +
+    statBox('Full Recharge Time', panel > 0 ? (rechargeH.toFixed(1) + ' sun hrs') : '—', 'at ~85% MPPT yield', 'Estimated peak sun hours for full recharge at ~85% yield');
 }
 
 function setFreqMHz(f) {
@@ -499,10 +480,10 @@ function calcRadio() {
   var legM = halfWaveM / 2;
   var qtrWaveM = (fullWaveM / 4) * vf;
   document.getElementById('rf-out').innerHTML =
-    statBox('Full Wavelength', fullWaveM.toFixed(3) + ' m', (fullWaveM * 3.28084).toFixed(2) + ' ft') +
-    statBox('Half-Wave Dipole Total', halfWaveM.toFixed(3) + ' m', (halfWaveM * 3.28084).toFixed(2) + ' ft (' + (halfWaveM * 39.3701).toFixed(1) + ' in)') +
-    statBox('Each Dipole Leg (1/4)', legM.toFixed(3) + ' m', (legM * 3.28084).toFixed(2) + ' ft (' + (legM * 39.3701).toFixed(1) + ' in)') +
-    statBox('1/4-Wave Vertical Whip', qtrWaveM.toFixed(3) + ' m', (qtrWaveM * 39.3701).toFixed(1) + ' in');
+    statBox('Full Wavelength', fullWaveM.toFixed(3) + ' m', (fullWaveM * 3.28084).toFixed(2) + ' ft', 'Full wavelength (λ) distance per radio wave cycle') +
+    statBox('Half-Wave Dipole Total', halfWaveM.toFixed(3) + ' m', (halfWaveM * 3.28084).toFixed(2) + ' ft (' + (halfWaveM * 39.3701).toFixed(1) + ' in)', 'Total end-to-end half-wave dipole wire length with velocity factor') +
+    statBox('Each Dipole Leg (1/4)', legM.toFixed(3) + ' m', (legM * 3.28084).toFixed(2) + ' ft (' + (legM * 39.3701).toFixed(1) + ' in)', 'Length of each individual quarter-wave leg from feedpoint') +
+    statBox('1/4-Wave Vertical Whip', qtrWaveM.toFixed(3) + ' m', (qtrWaveM * 39.3701).toFixed(1) + ' in', 'Length of single quarter-wave vertical whip over ground plane');
 }
 
 function parseCoordPair(str) {
@@ -562,10 +543,10 @@ function calcCoords() {
     convEl.textContent = 'Enter valid Decimal Degrees like 40.7128, -74.0060.';
   } else {
     convEl.innerHTML =
-      '<div><strong>Decimal:</strong> <code>' + a.lat.toFixed(6) + ', ' + a.lng.toFixed(6) + '</code></div>' +
-      '<div><strong>DMS:</strong> <code>' + toDMS(a.lat, 'N', 'S') + '  ' + toDMS(a.lng, 'E', 'W') + '</code></div>' +
-      '<div><strong>DDM:</strong> <code>' + toDDM(a.lat, 'N', 'S') + '  ' + toDDM(a.lng, 'E', 'W') + '</code></div>' +
-      '<div><strong>UTM (WGS84):</strong> <code>' + toUTM(a.lat, a.lng) + '</code></div>';
+      '<div title="Decimal Degrees coordinates"><strong>Decimal:</strong> <code>' + a.lat.toFixed(6) + ', ' + a.lng.toFixed(6) + '</code></div>' +
+      '<div title="Degrees, Minutes, Seconds coordinates"><strong>DMS:</strong> <code>' + toDMS(a.lat, 'N', 'S') + '  ' + toDMS(a.lng, 'E', 'W') + '</code></div>' +
+      '<div title="Degrees, Decimal Minutes coordinates"><strong>DDM:</strong> <code>' + toDDM(a.lat, 'N', 'S') + '  ' + toDDM(a.lng, 'E', 'W') + '</code></div>' +
+      '<div title="WGS84 Universal Transverse Mercator grid zone, easting, and northing"><strong>UTM (WGS84):</strong> <code>' + toUTM(a.lat, a.lng) + '</code></div>';
   }
   var b = parseCoordPair(document.getElementById('coord-b').value);
   var navEl = document.getElementById('coord-nav-out');
@@ -584,9 +565,9 @@ function calcCoords() {
     var dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
     var card = dirs[Math.round(brng / 22.5) % 16];
     navEl.innerHTML =
-      '<div><strong>Distance:</strong> <code>' + distKm.toFixed(2) + ' km</code> &middot; <code>' + (distKm * 0.621371).toFixed(2) + ' mi</code> &middot; <code>' + (distKm * 0.539957).toFixed(2) + ' nmi</code></div>' +
-      '<div><strong>Bearing A &rarr; B:</strong> <code>' + brng.toFixed(1) + '&deg; (' + card + ')</code> &nbsp; <strong>Return:</strong> <code>' + back.toFixed(1) + '&deg;</code></div>' +
-      '<div><strong>Est. Foot Travel (4.5 km/h):</strong> <code>' + (distKm / 4.5).toFixed(1) + ' hrs</code></div>';
+      '<div title="Great-circle distance between Point A and Point B"><strong>Distance:</strong> <code>' + distKm.toFixed(2) + ' km</code> &middot; <code>' + (distKm * 0.621371).toFixed(2) + ' mi</code> &middot; <code>' + (distKm * 0.539957).toFixed(2) + ' nmi</code></div>' +
+      '<div title="Initial compass bearing from A to B, and return bearing"><strong>Bearing A &rarr; B:</strong> <code>' + brng.toFixed(1) + '&deg; (' + card + ')</code> &nbsp; <strong>Return:</strong> <code>' + back.toFixed(1) + '&deg;</code></div>' +
+      '<div title="Estimated walking travel time at nominal 4.5 km/h pace"><strong>Est. Foot Travel (4.5 km/h):</strong> <code>' + (distKm / 4.5).toFixed(1) + ' hrs</code></div>';
   }
 }
 
@@ -643,6 +624,7 @@ function populateUnits() {
     var opt = document.createElement('option');
     opt.value = u.id;
     opt.textContent = u.name;
+    opt.title = 'Convert from ' + u.name;
     sel.appendChild(opt);
   });
   calcUnits();
@@ -659,7 +641,7 @@ function calcUnits() {
     var c = fromId === 'C' ? val : (fromId === 'F' ? (val - 32) * 5 / 9 : val - 273.15);
     var vals = { C: c, F: c * 9 / 5 + 32, K: c + 273.15 };
     UNIT_DEFS.temp.forEach(function(u) {
-      html += statBox(u.name, vals[u.id].toFixed(2), '');
+      html += statBox(u.name, vals[u.id].toFixed(2), '', 'Converted temperature in ' + u.name);
     });
   } else {
     var list = UNIT_DEFS[cat] || [];
@@ -668,7 +650,7 @@ function calcUnits() {
     list.forEach(function(u) {
       var res = base / u.f;
       var formatted = Math.abs(res) >= 1000 ? res.toFixed(1) : (Math.abs(res) < 0.01 && res !== 0 ? res.toExponential(3) : res.toFixed(4).replace(/\.?0+$/, ''));
-      html += statBox(u.name, formatted, '');
+      html += statBox(u.name, formatted, '', 'Converted equivalent in ' + u.name);
     });
   }
   outEl.innerHTML = html;
@@ -691,6 +673,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
       var opt = document.createElement('option');
       opt.value = p.lat + ', ' + p.lng;
       opt.textContent = (p.title || p.name || 'Pin') + ' (' + Number(p.lat).toFixed(4) + ', ' + Number(p.lng).toFixed(4) + ')';
+      opt.title = 'Use coordinates for ' + (p.title || p.name || 'pin');
       sel.appendChild(opt);
     });
     wrap.style.display = 'block';
@@ -1685,25 +1668,25 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
         // Left numbered gutter + colored curve circle (Desmos signature gutter)
         '<div style="width:42px;flex:0 0 auto;background:#F2F2F2;border-right:1px solid #E5E5E5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 2px;">' +
           '<span style="font-size:10px;color:#777;font-weight:600;">' + (idx + 1) + '</span>' +
-          '<button type="button" title="Toggle visibility" onclick="gcToggleVis(' + item.id + ')" style="width:20px;height:20px;border-radius:50%;border:2px solid ' + dotBorder + ';background:' + dotBg + ';cursor:pointer;padding:0;"></button>' +
+          '<button type="button" title="Toggle curve visibility" onclick="gcToggleVis(' + item.id + ')" style="width:20px;height:20px;border-radius:50%;border:2px solid ' + dotBorder + ';background:' + dotBg + ';cursor:pointer;padding:0;"></button>' +
         '</div>' +
         // Main expression body
         '<div style="flex:1;min-width:0;padding:6px 8px;">' +
           '<div style="display:flex;align-items:center;gap:4px;">' +
-            '<input type="color" value="' + item.color + '" title="Color" style="width:16px;height:18px;border:none;padding:0;background:none;cursor:pointer;flex:0 0 auto;" onchange="gcSetColor(' + item.id + ',this.value)">' +
-            '<input id="gc-expr-input-' + item.id + '" type="text" class="tabular" value="' + item.text.replace(/"/g, '&quot;') + '" placeholder="Enter expression (e.g. y = x^2)" style="flex:1;min-width:0;border:none;outline:none;background:transparent;font-size:14px;padding:3px 2px;color:#111;" onfocus="gcSetActive(' + item.id + ')" oninput="gcUpdateText(' + item.id + ',this.value)">' +
-            (item.inlineVal !== null && item.inlineVal !== undefined ? '<span id="gc-val-' + item.id + '" class="tabular" style="font-size:12px;font-weight:700;color:#1B2E26;background:#EDF2EF;padding:2px 6px;border-radius:4px;">= ' + item.inlineVal + '</span>' : '<span id="gc-val-' + item.id + '"></span>') +
-            (!item.isSlider ? '<button type="button" title="Plot f\'(x)" onclick="gcToggleDeriv(' + item.id + ')" style="border:1px solid #DDD;border-radius:4px;background:' + (item.showDeriv ? '#1B2E26' : '#fff') + ';color:' + (item.showDeriv ? '#fff' : '#555') + ';font-size:11px;padding:1px 5px;cursor:pointer;">f&prime;</button>' : '') +
-            '<button type="button" title="Remove row" onclick="gcRemoveExpr(' + item.id + ')" style="border:none;background:none;color:#999;font-size:17px;line-height:1;cursor:pointer;padding:0 3px;">&times;</button>' +
+            '<input type="color" value="' + item.color + '" title="Change curve color" style="width:16px;height:18px;border:none;padding:0;background:none;cursor:pointer;flex:0 0 auto;" onchange="gcSetColor(' + item.id + ',this.value)">' +
+            '<input id="gc-expr-input-' + item.id + '" type="text" class="tabular" title="Enter mathematical expression or equation (e.g. y = x^2, sin(x), or r = cos(3*theta))" value="' + item.text.replace(/"/g, '&quot;') + '" placeholder="Enter expression (e.g. y = x^2)" style="flex:1;min-width:0;border:none;outline:none;background:transparent;font-size:14px;padding:3px 2px;color:#111;" onfocus="gcSetActive(' + item.id + ')" oninput="gcUpdateText(' + item.id + ',this.value)">' +
+            (item.inlineVal !== null && item.inlineVal !== undefined ? '<span id="gc-val-' + item.id + '" class="tabular" title="Evaluated result" style="font-size:12px;font-weight:700;color:#1B2E26;background:#EDF2EF;padding:2px 6px;border-radius:4px;">= ' + item.inlineVal + '</span>' : '<span id="gc-val-' + item.id + '"></span>') +
+            (!item.isSlider ? '<button type="button" title="Plot first derivative f\'(x)" onclick="gcToggleDeriv(' + item.id + ')" style="border:1px solid #DDD;border-radius:4px;background:' + (item.showDeriv ? '#1B2E26' : '#fff') + ';color:' + (item.showDeriv ? '#fff' : '#555') + ';font-size:11px;padding:1px 5px;cursor:pointer;">f&prime;</button>' : '') +
+            '<button type="button" title="Remove expression" onclick="gcRemoveExpr(' + item.id + ')" style="border:none;background:none;color:#999;font-size:17px;line-height:1;cursor:pointer;padding:0 3px;">&times;</button>' +
           '</div>';
 
       // Inline Desmos Slider control when row is `a = 2`
       if (item.isSlider) {
         html += '<div style="display:flex;align-items:center;gap:6px;margin-top:5px;">' +
-          '<button id="gc-play-btn-' + item.id + '" type="button" title="Play/Pause" onclick="gcTogglePlayRow(' + item.id + ')" style="border:1px solid #CCC;border-radius:999px;width:24px;height:24px;background:#fff;cursor:pointer;font-size:10px;padding:0;">' + (item.playing ? '&#9646;&#9646;' : '&#9654;') + '</button>' +
-          '<input type="number" step="any" value="' + item.min + '" style="width:42px;border:none;border-bottom:1px solid #DDD;font-size:11px;text-align:center;background:transparent;" onchange="gcSetSliderBound(' + item.id + ',\'min\',this.value)">' +
-          '<input id="gc-slider-range-' + item.id + '" type="range" min="' + item.min + '" max="' + item.max + '" step="' + item.step + '" value="' + item.sliderVal + '" style="flex:1;cursor:pointer;" oninput="gcSetSliderRow(' + item.id + ',this.value)">' +
-          '<input type="number" step="any" value="' + item.max + '" style="width:42px;border:none;border-bottom:1px solid #DDD;font-size:11px;text-align:center;background:transparent;" onchange="gcSetSliderBound(' + item.id + ',\'max\',this.value)">' +
+          '<button id="gc-play-btn-' + item.id + '" type="button" title="Play or pause slider animation" onclick="gcTogglePlayRow(' + item.id + ')" style="border:1px solid #CCC;border-radius:999px;width:24px;height:24px;background:#fff;cursor:pointer;font-size:10px;padding:0;">' + (item.playing ? '&#9646;&#9646;' : '&#9654;') + '</button>' +
+          '<input type="number" step="any" value="' + item.min + '" title="Slider minimum limit" style="width:42px;border:none;border-bottom:1px solid #DDD;font-size:11px;text-align:center;background:transparent;" onchange="gcSetSliderBound(' + item.id + ',\'min\',this.value)">' +
+          '<input id="gc-slider-range-' + item.id + '" type="range" min="' + item.min + '" max="' + item.max + '" step="' + item.step + '" value="' + item.sliderVal + '" title="Adjust slider value" style="flex:1;cursor:pointer;" oninput="gcSetSliderRow(' + item.id + ',this.value)">' +
+          '<input type="number" step="any" value="' + item.max + '" title="Slider maximum limit" style="width:42px;border:none;border-bottom:1px solid #DDD;font-size:11px;text-align:center;background:transparent;" onchange="gcSetSliderBound(' + item.id + ',\'max\',this.value)">' +
         '</div>';
       }
 
@@ -1712,7 +1695,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
       if (missing.length > 0) {
         html += '<div style="display:flex;align-items:center;gap:4px;margin-top:4px;flex-wrap:wrap;font-size:11px;color:#666;"><span>add slider:</span>' +
           missing.map(function(v) {
-            return '<button type="button" onclick="gcInsertSliderFor(\'' + v + '\')" style="border:1px solid #2D70B3;background:#EFF6FF;color:#1D4ED8;border-radius:4px;padding:1px 7px;font-size:11px;font-weight:600;cursor:pointer;">' + v + '</button>';
+            return '<button type="button" title="Create slider for variable ' + v + '" onclick="gcInsertSliderFor(\'' + v + '\')" style="border:1px solid #2D70B3;background:#EFF6FF;color:#1D4ED8;border-radius:4px;padding:1px 7px;font-size:11px;font-weight:600;cursor:pointer;">' + v + '</button>';
           }).join('') +
         '</div>';
       }
@@ -1754,6 +1737,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
       var opt = document.createElement('option');
       opt.value = item.id;
       opt.textContent = (idx + 1) + ': ' + (item.text || '(empty)');
+      opt.title = 'Analyze expression ' + (idx + 1) + ': ' + (item.text || '(empty)');
       sel.appendChild(opt);
     });
     if (cur && sel.querySelector('option[value="' + cur + '"]')) sel.value = cur;
@@ -2843,10 +2827,10 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     var strip = document.getElementById('cel-meta-strip');
     if (strip) {
       strip.innerHTML =
-        statBox('Local Time', now.toLocaleTimeString(), now.toLocaleDateString()) +
-        statBox('UTC', now.toISOString().slice(11, 19) + 'Z', 'JD ' + jd.toFixed(3)) +
-        statBox('Local Sidereal Time', lstStr, lstDeg.toFixed(1) + '\u00B0') +
-        statBox('Sky Condition', twilight, 'Sun Alt ' + sunAA.alt.toFixed(1) + '\u00B0');
+        statBox('Local Time', now.toLocaleTimeString(), now.toLocaleDateString(), 'Observer local civil time and date') +
+        statBox('UTC', now.toISOString().slice(11, 19) + 'Z', 'JD ' + jd.toFixed(3), 'Universal Coordinated Time and Julian Date') +
+        statBox('Local Sidereal Time', lstStr, lstDeg.toFixed(1) + '\u00B0', 'Local Sidereal Time (right ascension on meridian)') +
+        statBox('Sky Condition', twilight, 'Sun Alt ' + sunAA.alt.toFixed(1) + '\u00B0', 'Sky condition based on solar altitude');
     }
 
     // Moon card
@@ -3341,11 +3325,12 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
       .then(function(r) { return r.ok ? r.json() : null; })
       .then(function(d) {
         celMapPins = (d && Array.isArray(d.pins)) ? d.pins : [];
-        sel.innerHTML = '<option value="">' + (celMapPins.length ? 'Select Map Pin...' : 'No saved map pins') + '</option>';
+        sel.innerHTML = '<option value="" title="Select a saved map pin">' + (celMapPins.length ? 'Select Map Pin...' : 'No saved map pins') + '</option>';
         celMapPins.forEach(function(p, idx) {
           var opt = document.createElement('option');
           opt.value = String(idx);
           opt.textContent = p.title || ('Pin ' + (idx + 1));
+          opt.title = 'Set coordinates to ' + (p.title || ('Pin ' + (idx + 1))) + ' (' + p.lat.toFixed(4) + ', ' + p.lng.toFixed(4) + ')';
           sel.appendChild(opt);
         });
       })

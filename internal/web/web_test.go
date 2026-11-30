@@ -2497,10 +2497,16 @@ func TestFeaturesLANDropOPDSAndCalculators(t *testing.T) {
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	toolsHTML := w.Body.String()
-	for _, want := range []string{`id="calc-select"`, `value="graph"`, `value="dosage"`, `value="solar"`, `value="radio"`, `value="coords"`, `value="units"`, `value="celestial"`, `id="gc-canvas"`, `id="gc-settings-pop"`, `id="gc-keypad"`, "<strong>Inputs:</strong>", "<strong>Outputs:</strong>"} {
+	for _, want := range []string{`id="calc-select"`, `value="graph"`, `value="dosage"`, `value="solar"`, `value="radio"`, `value="coords"`, `value="units"`, `value="celestial"`, `id="gc-canvas"`, `id="gc-settings-pop"`, `id="gc-keypad"`, `title="Select calculator tool"`} {
 		if w.Code != http.StatusOK || !strings.Contains(toolsHTML, want) {
 			t.Errorf("expected /tools (status=%d) to contain %q", w.Code, want)
 		}
+	}
+	if strings.Contains(toolsHTML, "<strong>Inputs:</strong>") || strings.Contains(toolsHTML, "<strong>Outputs:</strong>") {
+		t.Errorf("/tools must omit bottom Inputs/Outputs lists")
+	}
+	if !strings.Contains(toolsHTML, `title="`) {
+		t.Errorf("expected /tools to contain title tooltips")
 	}
 	if strings.Contains(toolsHTML, `<span class="badge badge-success">Local</span>`) {
 		t.Errorf("/tools must omit Local badge")

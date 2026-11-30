@@ -5,11 +5,11 @@
     {{ if .RuntimeLabel }}{{ .RuntimeLabel }}{{ else if .DockerOnline }}Docker Online{{ else }}Native Mode{{ end }}
   </span>
   {{ if .CanInstallRuntime }}
-  <button type="button" id="install-runtime-btn" class="btn" style="min-height: 34px; padding: 0.25rem 0.75rem; font-size: 13px;" onclick="installPodmanRuntime(this)">Install Podman Runtime</button>
+  <button type="button" id="install-runtime-btn" class="btn" style="min-height: 34px; padding: 0.25rem 0.75rem; font-size: 13px;" onclick="installPodmanRuntime(this)" title="Install container engine runtime">Install Podman Runtime</button>
   {{ end }}
   {{ if .IsHost }}
   <form action="/settings/shutdown" method="POST" style="margin: 0;" onsubmit="return confirm('Shut down Ark and stop all running containers?');">
-    <button type="submit" class="btn btn-danger" style="min-height: 34px; padding: 0.25rem 0.85rem; font-size: 13px;">Shut Down Ark</button>
+    <button type="submit" class="btn btn-danger" style="min-height: 34px; padding: 0.25rem 0.85rem; font-size: 13px;" title="Shut down Ark server and stop running containers">Shut Down Ark</button>
   </form>
   {{ end }}
 </div>
@@ -101,7 +101,7 @@
       <h2 style="margin: 0;">Session Jobs</h2>
       <span class="secondary-text" style="font-size: 13px;">Showing all active jobs and up to 5 completed jobs from the current session</span>
     </div>
-    <button type="button" class="btn" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 13px;" onclick="location.reload()">Refresh</button>
+    <button type="button" class="btn" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 13px;" onclick="location.reload()" title="Refresh background job status">Refresh</button>
   </div>
 
   {{ if .Jobs }}
@@ -153,18 +153,18 @@
                 <form action="/api/jobs/cancel" method="POST" style="margin: 0;">
                   <input type="hidden" name="id" value="{{ .ID }}">
                   <input type="hidden" name="redirect" value="/system">
-                  <button type="submit" class="btn btn-danger" style="min-height: 28px; padding: 0.1rem 0.5rem; font-size: 13px;">Cancel</button>
+                  <button type="submit" class="btn btn-danger" style="min-height: 28px; padding: 0.1rem 0.5rem; font-size: 13px;" title="Cancel background job">Cancel</button>
                 </form>
               {{ else if or (eq .Status "failed") (eq .Status "cancelled") }}
                 <form action="/api/jobs/retry" method="POST" style="margin: 0;">
                   <input type="hidden" name="id" value="{{ .ID }}">
                   <input type="hidden" name="redirect" value="/system">
-                  <button type="submit" class="btn" style="min-height: 28px; padding: 0.1rem 0.5rem; font-size: 13px;">Retry</button>
+                  <button type="submit" class="btn" style="min-height: 28px; padding: 0.1rem 0.5rem; font-size: 13px;" title="Retry failed job">Retry</button>
                 </form>
                 <form action="/api/jobs/delete" method="POST" style="margin: 0;">
                   <input type="hidden" name="id" value="{{ .ID }}">
                   <input type="hidden" name="redirect" value="/system">
-                  <button type="submit" class="btn btn-danger" style="min-height: 28px; padding: 0.1rem 0.5rem; font-size: 13px;">Remove</button>
+                  <button type="submit" class="btn btn-danger" style="min-height: 28px; padding: 0.1rem 0.5rem; font-size: 13px;" title="Remove job from list">Remove</button>
                 </form>
               {{ else if eq .Status "done" }}
                 <span class="secondary-text">Completed</span>
@@ -188,7 +188,7 @@
   <div class="card-header" style="margin-bottom: 0.75rem;">
     <h2 style="margin: 0;">Downloaded Content</h2>
     {{ if .DownloadedFiles }}
-    <input type="search" id="downloaded-files-search" class="form-control" style="max-width: 240px; min-height: 34px; padding: 0.25rem 0.65rem; font-size: 13px;" placeholder="Search downloaded files..." aria-label="Search downloaded content">
+    <input type="search" id="downloaded-files-search" class="form-control" style="max-width: 240px; min-height: 34px; padding: 0.25rem 0.65rem; font-size: 13px;" placeholder="Search downloaded files..." aria-label="Search downloaded content" title="Filter downloaded content on disk">
     {{ end }}
   </div>
   {{ if .DownloadedFiles }}
@@ -199,7 +199,7 @@
         <span style="word-break: break-word;">{{ .Name }}</span>
         <span class="secondary-text" style="font-size: 13px; white-space: nowrap;">{{ .Type }}</span>
       </div>
-      <button type="button" class="btn btn-danger" style="min-height: 32px; padding: 0.2rem 0.75rem; font-size: 13px; flex-shrink: 0;" data-path="{{ .RelPath }}" data-name="{{ .Name }}" onclick="openDeleteDownloadModal(this)" {{ if not $.IsLocal }}disabled title="Deletes are only available on the host computer"{{ end }}>Delete</button>
+      <button type="button" class="btn btn-danger" style="min-height: 32px; padding: 0.2rem 0.75rem; font-size: 13px; flex-shrink: 0;" data-path="{{ .RelPath }}" data-name="{{ .Name }}" onclick="openDeleteDownloadModal(this)" title="{{ if not $.IsLocal }}Deletes are only available on the host computer{{ else }}Permanently delete file from disk{{ end }}" {{ if not $.IsLocal }}disabled{{ end }}>Delete</button>
     </div>
     {{ end }}
   </div>
@@ -215,8 +215,8 @@
     <form action="/api/library/delete" method="POST" style="display: flex; justify-content: flex-end; gap: 0.5rem; margin: 0;">
       <input type="hidden" id="sys-del-path" name="rel_path" value="">
       <input type="hidden" name="redirect" value="/system">
-      <button type="button" class="btn" onclick="closeDeleteDownloadModal()">Cancel</button>
-      <button type="submit" class="btn btn-danger">Delete</button>
+      <button type="button" class="btn" onclick="closeDeleteDownloadModal()" title="Cancel deletion">Cancel</button>
+      <button type="submit" class="btn btn-danger" title="Confirm permanent deletion of file">Delete</button>
     </form>
   </div>
 </dialog>
@@ -254,22 +254,22 @@
               <form action="/api/containers/restart" method="POST" style="margin: 0;">
                 <input type="hidden" name="id" value="{{ .AppID }}">
                 <input type="hidden" name="redirect" value="/system">
-                <button type="submit" class="btn" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 14px;">Restart</button>
+                <button type="submit" class="btn" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 14px;" title="Restart container">Restart</button>
               </form>
               <form action="/api/apps/stop" method="POST" style="margin: 0;">
                 <input type="hidden" name="id" value="{{ .AppID }}">
                 <input type="hidden" name="redirect" value="/system">
-                <button type="submit" class="btn btn-danger" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 14px;">Stop</button>
+                <button type="submit" class="btn btn-danger" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 14px;" title="Stop container">Stop</button>
               </form>
               {{ else }}
               <form action="/api/apps/start" method="POST" style="margin: 0;">
                 <input type="hidden" name="id" value="{{ .AppID }}">
                 <input type="hidden" name="redirect" value="/system">
-                <button type="submit" class="btn btn-primary" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 14px;">Start</button>
+                <button type="submit" class="btn btn-primary" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 14px;" title="Start container">Start</button>
               </form>
               {{ end }}
               {{ if ne .AppID "core" }}
-              <button type="button" class="btn" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 14px;" onclick="loadLogs('{{ .AppID }}')">Logs</button>
+              <button type="button" class="btn" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 14px;" onclick="loadLogs('{{ .AppID }}')" title="View container logs">Logs</button>
               {{ end }}
             </div>
           </td>
@@ -286,7 +286,7 @@
 <div id="logs-card" class="card" style="display: none;">
   <div class="card-header">
     <h2 id="logs-title">Container Logs</h2>
-    <button type="button" class="btn" onclick="document.getElementById('logs-card').style.display='none'">Close</button>
+    <button type="button" class="btn" onclick="document.getElementById('logs-card').style.display='none'" title="Close container logs view">Close</button>
   </div>
   <pre id="logs-output" style="background: var(--color-bg); border: 1px solid var(--color-border); padding: 1rem; border-radius: 6px; overflow-x: auto; max-height: 360px; font-size: 13px; line-height: 1.4;"></pre>
 </div>
@@ -315,10 +315,10 @@
           <form action="/api/lan/clients/admin" method="POST" style="margin: 0;">
             <input type="hidden" name="ip" value="{{ .IP }}">
             <input type="hidden" name="is_admin" value="0">
-            <button type="submit" class="btn btn-danger" style="min-height: 28px; padding: 0.15rem 0.6rem; font-size: 12px;">Revoke Admin</button>
+            <button type="submit" class="btn btn-danger" style="min-height: 28px; padding: 0.15rem 0.6rem; font-size: 12px;" title="Revoke admin privileges from this IP">Revoke Admin</button>
           </form>
           {{ else }}
-          <button type="button" class="btn" style="min-height: 28px; padding: 0.15rem 0.6rem; font-size: 12px;" data-ip="{{ .IP }}" data-name="{{ .AssignedName }}" onclick="openGrantAdminModal(this)">Grant Admin</button>
+          <button type="button" class="btn" style="min-height: 28px; padding: 0.15rem 0.6rem; font-size: 12px;" data-ip="{{ .IP }}" data-name="{{ .AssignedName }}" onclick="openGrantAdminModal(this)" title="Grant admin privileges to this IP">Grant Admin</button>
           {{ end }}
         {{ end }}
       </div>
@@ -337,8 +337,8 @@
   <form action="/api/lan/clients/admin" method="POST" style="display: flex; justify-content: flex-end; gap: 0.6rem; margin: 0;">
     <input type="hidden" id="grant-admin-ip" name="ip" value="">
     <input type="hidden" name="is_admin" value="1">
-    <button type="button" class="btn" onclick="document.getElementById('grant-admin-modal').close()">Cancel</button>
-    <button type="submit" class="btn btn-primary">Confirm Grant Admin</button>
+    <button type="button" class="btn" onclick="document.getElementById('grant-admin-modal').close()" title="Cancel admin grant">Cancel</button>
+    <button type="submit" class="btn btn-primary" title="Confirm granting admin privileges to this client">Confirm Grant Admin</button>
   </form>
 </dialog>
 <script>
