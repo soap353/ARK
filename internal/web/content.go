@@ -1143,12 +1143,13 @@ func (s *Server) getLANClient(ip string) LANClientView {
 	}
 	var canRename, banned, isAdmin int
 	_ = s.db.QueryRow(`
-		SELECT ip, COALESCE(assigned_name, ''), can_rename, banned, COALESCE(is_admin, 0), COALESCE(first_seen, ''), COALESCE(last_seen, '')
+		SELECT ip, COALESCE(assigned_name, ''), can_rename, banned, COALESCE(is_admin, 0), COALESCE(blocked_features, ''), COALESCE(first_seen, ''), COALESCE(last_seen, '')
 		FROM lan_clients WHERE ip = ?
-	`, ip).Scan(&out.IP, &out.AssignedName, &canRename, &banned, &isAdmin, &out.FirstSeen, &out.LastSeen)
+	`, ip).Scan(&out.IP, &out.AssignedName, &canRename, &banned, &isAdmin, &out.BlockedFeatures, &out.FirstSeen, &out.LastSeen)
 	out.CanRename = canRename == 1
 	out.Banned = banned == 1
 	out.IsAdmin = isAdmin == 1
+	out.BlockedCount = len(parseBlockedFeatures(out.BlockedFeatures))
 	hostIP := displayClientIP("127.0.0.1")
 	out.IsHostIP = out.IP == hostIP || out.IP == "127.0.0.1" || out.IP == "::1"
 	return out
@@ -1160,7 +1161,7 @@ func (s *Server) listAllLANClients() []LANClientView {
 	}
 	hostIP := displayClientIP("127.0.0.1")
 	rows, err := s.db.Query(`
-		SELECT ip, COALESCE(assigned_name, ''), can_rename, banned, COALESCE(is_admin, 0), COALESCE(first_seen, ''), COALESCE(last_seen, '')
+		SELECT ip, COALESCE(assigned_name, ''), can_rename, banned, COALESCE(is_admin, 0), COALESCE(blocked_features, ''), COALESCE(first_seen, ''), COALESCE(last_seen, '')
 		FROM lan_clients
 		ORDER BY last_seen DESC, ip ASC
 	`)
@@ -1172,10 +1173,11 @@ func (s *Server) listAllLANClients() []LANClientView {
 	for rows.Next() {
 		var c LANClientView
 		var canRename, banned, isAdmin int
-		if rows.Scan(&c.IP, &c.AssignedName, &canRename, &banned, &isAdmin, &c.FirstSeen, &c.LastSeen) == nil {
+		if rows.Scan(&c.IP, &c.AssignedName, &canRename, &banned, &isAdmin, &c.BlockedFeatures, &c.FirstSeen, &c.LastSeen) == nil {
 			c.CanRename = canRename == 1
 			c.Banned = banned == 1
 			c.IsAdmin = isAdmin == 1
+			c.BlockedCount = len(parseBlockedFeatures(c.BlockedFeatures))
 			c.IsHostIP = c.IP == hostIP || c.IP == "127.0.0.1" || c.IP == "::1"
 			out = append(out, c)
 		}

@@ -809,7 +809,7 @@ Only list sources in "references" when retrieved Context sources were provided a
 		systemPrompt += "\nSTRICT MODE ENABLED: Answer ONLY from the provided Context sources, attachments, or calculated values. Do NOT use outside memory or speculate. If the context does not contain the answer, say so clearly."
 	}
 	if req.ProtocolMode {
-		systemPrompt += "\nPROTOCOL MODE ENABLED: Format \"answer\" starting with a brief **Warnings / Contraindications** line (from sources if applicable), followed by numbered Markdown task list items (`- [ ] **Step 1:** ...`)."
+		systemPrompt += "\nOFFLINE EMERGENCY PROTOCOL MODE (ZERO-HALLUCINATION GROUNDING): You MUST rely EXCLUSIVELY on the provided Context sources and attachments. NEVER guess, invent, or recall dosages, drug interactions, or medical procedures from outside memory. Start \"answer\" with a brief **Warnings / Contraindications** line (from sources), followed by numbered Markdown task list items (`- [ ] **Step 1:** ...`). Every step must be backed by an entry in \"references\". If a dosage or step is missing from the local sources, state explicitly: \"Not specified in local sources — do not guess.\""
 	}
 	if req.TriageType == "pill" {
 		systemPrompt += "\nTRIAGE MODE (PILL): Prioritize exact matches on pill imprint, active/generic ingredients, dosage, boxed warnings, and contraindications from Drug Labels."
@@ -936,9 +936,12 @@ func (s *Server) handleAPIAIChat(w http.ResponseWriter, r *http.Request) {
 
 	contextText, extraToolText, candidates := s.assembleAIChatContext(r.Context(), req, historyMsgs, maxChunkRunes)
 
-	// Strict Verified Sources Only short-circuit when zero local evidence matched.
-	if req.SourcesOnly && contextText == "" && req.AttachedText == "" && extraToolText == "" {
+	// Strict Verified Sources Only / Emergency Protocol Zero-Hallucination short-circuit when zero local evidence matched.
+	if (req.SourcesOnly || req.ProtocolMode) && contextText == "" && req.AttachedText == "" && extraToolText == "" {
 		noSrcAns := "No verified local source found for this question in the selected scope."
+		if req.ProtocolMode {
+			noSrcAns = "**Emergency Protocol Mode (Zero-Hallucination Guard):** No verified local source (Library ZIM, Drug Labels, or Remedy) matched this query. Refusing to guess medical steps or dosages without a local citation. Check [Remedy & Triage](/field-guide) or index a local reference archive."
+		}
 		if req.SessionID != "" && s.db != nil {
 			_ = ai.AppendChatMessage(r.Context(), s.db, req.SessionID, "user", req.Question, strings.Join(req.AttachedNames, ", "))
 			_ = ai.AppendChatMessage(r.Context(), s.db, req.SessionID, "assistant", noSrcAns, "[]")
@@ -993,6 +996,9 @@ func (s *Server) handleAPIAIChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	answer, parsedTitle, cites, mapActions := s.parseStructuredAIResponseFull(rawAnswer, req.Question, candidates)
+	if req.ProtocolMode && len(cites) == 0 {
+		answer = "> **Unverified Protocol Warning:** The model did not cite an exact local source passage. Verify all steps and dosages directly against your local archives before acting.\n\n" + answer
+	}
 	if req.SessionID != "" && s.db != nil {
 		if isFirstTurn {
 			genTitle := ai.TitleFromQuery(req.Question, 4)

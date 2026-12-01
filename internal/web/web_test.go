@@ -158,7 +158,7 @@ func TestAppLifecycleEndpoints(t *testing.T) {
 		t.Errorf("expected installed app status 'stopped', got %s", status)
 	}
 
-	// 2. Start cyberchef -> status running and persisted auto_start = 1
+	// 2. Start cyberchef -> status running, auto_start stays 0 (all containerized apps start stopped on next Ark boot)
 	req = httptest.NewRequest(http.MethodPost, "/api/apps/start", strings.NewReader(form.Encode()))
 	req.RemoteAddr = "127.0.0.1:12345"
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -167,20 +167,20 @@ func TestAppLifecycleEndpoints(t *testing.T) {
 
 	var autoStart int
 	_ = db.QueryRow("SELECT status, COALESCE(auto_start, 0) FROM app_states WHERE id = 'cyberchef'").Scan(&status, &autoStart)
-	if status != "running" || autoStart != 1 {
-		t.Errorf("expected app status 'running' and auto_start=1, got %s, %d", status, autoStart)
+	if status != "running" || autoStart != 0 {
+		t.Errorf("expected app status 'running' and auto_start=0, got %s, %d", status, autoStart)
 	}
-	if ids := server.appsToRestore(); len(ids) != 1 || ids[0] != "cyberchef" {
-		t.Errorf("expected appsToRestore to return [cyberchef], got %v", ids)
-	}
-
-	// Simulate shutdown (runtime status becomes stopped, desired auto_start=1 remains)
-	_, _ = db.Exec(`UPDATE app_states SET status = 'stopped' WHERE status = 'running'`)
-	if ids := server.appsToRestore(); len(ids) != 1 || ids[0] != "cyberchef" {
-		t.Errorf("expected cyberchef to persist for next startup after shutdown, got %v", ids)
+	if ids := server.appsToRestore(); len(ids) != 0 {
+		t.Errorf("expected appsToRestore to return empty (apps must start off on boot), got %v", ids)
 	}
 
-	// 3. Stop cyberchef -> status stopped and persisted auto_start = 0 (must not start on next Ark boot)
+	// Simulate shutdown (runtime status becomes stopped, nothing restored on next startup)
+	_, _ = db.Exec(`UPDATE app_states SET status = 'stopped', auto_start = 0 WHERE status = 'running'`)
+	if ids := server.appsToRestore(); len(ids) != 0 {
+		t.Errorf("expected no apps restored on next startup after shutdown, got %v", ids)
+	}
+
+	// 3. Stop cyberchef -> status stopped and auto_start = 0
 	req = httptest.NewRequest(http.MethodPost, "/api/apps/stop", strings.NewReader(form.Encode()))
 	req.RemoteAddr = "127.0.0.1:12345"
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -2675,11 +2675,14 @@ func TestRemoteAccessBlocksSettingsAndSystemAndHidesCommandNav(t *testing.T) {
 		path   string
 	}{
 		{http.MethodGet, "/system"},
-		{http.MethodGet, "/settings"},
 		{http.MethodGet, "/jobs"},
 		{http.MethodPost, "/settings/general"},
 		{http.MethodPost, "/settings/ai"},
 		{http.MethodPost, "/settings/downloads"},
+		{http.MethodPost, "/settings/usb-export"},
+		{http.MethodPost, "/settings/usb-profile"},
+		{http.MethodPost, "/settings/lan-allowlist/add"},
+		{http.MethodPost, "/settings/lan-allowlist/clear"},
 		{http.MethodPost, "/settings/restart"},
 		{http.MethodPost, "/settings/shutdown"},
 		{http.MethodGet, "/api/system/runtime"},
@@ -2697,7 +2700,27 @@ func TestRemoteAccessBlocksSettingsAndSystemAndHidesCommandNav(t *testing.T) {
 		}
 	}
 
-	// Remote requests to regular pages hide the Command sidebar section and its /system + /settings links.
+	// Remote GET /settings serves ONLY the isolated client-side preferences template (zero server config leaked).
+	{
+		req := httptest.NewRequest(http.MethodGet, "/settings", nil)
+		req.RemoteAddr = "192.168.1.42:54321"
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("remote GET /settings expected 200 (client settings), got %d", w.Code)
+		}
+		body := w.Body.String()
+		if !strings.Contains(body, "This Device Settings") || !strings.Contains(body, `id="cs-theme"`) {
+			t.Errorf("remote GET /settings should render client-side preferences")
+		}
+		for _, leak := range []string{`action="/settings/general"`, `action="/settings/ai"`, `action="/settings/shutdown"`, `action="/settings/usb-export"`, "Trusted LAN Devices", "LAN Passcode / PIN"} {
+			if strings.Contains(body, leak) {
+				t.Errorf("remote GET /settings leaked host-only settings content: %q", leak)
+			}
+		}
+	}
+
+	// Remote requests to regular pages hide the Command sidebar section and /system, while exposing client /settings.
 	for _, path := range []string{"/", "/library", "/ask", "/lan-drop"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.RemoteAddr = "192.168.1.42:54321"
@@ -2707,8 +2730,11 @@ func TestRemoteAccessBlocksSettingsAndSystemAndHidesCommandNav(t *testing.T) {
 			t.Fatalf("remote GET %s expected 200, got %d", path, w.Code)
 		}
 		body := w.Body.String()
-		if strings.Contains(body, `<div class="nav-section-label">Command</div>`) || strings.Contains(body, `href="/system"`) || strings.Contains(body, `href="/settings"`) {
-			t.Errorf("remote GET %s should hide Command sidebar links (/system, /settings)", path)
+		if strings.Contains(body, `<div class="nav-section-label">Command</div>`) || strings.Contains(body, `href="/system"`) {
+			t.Errorf("remote GET %s should hide Command sidebar section and /system link", path)
+		}
+		if !strings.Contains(body, `href="/settings"`) {
+			t.Errorf("remote GET %s should show client Settings link", path)
 		}
 	}
 
@@ -4070,14 +4096,21 @@ func TestAdminIPsHostOnlyPeerDownloadAndAISettingsFix(t *testing.T) {
 	mux := http.NewServeMux()
 	_ = srv.RegisterRoutes(mux)
 
-	// 1. Non-admin remote IP cannot access /system, /settings, or see peer "Download to this computer"
-	for _, path := range []string{"/system", "/settings"} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
+	// 1. Non-admin remote IP cannot access /system or POST /settings/general, and GET /settings shows only client preferences
+	{
+		req := httptest.NewRequest(http.MethodGet, "/system", nil)
 		req.RemoteAddr = "192.168.1.50:50000"
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, req)
 		if w.Code != http.StatusForbidden {
-			t.Errorf("expected non-admin remote %s to be 403, got %d", path, w.Code)
+			t.Errorf("expected non-admin remote /system to be 403, got %d", w.Code)
+		}
+		setReq := httptest.NewRequest(http.MethodGet, "/settings", nil)
+		setReq.RemoteAddr = "192.168.1.50:50000"
+		setW := httptest.NewRecorder()
+		mux.ServeHTTP(setW, setReq)
+		if setW.Code != http.StatusOK || !strings.Contains(setW.Body.String(), "This Device Settings") || strings.Contains(setW.Body.String(), `action="/settings/general"`) {
+			t.Errorf("expected non-admin remote /settings to render client-only settings (status=%d)", setW.Code)
 		}
 	}
 	libRemote := httptest.NewRequest(http.MethodGet, "/library", nil)

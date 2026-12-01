@@ -31,21 +31,32 @@ const (
 
 var sharedHostMetricsClient = &http.Client{Timeout: 1200 * time.Millisecond}
 
-// Metrics represents a snapshot of host CPU, memory, disk, and uptime statistics.
+// BatteryInfo holds host laptop battery or UPS telemetry.
+type BatteryInfo struct {
+	Present      bool   `json:"present"`
+	Percent      int    `json:"percent"`
+	Charging     bool   `json:"charging"`
+	OnBattery    bool   `json:"on_battery"`
+	TimeLeftText string `json:"time_left_text"`
+	Source       string `json:"source"`
+}
+
+// Metrics represents a snapshot of host CPU, memory, disk, battery, and uptime statistics.
 type Metrics struct {
-	CPUPercent  float64 `json:"cpu_percent"`
-	RAMTotal    uint64  `json:"ram_total"`
-	RAMUsed     uint64  `json:"ram_used"`
-	RAMFree     uint64  `json:"ram_free"`
-	RAMPercent  float64 `json:"ram_percent"`
-	DiskTotal   uint64  `json:"disk_total"`
-	DiskUsed    uint64  `json:"disk_used"`
-	DiskFree    uint64  `json:"disk_free"`
-	DiskPercent float64 `json:"disk_percent"`
-	Uptime      uint64  `json:"uptime"`
-	Hostname    string  `json:"hostname"`
-	OS          string  `json:"os"`
-	Timestamp   int64   `json:"timestamp"`
+	CPUPercent  float64     `json:"cpu_percent"`
+	RAMTotal    uint64      `json:"ram_total"`
+	RAMUsed     uint64      `json:"ram_used"`
+	RAMFree     uint64      `json:"ram_free"`
+	RAMPercent  float64     `json:"ram_percent"`
+	DiskTotal   uint64      `json:"disk_total"`
+	DiskUsed    uint64      `json:"disk_used"`
+	DiskFree    uint64      `json:"disk_free"`
+	DiskPercent float64     `json:"disk_percent"`
+	Uptime      uint64      `json:"uptime"`
+	Hostname    string      `json:"hostname"`
+	OS          string      `json:"os"`
+	Battery     BatteryInfo `json:"battery"`
+	Timestamp   int64       `json:"timestamp"`
 }
 
 // CollectMetrics gathers current CPU, memory, disk, and host metrics.
@@ -109,6 +120,7 @@ func CollectMetrics(ctx context.Context, diskPath string) (*Metrics, error) {
 		m.DiskPercent = dUsage.UsedPercent
 	}
 
+	m.Battery = ReadBattery()
 	return m, nil
 }
 

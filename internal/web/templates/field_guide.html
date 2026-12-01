@@ -32,6 +32,16 @@
     padding-bottom: 0.45rem;
     border-bottom: 1px solid var(--color-border);
   }
+  .triage-node {
+    border: 2px solid var(--color-border);
+    border-radius: 10px;
+    padding: 0.9rem 1.05rem;
+    background: var(--color-surface);
+    position: relative;
+  }
+  .triage-node.active { border-color: var(--color-accent); box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+  .triage-node.danger { border-color: var(--color-error); background: rgba(180,45,35,0.05); }
+  .triage-arrow { text-align: center; font-size: 18px; color: var(--color-accent); line-height: 1.2; margin: 0.2rem 0; font-weight: 700; }
 </style>
 
 {{ if .FlashErr }}
@@ -40,6 +50,32 @@
 </div>
 {{ end }}
 
+<div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-bottom:0.85rem;">
+  <button type="button" id="fg-tab-remedy" class="btn btn-primary" style="min-height:36px;padding:0.25rem 0.9rem;font-size:14px;" onclick="fgShowTab('remedy')">Remedies Reference</button>
+  <button type="button" id="fg-tab-triage" class="btn" style="min-height:36px;padding:0.25rem 0.9rem;font-size:14px;" onclick="fgShowTab('triage')">Triage &amp; Trauma Flow Map</button>
+  {{ if .StandaloneAllowed }}
+  <div style="margin-left:auto;display:flex;gap:0.4rem;flex-wrap:wrap;">
+    <a href="/standalone/field-guide.html" download="ark-remedy-triage.html" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" title="Download standalone offline HTML app for this device">&#8595; Standalone</a>
+    <a href="/standalone/offline.html" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" title="Install offline PWA web apps on iPhone / iPad via Safari Add to Home Screen">iPhone Offline</a>
+  </div>
+  {{ end }}
+</div>
+
+<section id="fg-triage-panel" class="card" style="display:none;" aria-label="Triage and Trauma Flow Map">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.9rem;">
+    <div style="display:flex;gap:0.4rem;flex-wrap:wrap;" id="triage-tree-btns"></div>
+    <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+      <button type="button" id="tq-btn" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" onclick="toggleTourniquetTimer()">Tourniquet Timer: Off</button>
+      <button type="button" id="cpr-btn" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" onclick="toggleCPRMetro()">CPR 110 BPM: Off</button>
+    </div>
+  </div>
+  <div id="triage-flow-canvas" style="display:flex;flex-direction:column;gap:0.25rem;max-width:720px;margin:0 auto;"></div>
+  <div style="text-align:center;margin-top:0.85rem;">
+    <button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;" onclick="resetTriageFlow()">Restart Flow Map</button>
+  </div>
+</section>
+
+<div id="fg-remedy-panel">
 <section class="card" aria-label="Search Remedy">
   <form action="/field-guide" method="GET" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; align-items: end;">
     <div style="grid-column: span 2;">
@@ -127,8 +163,198 @@
   <p class="secondary-text">Try a broader symptom search or <a href="/field-guide" style="color: var(--color-accent);">reset filters</a>.</p>
 </div>
 {{ end }}
+</div>
 
 <p class="secondary-text" style="margin-top: 1.5rem; font-size: 13px;">
   For educational and offline preparedness reference only; seek professional medical care when available.
 </p>
+
+<script>
+(function() {
+  var TREES = {
+    bleeding: {
+      title: 'Severe Bleeding (MARCH)',
+      start: 'b1',
+      nodes: {
+        b1: { q: 'Is there life-threatening arterial/massive bleeding (spurting, pooling, soaking through clothing)?', yes: 'b2', no: 'b5', danger: true },
+        b2: { q: 'Is the wound on an arm or leg (extremity)?', yes: 'b3', no: 'b4', action: 'Expose wound immediately.' },
+        b3: { action: 'Apply tourniquet 2–3 inches above wound (not over a joint). Tighten until bright-red bleeding stops. Start Tourniquet Timer above and write time on forehead/tape.', next: 'b6', danger: true },
+        b4: { action: 'Junctional/torso wound: pack wound tightly with hemostatic or clean gauze, apply firm direct pressure for 3+ minutes, then wrap with pressure bandage.', next: 'b6', danger: true },
+        b5: { action: 'Apply direct pressure with clean gauze, elevate if comfortable, and secure a pressure dressing. Recheck for soak-through.', next: 'b6' },
+        b6: { q: 'Is the casualty showing signs of shock (pale/cool skin, rapid pulse, confusion, shivering)?', yes: 'b7', no: 'b8' },
+        b7: { action: 'Lay flat, insulate from cold ground, cover with blanket/tarp, keep airway clear. Do NOT give fluids by mouth if unconscious or abdominal trauma suspected. Evacuate urgently.', danger: true },
+        b8: { action: 'Monitor breathing, pulse, and bleeding site every 5 minutes. Keep casualty warm and calm.' }
+      }
+    },
+    airway: {
+      title: 'Unresponsive / Airway & CPR',
+      start: 'a1',
+      nodes: {
+        a1: { q: 'Scene safe? Tap shoulders and shout — does the person respond?', yes: 'a2', no: 'a3' },
+        a2: { action: 'Person is responsive: check for bleeding, pain, or difficulty breathing. Place in position of comfort and monitor.' },
+        a3: { q: 'Open airway (head-tilt chin-lift; jaw-thrust if neck injury suspected). Are they breathing normally for 10 seconds?', yes: 'a4', no: 'a5', danger: true },
+        a4: { action: 'Place in Recovery Position (on side, top knee bent, head tilted slightly down so fluids drain). Monitor breathing continuously.' },
+        a5: { action: 'Start CPR immediately: hard & fast center of chest (2 inches deep, 100–120 BPM — use CPR Metronome above). 30 compressions : 2 rescue breaths (or continuous hands-only).', next: 'a6', danger: true },
+        a6: { q: 'Did normal breathing or movement return?', yes: 'a4', no: 'a5' }
+      }
+    },
+    hypothermia: {
+      title: 'Hypothermia',
+      start: 'h1',
+      nodes: {
+        h1: { q: 'Is the person shivering vigorously and alert/coherent?', yes: 'h2', no: 'h3' },
+        h2: { action: 'Mild hypothermia: move out of wind/wet, remove wet clothes, insulate from ground, cover head, give warm sweet drinks and high-calorie food.' },
+        h3: { q: 'Is the person confused, slurring speech, drowsy, or has shivering STOPPED?', yes: 'h4', no: 'h2', danger: true },
+        h4: { action: 'Moderate/Severe hypothermia: handle GENTLY (rough movement can trigger cardiac arrest). Keep horizontal, wrap in vapor barrier + dry insulation, place warm (not hot) packs on armpits/groin/neck ONLY. Do not rub limbs or give alcohol.', danger: true }
+      }
+    },
+    heat: {
+      title: 'Heatstroke & Dehydration',
+      start: 'ht1',
+      nodes: {
+        ht1: { q: 'Is there confusion, fainting, seizure, slurred speech, or hot skin?', yes: 'ht2', no: 'ht3', danger: true },
+        ht2: { action: 'HEATSTROKE EMERGENCY: Cool immediately! Move to shade, remove excess clothing, douse with cold water + fan continuously, place ice/cold wet cloths on neck, armpits, and groin. Do NOT force fluids if altered.', danger: true },
+        ht3: { action: 'Heat exhaustion / dehydration: move to shade, loosen clothes, cool with wet cloths, and sip Oral Rehydration Solution (ORS): 1 L clean water + 6 level tsp sugar + 1/2 level tsp salt.' }
+      }
+    },
+    burns: {
+      title: 'Thermal & Chemical Burns',
+      start: 'bn1',
+      nodes: {
+        bn1: { q: 'Is it a chemical burn (acid, alkali, bleach, fuel)?', yes: 'bn2', no: 'bn3' },
+        bn2: { action: 'Brush off dry powder first, remove contaminated clothing/jewelry, flush continuously with clean cool water for 20+ minutes.', next: 'bn5', danger: true },
+        bn3: { action: 'Cool thermal burn under cool (not ice-cold) running water for 10–20 minutes. Remove rings/watches before swelling.', next: 'bn4' },
+        bn4: { q: 'Are there burns to face/airway, circumferential limb/chest burns, or >10% body area?', yes: 'bn5', no: 'bn6', danger: true },
+        bn5: { action: 'High-priority burn: cover loosely with clean cling wrap or sterile non-stick dressing, keep warm to prevent hypothermia, hydrate orally if alert, evacuate.', danger: true },
+        bn6: { action: 'Do NOT pop blisters or apply butter/oils. Cover loosely with clean dry non-stick gauze and monitor for redness/pus.' }
+      }
+    }
+  };
+
+  var activeTreeKey = 'bleeding';
+  var path = [];
+  window.fgShowTab = function(tab) {
+    var r = document.getElementById('fg-remedy-panel');
+    var t = document.getElementById('fg-triage-panel');
+    var br = document.getElementById('fg-tab-remedy');
+    var bt = document.getElementById('fg-tab-triage');
+    if (!r || !t) return;
+    r.style.display = tab === 'remedy' ? 'block' : 'none';
+    t.style.display = tab === 'triage' ? 'block' : 'none';
+    if (br) br.className = 'btn ' + (tab === 'remedy' ? 'btn-primary' : '');
+    if (bt) bt.className = 'btn ' + (tab === 'triage' ? 'btn-primary' : '');
+    if (tab === 'triage') renderFlow();
+  };
+
+  function selectTree(k) {
+    activeTreeKey = k;
+    path = [{ id: TREES[k].start, choice: null }];
+    renderButtons();
+    renderFlow();
+  }
+  window.resetTriageFlow = function() { selectTree(activeTreeKey); };
+
+  function renderButtons() {
+    var wrap = document.getElementById('triage-tree-btns');
+    if (!wrap) return;
+    wrap.innerHTML = Object.keys(TREES).map(function(k) {
+      var cls = k === activeTreeKey ? 'btn btn-primary' : 'btn';
+      return '<button type="button" class="' + cls + '" style="min-height:32px;padding:0.2rem 0.65rem;font-size:12.5px;" onclick="window._fgSelectTree(\'' + k + '\')">' + TREES[k].title + '</button>';
+    }).join('');
+  }
+  window._fgSelectTree = selectTree;
+  window._fgChoose = function(stepIdx, label, nextId) {
+    path = path.slice(0, stepIdx + 1);
+    path[stepIdx].choice = label;
+    if (nextId && TREES[activeTreeKey].nodes[nextId]) {
+      path.push({ id: nextId, choice: null });
+    }
+    renderFlow();
+  };
+
+  function renderFlow() {
+    var box = document.getElementById('triage-flow-canvas');
+    if (!box) return;
+    var tree = TREES[activeTreeKey];
+    if (!path.length) path = [{ id: tree.start, choice: null }];
+    var html = '';
+    path.forEach(function(step, idx) {
+      var nd = tree.nodes[step.id];
+      if (!nd) return;
+      if (idx > 0) {
+        html += '<div class="triage-arrow">&darr; <span style="font-size:12px;font-weight:600;color:var(--color-text-secondary);">' + (path[idx - 1].choice || 'Next') + '</span></div>';
+      }
+      var isLast = idx === path.length - 1;
+      var cls = 'triage-node' + (isLast ? ' active' : '') + (nd.danger ? ' danger' : '');
+      html += '<div class="' + cls + '">';
+      if (nd.action) {
+        html += '<div style="font-size:14.5px;font-weight:600;margin-bottom:' + (nd.q || nd.next ? '0.55rem' : '0') + ';">' + nd.action + '</div>';
+      }
+      if (nd.q) {
+        html += '<div style="font-size:14.5px;margin-bottom:0.65rem;">' + nd.q + '</div>';
+        html += '<div style="display:flex;gap:0.5rem;flex-wrap:wrap;">';
+        html += '<button type="button" class="btn ' + (step.choice === 'YES' ? 'btn-primary' : '') + '" style="min-height:34px;padding:0.2rem 0.9rem;font-size:13px;" onclick="window._fgChoose(' + idx + ',\'YES\',\'' + nd.yes + '\')">YES</button>';
+        html += '<button type="button" class="btn ' + (step.choice === 'NO' ? 'btn-primary' : '') + '" style="min-height:34px;padding:0.2rem 0.9rem;font-size:13px;" onclick="window._fgChoose(' + idx + ',\'NO\',\'' + nd.no + '\')">NO</button>';
+        html += '</div>';
+      } else if (nd.next && isLast) {
+        html += '<button type="button" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.9rem;font-size:13px;" onclick="window._fgChoose(' + idx + ',\'Continue\',\'' + nd.next + '\')">Next Step &rarr;</button>';
+      }
+      html += '</div>';
+    });
+    box.innerHTML = html;
+  }
+
+  var tqStart = 0, tqInt = null;
+  window.toggleTourniquetTimer = function() {
+    var b = document.getElementById('tq-btn');
+    if (tqInt) {
+      clearInterval(tqInt); tqInt = null; tqStart = 0;
+      if (b) { b.textContent = 'Tourniquet Timer: Off'; b.className = 'btn'; }
+      return;
+    }
+    tqStart = Date.now();
+    var stamped = new Date(tqStart).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (b) b.className = 'btn btn-danger';
+    function tick() {
+      var s = Math.floor((Date.now() - tqStart) / 1000);
+      var m = Math.floor(s / 60), r = s % 60;
+      if (b) b.textContent = 'TQ ' + stamped + ' (' + m + 'm ' + (r < 10 ? '0' : '') + r + 's)';
+    }
+    tick();
+    tqInt = setInterval(tick, 1000);
+  };
+
+  var cprInt = null, cprCtx = null;
+  window.toggleCPRMetro = function() {
+    var b = document.getElementById('cpr-btn');
+    if (cprInt) {
+      clearInterval(cprInt); cprInt = null;
+      if (b) { b.textContent = 'CPR 110 BPM: Off'; b.className = 'btn'; }
+      return;
+    }
+    if (!cprCtx && (window.AudioContext || window.webkitAudioContext)) {
+      cprCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (cprCtx && cprCtx.state === 'suspended') cprCtx.resume();
+    var beat = 0;
+    if (b) b.className = 'btn btn-primary';
+    function pulse() {
+      beat = (beat % 30) + 1;
+      if (b) b.textContent = 'CPR: ' + beat + '/30 (110 BPM)';
+      if (cprCtx) {
+        var o = cprCtx.createOscillator(), g = cprCtx.createGain();
+        o.frequency.value = beat === 1 ? 880 : 620;
+        g.gain.value = 0.16;
+        o.connect(g); g.connect(cprCtx.destination);
+        o.start(); o.stop(cprCtx.currentTime + 0.06);
+      }
+    }
+    pulse();
+    cprInt = setInterval(pulse, Math.round(60000 / 110));
+  };
+
+  renderButtons();
+  selectTree('bleeding');
+})();
+</script>
 {{ end }}

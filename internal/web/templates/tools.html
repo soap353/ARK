@@ -5,8 +5,8 @@
       <h1 style="margin:0;">Field &amp; Reference Calculators</h1>
       <p class="secondary-text" style="margin:0.3rem 0 0;">Instant calculators for graphing, medical dosing, solar/battery sizing, RF antennas, coordinates, unit conversions, and real-time celestial tracking.</p>
     </div>
-    <div id="calc-tabs" data-session-token="{{ .SessionToken }}" style="min-width:240px;">
-      <select id="calc-select" class="form-control" aria-label="Select calculator" title="Select calculator tool" onchange="showCalcTab(this.value)">
+    <div id="calc-tabs" data-session-token="{{ .SessionToken }}" style="min-width:240px;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+      <select id="calc-select" class="form-control" aria-label="Select calculator" title="Select calculator tool" style="flex:1;min-width:200px;" onchange="showCalcTab(this.value)">
         <option value="graph" selected>Graphing Calculator</option>
         <option value="dosage">Dosage</option>
         <option value="solar">Solar &amp; Battery</option>
@@ -14,7 +14,12 @@
         <option value="coords">Coordinates &amp; Bearing</option>
         <option value="units">Unit Converter</option>
         <option value="celestial">Celestial &amp; Stars</option>
+        <option value="morse">Morse, NATO &amp; Signals</option>
       </select>
+      {{ if .StandaloneAllowed }}
+      <a href="/standalone/tools.html" download="ark-calculators.html" class="btn" style="min-height:38px;padding:0.25rem 0.75rem;font-size:13px;white-space:nowrap;" title="Download standalone offline Calculators &amp; Morse HTML app">&#8595; Standalone</a>
+      <a href="/standalone/offline.html" class="btn" style="min-height:38px;padding:0.25rem 0.75rem;font-size:13px;white-space:nowrap;" title="Install offline PWA web apps on iPhone / iPad via Safari Add to Home Screen">iPhone Offline</a>
+      {{ end }}
     </div>
   </div>
 </div>
@@ -395,6 +400,220 @@
     </div>
   </div>
 </div>
+
+<!-- 7. Morse Code, NATO Phonetic & Signal Mirror / Whistle Trainer -->
+<div id="tab-morse" class="card calc-panel" style="display:none;">
+  <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;margin-bottom:0.9rem;">
+    <button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.65rem;font-size:12.5px;" onclick="morsePreset('SOS')">SOS</button>
+    <button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.65rem;font-size:12.5px;" onclick="morsePreset('MAYDAY')">MAYDAY</button>
+    <button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.65rem;font-size:12.5px;" onclick="morsePreset('NEED WATER')">NEED WATER</button>
+    <button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.65rem;font-size:12.5px;" onclick="morsePreset('ALL OK')">ALL OK</button>
+    <div style="margin-left:auto;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+      <label class="secondary-text" style="font-size:13px;">WPM: <strong id="morse-wpm-lbl" class="tabular">12</strong>
+        <input id="morse-wpm" type="range" min="5" max="25" value="12" style="width:90px;vertical-align:middle;" oninput="document.getElementById('morse-wpm-lbl').textContent=this.value">
+      </label>
+      <button type="button" id="morse-play-btn" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.85rem;font-size:13px;" onclick="morseTogglePlay()">Play Audio + Flash</button>
+      <button type="button" id="morse-key-btn" class="btn" style="min-height:34px;padding:0.2rem 0.85rem;font-size:13px;user-select:none;" title="Hold short (&lt;200ms) for dot, longer for dash" onpointerdown="morseKeyDown(event)" onpointerup="morseKeyUp(event)" onpointerleave="morseKeyUp(event)">Tap Keyer</button>
+    </div>
+  </div>
+
+  <div id="morse-lamp" style="height:26px;border-radius:8px;background:#141816;border:1px solid var(--color-border);margin-bottom:0.9rem;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#889991;letter-spacing:0.08em;transition:background 0.04s;">SIGNAL LAMP IDLE</div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;">
+    <div class="form-group" style="margin:0;">
+      <label class="form-label" for="morse-text">Plain Text</label>
+      <textarea id="morse-text" class="form-control" rows="3" placeholder="Type message (e.g. SOS)..." oninput="morseFromText()">SOS</textarea>
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label class="form-label" for="morse-code">Morse Code (<code>.</code> dot, <code>-</code> dash, <code>/</code> word gap)</label>
+      <textarea id="morse-code" class="form-control tabular" rows="3" placeholder="... --- ..." oninput="morseFromCode()">... --- ...</textarea>
+    </div>
+  </div>
+
+  <div style="margin-top:0.85rem;padding:0.85rem 1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);">
+    <div class="secondary-text" style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.3rem;">NATO Phonetic Spelling</div>
+    <div id="morse-nato" style="font-size:14.5px;font-weight:600;line-height:1.6;">Sierra &middot; Oscar &middot; Sierra</div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;margin-top:1rem;">
+    <div style="padding:0.95rem 1rem;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface);">
+      <h3 style="margin:0 0 0.5rem;font-size:15px;">Whistle &amp; Ground-to-Air Signals</h3>
+      <div style="font-size:13.5px;line-height:1.65;">
+        <div><strong>1 Blast:</strong> "Where are you?" / Acknowledge</div>
+        <div><strong>2 Blasts:</strong> "Come to me"</div>
+        <div><strong>3 Blasts (pause, repeat):</strong> Universal Distress / SOS</div>
+        <div style="margin-top:0.4rem;padding-top:0.4rem;border-top:1px solid var(--color-border);"><strong>Ground-to-Air Panels:</strong> <code>V</code> = Need assistance &middot; <code>X</code> = Need medical &middot; <code>N</code> = No &middot; <code>Y</code> = Yes &middot; <code>&rarr;</code> = Moving this way</div>
+      </div>
+    </div>
+    <div style="padding:0.95rem 1rem;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface);">
+      <h3 style="margin:0 0 0.5rem;font-size:15px;">Signal Mirror Aiming</h3>
+      <ol style="margin:0;padding-left:1.2rem;font-size:13.5px;line-height:1.6;">
+        <li>Reflect sunlight onto your free hand or ground near you.</li>
+        <li>Form a "V" with two fingers and hold them toward the target.</li>
+        <li>Bring the reflected spot up onto your V-fingers, then sweep slightly across the target in 3-flash SOS bursts.</li>
+      </ol>
+    </div>
+  </div>
+
+  <details style="margin-top:0.9rem;">
+    <summary style="cursor:pointer;font-weight:600;font-size:14px;">A&ndash;Z &amp; 0&ndash;9 Morse + NATO Reference Chart</summary>
+    <div id="morse-ref-grid" class="tabular" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:0.4rem;margin-top:0.65rem;font-size:12.5px;"></div>
+  </details>
+</div>
+
+<script>
+(function() {
+  var MORSE = {
+    A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',
+    N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..',
+    '0':'-----','1':'.----','2':'..---','3':'...--','4':'....-','5':'.....','6':'-....','7':'--...','8':'---..','9':'----.'
+  };
+  var NATO = {
+    A:'Alpha',B:'Bravo',C:'Charlie',D:'Delta',E:'Echo',F:'Foxtrot',G:'Golf',H:'Hotel',I:'India',J:'Juliett',
+    K:'Kilo',L:'Lima',M:'Mike',N:'November',O:'Oscar',P:'Papa',Q:'Quebec',R:'Romeo',S:'Sierra',T:'Tango',
+    U:'Uniform',V:'Victor',W:'Whiskey',X:'X-ray',Y:'Yankee',Z:'Zulu',
+    '0':'Zero','1':'One','2':'Two','3':'Three','4':'Four','5':'Five','6':'Six','7':'Seven','8':'Eight','9':'Niner'
+  };
+  var REV = {};
+  Object.keys(MORSE).forEach(function(k) { REV[MORSE[k]] = k; });
+
+  function renderNato(txt) {
+    var out = document.getElementById('morse-nato');
+    if (!out) return;
+    var words = txt.toUpperCase().split(/\s+/).filter(Boolean).map(function(w) {
+      return w.split('').map(function(ch) { return NATO[ch] || ch; }).join(' · ');
+    });
+    out.textContent = words.length ? words.join('  /  ') : '—';
+  }
+  window.morseFromText = function() {
+    var tEl = document.getElementById('morse-text');
+    var cEl = document.getElementById('morse-code');
+    if (!tEl || !cEl) return;
+    var words = tEl.value.toUpperCase().trim().split(/\s+/).filter(Boolean);
+    var encoded = words.map(function(w) {
+      return w.split('').map(function(ch) { return MORSE[ch] || ''; }).filter(Boolean).join(' ');
+    }).join(' / ');
+    cEl.value = encoded;
+    renderNato(tEl.value);
+  };
+  window.morseFromCode = function() {
+    var tEl = document.getElementById('morse-text');
+    var cEl = document.getElementById('morse-code');
+    if (!tEl || !cEl) return;
+    var words = cEl.value.trim().split(/\s*\/\s*/).map(function(w) {
+      return w.trim().split(/\s+/).map(function(tok) { return REV[tok] || ''; }).join('');
+    });
+    tEl.value = words.join(' ');
+    renderNato(tEl.value);
+  };
+  window.morsePreset = function(txt) {
+    var tEl = document.getElementById('morse-text');
+    if (tEl) { tEl.value = txt; window.morseFromText(); }
+  };
+
+  var audioCtx = null, playTimer = null, playing = false;
+  function getAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+  function setLamp(on) {
+    var lamp = document.getElementById('morse-lamp');
+    if (!lamp) return;
+    lamp.style.background = on ? '#F5B700' : '#141816';
+    lamp.style.color = on ? '#111' : '#889991';
+    lamp.textContent = on ? 'TRANSMITTING' : 'SIGNAL LAMP IDLE';
+  }
+  function beep(ms) {
+    var ctx = getAudio();
+    if (!ctx) return;
+    var osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = 'sine'; osc.frequency.value = 650;
+    gain.gain.setValueAtTime(0.18, ctx.currentTime);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + ms / 1000);
+  }
+  function stopPlay() {
+    playing = false;
+    if (playTimer) { clearTimeout(playTimer); playTimer = null; }
+    setLamp(false);
+    var b = document.getElementById('morse-play-btn');
+    if (b) b.textContent = 'Play Audio + Flash';
+  }
+  window.morseTogglePlay = function() {
+    if (playing) { stopPlay(); return; }
+    var code = (document.getElementById('morse-code') || {}).value || '';
+    if (!code.trim()) return;
+    var wpm = parseInt((document.getElementById('morse-wpm') || {}).value || '12', 10) || 12;
+    var unit = Math.round(1200 / wpm);
+    var events = [];
+    for (var i = 0; i < code.length; i++) {
+      var ch = code[i];
+      if (ch === '.') { events.push({ on: true, ms: unit }); events.push({ on: false, ms: unit }); }
+      else if (ch === '-') { events.push({ on: true, ms: unit * 3 }); events.push({ on: false, ms: unit }); }
+      else if (ch === ' ') { events.push({ on: false, ms: unit * 2 }); }
+      else if (ch === '/') { events.push({ on: false, ms: unit * 4 }); }
+    }
+    playing = true;
+    var b = document.getElementById('morse-play-btn');
+    if (b) b.textContent = 'Stop';
+    var idx = 0;
+    function step() {
+      if (!playing || idx >= events.length) { stopPlay(); return; }
+      var ev = events[idx++];
+      setLamp(ev.on);
+      if (ev.on) beep(ev.ms);
+      playTimer = setTimeout(step, ev.ms);
+    }
+    step();
+  };
+
+  var keyDownAt = 0, keyGapTimer = null, keyOsc = null;
+  window.morseKeyDown = function(ev) {
+    if (ev) ev.preventDefault();
+    if (keyDownAt) return;
+    if (keyGapTimer) { clearTimeout(keyGapTimer); keyGapTimer = null; }
+    keyDownAt = Date.now();
+    setLamp(true);
+    var ctx = getAudio();
+    if (ctx) {
+      var osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = 'sine'; osc.frequency.value = 650;
+      gain.gain.value = 0.18;
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start();
+      keyOsc = osc;
+    }
+  };
+  window.morseKeyUp = function() {
+    if (!keyDownAt) return;
+    var dur = Date.now() - keyDownAt;
+    keyDownAt = 0;
+    setLamp(false);
+    if (keyOsc) { try { keyOsc.stop(); } catch (_) {} keyOsc = null; }
+    var cEl = document.getElementById('morse-code');
+    if (!cEl) return;
+    cEl.value = (cEl.value || '') + (dur < 210 ? '.' : '-');
+    window.morseFromCode();
+    keyGapTimer = setTimeout(function() {
+      if (cEl.value && !cEl.value.endsWith(' ')) cEl.value += ' ';
+      window.morseFromCode();
+    }, 480);
+  };
+
+  document.addEventListener('DOMContentLoaded', function() {
+    var grid = document.getElementById('morse-ref-grid');
+    if (grid) {
+      grid.innerHTML = Object.keys(MORSE).map(function(k) {
+        return '<div style="padding:0.3rem 0.5rem;border:1px solid var(--color-border);border-radius:6px;background:var(--color-bg);"><strong>' + k + '</strong> ' + NATO[k] + ' <code style="float:right;">' + MORSE[k] + '</code></div>';
+      }).join('');
+    }
+  });
+})();
+</script>
 
 <script>
 var ARK_CALC_TAB_KEY = 'ark_tools_active_tab';

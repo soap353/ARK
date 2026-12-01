@@ -33,20 +33,18 @@
         <option value="921600">921600</option>
       </select>
     </div>
-    {{ if .IsHost }}
-    <button type="button" id="mesh-btn-usb" class="btn btn-primary" title="Connect to a LoRa radio plugged into this computer via Web Serial USB" style="min-height:38px;padding:0.3rem 0.9rem;font-size:14px;" onclick="meshConnectUSB()">Connect USB</button>
-    <button type="button" id="mesh-btn-ble" class="btn btn-primary" title="Connect wirelessly to a nearby LoRa radio over Bluetooth LE" style="min-height:38px;padding:0.3rem 0.9rem;font-size:14px;" onclick="meshConnectBLE()">Connect Bluetooth</button>
+    <button type="button" id="mesh-btn-usb" class="btn btn-primary" title="Connect to a LoRa radio plugged into this device via Web Serial USB" style="min-height:38px;padding:0.3rem 0.9rem;font-size:14px;" onclick="meshConnectUSB()">Connect USB</button>
+    <button type="button" id="mesh-btn-ble" class="btn btn-primary" title="Connect wirelessly to a nearby LoRa radio paired to this device over Bluetooth LE" style="min-height:38px;padding:0.3rem 0.9rem;font-size:14px;" onclick="meshConnectBLE()">Connect Bluetooth</button>
     <button type="button" id="mesh-btn-disc" class="btn" title="Disconnect from the currently connected LoRa radio" style="min-height:38px;padding:0.3rem 0.85rem;font-size:14px;display:none;" onclick="meshDisconnect()">Disconnect</button>
     <button type="button" id="mesh-btn-sync" class="btn" title="Request the latest node database, channels, and settings from the connected radio" style="min-height:38px;padding:0.3rem 0.85rem;font-size:14px;display:none;" onclick="meshRequestConfig()">Sync Nodes</button>
     <button type="button" id="mesh-btn-pos" class="btn" title="Broadcast your current GPS coordinates to the mesh" style="min-height:38px;padding:0.3rem 0.85rem;font-size:14px;display:none;" onclick="meshSharePosition()">Share My Position</button>
     <button type="button" id="mesh-btn-settings" class="btn" title="Open firmware-specific settings and maintenance controls for the connected node" style="min-height:38px;padding:0.3rem 0.85rem;font-size:14px;display:none;" onclick="meshOpenSettingsModal()">Settings</button>
-    {{ else if .IsLocal }}
-    <span class="secondary-text" style="font-size:13px;padding:0.4rem 0;">Admin relay — messages queue for the host computer's connected radio.</span>
-    {{ else }}
-    <span class="secondary-text" style="font-size:13px;padding:0.4rem 0;">Read-only LAN view — connect radios &amp; transmit from the host computer.</span>
-    {{ end }}
     <div style="margin-left:auto;display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
       <a href="/maps?focus=mesh" class="btn" title="Open the offline map focused on the densest cluster of GPS-located mesh nodes" style="min-height:38px;padding:0.3rem 0.8rem;font-size:13px;">Mesh Map</a>
+      {{ if .StandaloneAllowed }}
+      <a href="/standalone/lora.html" download="ark-lora-radio.html" class="btn" title="Download standalone offline LoRa Radio HTML app to use without Ark" style="min-height:38px;padding:0.3rem 0.8rem;font-size:13px;">&#8595; Standalone</a>
+      <a href="/standalone/offline.html" class="btn" title="Install offline PWA web apps on iPhone / iPad via Safari Add to Home Screen" style="min-height:38px;padding:0.3rem 0.8rem;font-size:13px;">iPhone Offline</a>
+      {{ end }}
       {{ if .IsLocal }}
       <select id="mesh-export-sel" class="form-control" title="Download saved mesh messages, discovered nodes, or GPX trails" style="min-height:38px;padding:0.3rem 0.6rem;font-size:13px;width:auto;" onchange="if(this.value){window.location=this.value;this.value='';}">
         <option value="">Export...</option>
@@ -87,9 +85,17 @@
       <div class="secondary-text" style="font-size:13px;text-align:center;padding:2rem 0.5rem;">No mesh messages yet. Connect a radio via USB or Bluetooth to start receiving.</div>
     </div>
 
-    {{ if .IsLocal }}
     <form id="mesh-tx-form" onsubmit="meshSendMessage(event)" style="display:flex;flex-direction:column;gap:0.6rem;">
       <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:flex-end;">
+        <div>
+          <label for="mesh-tx-via" class="form-label" style="font-size:12px;margin-bottom:0.2rem;">Send Via</label>
+          <select id="mesh-tx-via" class="form-control" title="Choose whether to transmit through the radio paired to this device or relay via the Ark host radio" aria-label="Send via radio" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;width:auto;">
+            <option value="device">This Device's Radio</option>
+            {{ if and .IsLocal (not .IsHost) }}
+            <option value="host">Ark Host Radio</option>
+            {{ end }}
+          </select>
+        </div>
         <div>
           <label for="mesh-tx-ch" class="form-label" style="font-size:12px;margin-bottom:0.2rem;">Channel</label>
           <select id="mesh-tx-ch" class="form-control" title="Choose the mesh channel slot (0 is the primary channel)" aria-label="Channel" style="min-height:38px;padding:0.3rem 0.65rem;font-size:14px;width:auto;">
@@ -109,14 +115,18 @@
             <option value="^all" selected>^all (Everyone)</option>
           </select>
         </div>
+        {{ if .IsLocal }}
+        <label style="display:inline-flex;align-items:center;gap:0.3rem;font-size:12.5px;padding-bottom:0.45rem;cursor:pointer;" title="Keep messages from this device's radio local to your browser instead of saving to Ark's shared feed">
+          <input type="checkbox" id="mesh-local-only" onchange="if(window.ArkMesh)window.ArkMesh.setLocalOnly(this.checked)"> Local-only
+        </label>
+        {{ end }}
         <span id="mesh-byte-counter" class="secondary-text tabular" title="Current UTF-8 byte count versus the maximum LoRa payload size for this protocol" style="font-size:12px;padding-bottom:0.45rem;">0 / 228 B</span>
       </div>
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
         <input type="text" id="mesh-tx-body" class="form-control" title="Type a text message (or raw AT command in Generic mode) to transmit over LoRa" placeholder="Type LoRa message or AT command..." required style="flex:1;min-width:180px;min-height:40px;padding:0.35rem 0.7rem;font-size:14px;">
-        <button type="submit" id="mesh-tx-btn" class="btn btn-primary" title="Transmit this message over the connected LoRa radio" style="min-height:40px;padding:0.35rem 1.1rem;font-size:14px;">Send</button>
+        <button type="submit" id="mesh-tx-btn" class="btn btn-primary" title="Transmit this message over the selected LoRa radio" style="min-height:40px;padding:0.35rem 1.1rem;font-size:14px;">Send</button>
       </div>
     </form>
-    {{ end }}
   </div>
 
   <!-- Discovered Nodes Panel -->
@@ -209,6 +219,18 @@
   <summary style="cursor:pointer;font-weight:700;font-size:15px;">Raw Radio Packet &amp; Serial Console</summary>
   <pre id="mesh-raw-console" style="margin:0.75rem 0 0;padding:0.75rem;max-height:220px;overflow:auto;background:#12201A;color:#DCE8E1;border-radius:6px;font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-all;">[Console ready — connect a USB or Bluetooth LoRa device]</pre>
 </details>
+
+<!-- Environment & Telemetry Sensors (shown only when at least one node reports sensor data) -->
+<section id="mesh-sensors-card" class="card" style="display:none;margin-top:0.25rem;" aria-label="LoRa Environment Sensors">
+  <div class="card-header" style="margin-bottom:0.75rem;display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+    <div>
+      <h2 style="margin:0;font-size:19px;">Environment &amp; Telemetry Sensors</h2>
+      <div class="secondary-text" style="font-size:12.5px;">Live readings from connected and mesh radios with onboard sensors</div>
+    </div>
+    <button type="button" id="mesh-sensor-unit-btn" class="btn" title="Switch temperature display between Celsius and Fahrenheit" style="min-height:32px;padding:0.15rem 0.7rem;font-size:12.5px;" onclick="meshToggleTempUnit()">&deg;C / &deg;F</button>
+  </div>
+  <div id="mesh-sensors-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0.85rem;"></div>
+</section>
 
 <!-- Node Health History Modal -->
 <dialog id="mesh-node-modal" class="app-modal" style="padding:1.25rem 1.4rem;max-width:600px;">
@@ -513,6 +535,19 @@
     Promise.all([pMain, pThreads]).then(function(res) {
       var data = res[0], all = res[1] || res[0];
       if (!data || !data.ok) return;
+      var eng = getEng();
+      if (eng && eng.state) {
+        if (eng.state.localMessages && eng.state.localMessages.length) {
+          data.messages = eng.state.localMessages.concat(data.messages || []);
+          if (all && all !== data) all.messages = eng.state.localMessages.concat(all.messages || []);
+        }
+        if (eng.state.localNodes) {
+          var byId = {};
+          (data.nodes || []).forEach(function(n) { byId[n.node_id] = n; });
+          Object.keys(eng.state.localNodes).forEach(function(k) { byId[k] = Object.assign({}, byId[k] || {}, eng.state.localNodes[k]); });
+          data.nodes = Object.keys(byId).map(function(k) { return byId[k]; });
+        }
+      }
       lastState = data;
       var ub = document.getElementById('mesh-unread-badge');
       if (ub) {
@@ -523,7 +558,101 @@
       renderThreads((all && all.messages) || data.messages);
       renderMessages(data.messages);
       renderNodes();
+      renderSensors();
     }).catch(function() {});
+  }
+
+  var useFahrenheit = false;
+  try { useFahrenheit = localStorage.getItem('ark_mesh_temp_f') === '1'; } catch (_) {}
+  window.meshToggleTempUnit = function() {
+    useFahrenheit = !useFahrenheit;
+    try { localStorage.setItem('ark_mesh_temp_f', useFahrenheit ? '1' : '0'); } catch (_) {}
+    renderSensors();
+  };
+
+  function fmtTemp(c) {
+    if (useFahrenheit) return ((c * 9 / 5) + 32).toFixed(1) + ' \u00b0F';
+    return Number(c).toFixed(1) + ' \u00b0C';
+  }
+
+  function renderSensors() {
+    var card = document.getElementById('mesh-sensors-card');
+    var grid = document.getElementById('mesh-sensors-grid');
+    if (!card || !grid) return;
+    var eng = getEng();
+    var myId = (eng && eng.state && eng.state.myNodeNum) ? eng.fmtNodeID(eng.state.myNodeNum) : '';
+    var nodes = (lastState && lastState.nodes) || [];
+    var withSensors = [];
+    nodes.forEach(function(n) {
+      var s = {};
+      if (n.sensors_json) {
+        try { s = JSON.parse(n.sensors_json) || {}; } catch (_) {}
+      }
+      if (n.temp != null && s.temp == null) s.temp = n.temp;
+      if (n.humidity != null && s.humidity == null) s.humidity = n.humidity;
+      if (n.pressure != null && s.pressure == null) s.pressure = n.pressure;
+      var keys = Object.keys(s);
+      if (keys.length > 0) {
+        withSensors.push({ node: n, sensors: s, isSelf: myId && n.node_id === myId });
+      }
+    });
+    if (!withSensors.length) {
+      card.style.display = 'none';
+      return;
+    }
+    withSensors.sort(function(a, b) {
+      if (a.isSelf !== b.isSelf) return a.isSelf ? -1 : 1;
+      return String(b.node.last_heard || '').localeCompare(String(a.node.last_heard || ''));
+    });
+    var unitBtn = document.getElementById('mesh-sensor-unit-btn');
+    if (unitBtn) unitBtn.textContent = useFahrenheit ? 'Showing \u00b0F (switch to \u00b0C)' : 'Showing \u00b0C (switch to \u00b0F)';
+    var defs = [
+      ['temp', 'Temperature', function(v){ return fmtTemp(v); }],
+      ['humidity', 'Humidity', function(v){ return Number(v).toFixed(1) + '%'; }],
+      ['pressure', 'Barometer', function(v){ return Number(v).toFixed(1) + ' hPa'; }],
+      ['iaq', 'Air Quality (IAQ)', function(v){ return String(v); }],
+      ['co2', 'CO\u2082', function(v){ return v + ' ppm'; }],
+      ['pm25', 'PM2.5', function(v){ return v + ' \u00b5g/m\u00b3'; }],
+      ['pm10', 'PM1.0', function(v){ return v + ' \u00b5g/m\u00b3'; }],
+      ['pm100', 'PM10', function(v){ return v + ' \u00b5g/m\u00b3'; }],
+      ['gas_resistance', 'Gas Resistance', function(v){ return v + ' M\u03a9'; }],
+      ['lux', 'Light', function(v){ return v + ' lux'; }],
+      ['uv_lux', 'UV Light', function(v){ return v + ' lux'; }],
+      ['wind_speed', 'Wind', function(v){ return v + ' m/s'; }],
+      ['wind_gust', 'Wind Gust', function(v){ return v + ' m/s'; }],
+      ['wind_dir', 'Wind Dir', function(v){ return v + '\u00b0'; }],
+      ['rain_1h', 'Rain (1h)', function(v){ return v + ' mm'; }],
+      ['rain_24h', 'Rain (24h)', function(v){ return v + ' mm'; }],
+      ['soil_moisture', 'Soil Moisture', function(v){ return v + '%'; }],
+      ['soil_temp', 'Soil Temp', function(v){ return fmtTemp(v); }],
+      ['radiation', 'Radiation', function(v){ return v + ' \u00b5R/h'; }],
+      ['distance', 'Distance', function(v){ return v + ' mm'; }],
+      ['weight', 'Weight', function(v){ return v + ' kg'; }],
+      ['env_voltage', 'Sensor Voltage', function(v){ return v + ' V'; }],
+      ['env_current', 'Sensor Current', function(v){ return v + ' mA'; }],
+      ['ch1_v', 'Power Ch1', function(v, s){ return v + ' V' + (s.ch1_ma != null ? (' / ' + s.ch1_ma + ' mA') : ''); }],
+      ['ch2_v', 'Power Ch2', function(v, s){ return v + ' V' + (s.ch2_ma != null ? (' / ' + s.ch2_ma + ' mA') : ''); }],
+      ['ch3_v', 'Power Ch3', function(v, s){ return v + ' V' + (s.ch3_ma != null ? (' / ' + s.ch3_ma + ' mA') : ''); }]
+    ];
+    grid.innerHTML = withSensors.map(function(item) {
+      var n = item.node, s = item.sensors;
+      var chips = [];
+      defs.forEach(function(d) {
+        if (s[d[0]] != null) {
+          chips.push('<div style="padding:0.4rem 0.6rem;border-radius:6px;background:var(--color-surface);border:1px solid var(--color-border);">' +
+            '<div class="secondary-text" style="font-size:11px;">' + d[1] + '</div>' +
+            '<div class="tabular" style="font-size:15px;font-weight:700;">' + esc(d[2](s[d[0]], s)) + '</div></div>');
+        }
+      });
+      return '<div style="padding:0.85rem 1rem;border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg);">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.6rem;">' +
+          '<strong>' + esc(n.long_name || n.short_name || n.node_id) + (item.isSelf ? ' <span class="badge badge-success" style="font-size:10px;">Connected</span>' : '') + '</strong>' +
+          '<span class="secondary-text tabular" style="font-size:11.5px;">' + esc(n.last_heard || '') + '</span>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:0.45rem;">' + chips.join('') + '</div>' +
+      '</div>';
+    }).join('');
+    card.style.display = 'block';
   }
 
   window.meshSelectThread = function(key) {
@@ -558,12 +687,20 @@
   async function dispatchSend(text, ch, to) {
     var eng = getEng();
     var proto = (document.getElementById('mesh-proto') || {}).value || 'meshtastic';
-    if (eng && eng.state.connected) {
-      await eng.sendText({ text: text, channel: ch, to: to, protocol: proto });
-      loadState();
-      return;
+    var viaEl = document.getElementById('mesh-tx-via');
+    var via = viaEl ? viaEl.value : 'device';
+    if (via === 'device') {
+      if (eng && eng.state.connected) {
+        await eng.sendText({ text: text, channel: ch, to: to, protocol: proto });
+        loadState();
+        return;
+      }
+      if (!window.ARK_IS_HOST && window.ARK_IS_LOCAL && viaEl && viaEl.options.length > 1) {
+        throw new Error('No radio connected to this device. Connect via Bluetooth/USB or switch "Send Via" to Ark Host Radio.');
+      }
+      throw new Error('Connect a USB or Bluetooth radio to this device before transmitting.');
     }
-    if (window.ARK_IS_LOCAL && !window.ARK_IS_HOST) {
+    if (via === 'host' && window.ARK_IS_LOCAL && !window.ARK_IS_HOST) {
       var fd = new URLSearchParams({ body: text, channel: ch, to: to, protocol: proto });
       var r = await fetch('/api/mesh/send', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: fd.toString() });
       var d = await r.json();

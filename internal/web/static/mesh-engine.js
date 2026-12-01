@@ -5,9 +5,10 @@
  */
 (function () {
   'use strict';
-  if (window.ArkMesh || !window.ARK_IS_LOCAL) return;
+  if (window.ArkMesh) return;
 
   var IS_HOST = !!window.ARK_IS_HOST;
+  var IS_STANDALONE = !!window.ARK_STANDALONE;
   var PREF_KEY = 'ark_mesh_last';
   var MESHTASTIC_SVC = '6ba1b218-15a8-461f-9fa8-5dcae273eafd';
   var MESHTASTIC_TORADIO = 'f75c76d2-129e-4dad-a1dd-7866124401e7';
@@ -21,6 +22,7 @@
   var S = {
     transport: null, proto: 'meshtastic', baud: 115200, connected: false, owner: null, busy: false,
     myNodeNum: 0, bleName: '', statusText: '', rawLines: [], nodeNames: {}, nodeTouch: {},
+    localOnly: false, localMessages: [], localNodes: {},
     config: {
       meshtastic: { owner: {}, device: {}, position: {}, power: {}, network: {}, display: {}, lora: {}, bluetooth: {}, telemetry: {}, channels: {}, metadata: {}, sessionPasskey: null },
       meshcore: { adv_type: 1, tx_power: 22, max_tx_power: 22, public_key: '', lat: 0, lng: 0, multi_acks: 0, adv_loc_policy: 0, telemetry_mode: 0, manual_add: 0, radio_freq: 910525, radio_bw: 62500, radio_sf: 11, radio_cr: 5, name: '', channels: {} },
@@ -98,6 +100,7 @@
     dot.title = S.connected ? 'Radio connected in this browser' : 'Host radio connected';
   }
   function refreshUnread(force) {
+    if (IS_STANDALONE) return;
     var now = Date.now();
     if (!force && now - lastUnreadFetch < 1500) return;
     lastUnreadFetch = now;
@@ -140,6 +143,18 @@
 
   // ---- persistence ------------------------------------------------------------------------------------------
   function persistMessage(m) {
+    if (IS_STANDALONE || S.localOnly || !window.ARK_IS_LOCAL) {
+      var localItem = Object.assign({
+        id: 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+        created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        status: m.direction === 'tx' ? 'sent' : 'received',
+        is_read: 1
+      }, m);
+      S.localMessages.unshift(localItem);
+      if (S.localMessages.length > 200) S.localMessages.length = 200;
+      emit('data', {});
+      return Promise.resolve({ ok: true, local: true });
+    }
     return postForm('/api/mesh/message', m).then(function (res) {
       if (res && res.ok && !res.duplicate && m.direction === 'rx') {
         var who = m.from_name || m.from_id || 'Node';
@@ -155,6 +170,18 @@
     });
   }
   function persistNode(n) {
+    if (IS_STANDALONE || S.localOnly || !window.ARK_IS_LOCAL) {
+      if (n && n.node_id) {
+        var prev = S.localNodes[n.node_id] || { node_id: n.node_id, protocol: S.proto, battery: -1, hops: -1 };
+        Object.keys(n).forEach(function (k) {
+          if (n[k] !== '' && n[k] !== undefined && n[k] !== null) prev[k] = n[k];
+        });
+        prev.last_heard = new Date().toISOString().replace('T', ' ').slice(0, 19);
+        S.localNodes[n.node_id] = prev;
+        emit('data', {});
+      }
+      return Promise.resolve({ ok: true, local: true });
+    }
     return postForm('/api/mesh/node', n).then(function (res) { emit('data', {}); return res; });
   }
   function touchNode(id, fields) {
@@ -564,21 +591,73 @@
         touchNode(fid, { long_name: u.long_name, short_name: u.short_name, hardware: u.hardware, role: u.role, snr: snrVal, rssi: rssiVal, hops: hops, force: true });
         logRaw('RX', 'Meshtastic NODEINFO ' + fid + ' (' + (u.long_name || u.short_name) + ')');
       }
-    } else if (portnum === 67 && pay && !isSelf) { // TELEMETRY_APP
+    } else if (portnum === 67 && pay) { // TELEMETRY_APP (includes connected node's own sensors + remote mesh nodes)
       var tel = pbDecode(pay), f = { snr: snrVal, rssi: rssiVal, hops: hops, force: true };
-      if (isBytes(tel[2])) {
+      var sensors = {};
+      var f32 = function (fld, mult) {
+        if (!fld || !(fld[0] instanceof Uint8Array)) return null;
+        var v = u8ToFloat32LE(fld[0]);
+        if (!isFinite(v)) return null;
+        var m = mult || 10;
+        return Math.round(v * m) / m;
+      };
+      if (isBytes(tel[2])) { // DeviceMetrics
         var dev = pbDecode(tel[2][0]);
         if (dev[1]) f.battery = Math.min(100, Math.round(dev[1][0]));
         if (dev[2] && dev[2][0] instanceof Uint8Array) f.voltage = Math.round(u8ToFloat32LE(dev[2][0]) * 100) / 100;
       }
-      if (isBytes(tel[3])) {
+      if (isBytes(tel[3])) { // EnvironmentMetrics
         var env = pbDecode(tel[3][0]);
-        if (env[1] && env[1][0] instanceof Uint8Array) f.temp = r1(u8ToFloat32LE(env[1][0]));
-        if (env[2] && env[2][0] instanceof Uint8Array) f.humidity = r1(u8ToFloat32LE(env[2][0]));
-        if (env[3] && env[3][0] instanceof Uint8Array) f.pressure = r1(u8ToFloat32LE(env[3][0]));
+        var t = f32(env[1], 10), h = f32(env[2], 10), p = f32(env[3], 10);
+        if (t !== null) { f.temp = t; sensors.temp = t; }
+        if (h !== null) { f.humidity = h; sensors.humidity = h; }
+        if (p !== null) { f.pressure = p; sensors.pressure = p; }
+        var gas = f32(env[4], 100), ev = f32(env[5], 100), ec = f32(env[6], 10);
+        var dist = f32(env[8], 10), lux = f32(env[9], 10), uv = f32(env[12], 10);
+        var ws = f32(env[14], 10), wt = f32(env[15], 100), wg = f32(env[16], 10);
+        var rad = f32(env[18], 10), r1h = f32(env[19], 10), r24h = f32(env[20], 10), st = f32(env[22], 10);
+        if (gas !== null) sensors.gas_resistance = gas;
+        if (ev !== null) sensors.env_voltage = ev;
+        if (ec !== null) sensors.env_current = ec;
+        if (env[7]) sensors.iaq = Math.round(env[7][0]);
+        if (dist !== null) sensors.distance = dist;
+        if (lux !== null) sensors.lux = lux;
+        if (uv !== null) sensors.uv_lux = uv;
+        if (env[13]) sensors.wind_dir = Math.round(env[13][0]);
+        if (ws !== null) sensors.wind_speed = ws;
+        if (wt !== null) sensors.weight = wt;
+        if (wg !== null) sensors.wind_gust = wg;
+        if (rad !== null) sensors.radiation = rad;
+        if (r1h !== null) sensors.rain_1h = r1h;
+        if (r24h !== null) sensors.rain_24h = r24h;
+        if (env[21]) sensors.soil_moisture = Math.round(env[21][0]);
+        if (st !== null) sensors.soil_temp = st;
+      }
+      if (isBytes(tel[4])) { // AirQualityMetrics
+        var aq = pbDecode(tel[4][0]);
+        if (aq[1]) sensors.pm10 = Math.round(aq[1][0]);
+        if (aq[2]) sensors.pm25 = Math.round(aq[2][0]);
+        if (aq[3]) sensors.pm100 = Math.round(aq[3][0]);
+        if (aq[4]) sensors.pm10 = Math.round(aq[4][0]);
+        if (aq[5]) sensors.pm25 = Math.round(aq[5][0]);
+        if (aq[6]) sensors.pm100 = Math.round(aq[6][0]);
+        if (aq[13]) sensors.co2 = Math.round(aq[13][0]);
+      }
+      if (isBytes(tel[5])) { // PowerMetrics
+        var pm = pbDecode(tel[5][0]);
+        var c1v = f32(pm[1], 100), c1c = f32(pm[2], 10), c2v = f32(pm[3], 100), c2c = f32(pm[4], 10), c3v = f32(pm[5], 100), c3c = f32(pm[6], 10);
+        if (c1v !== null) sensors.ch1_v = c1v;
+        if (c1c !== null) sensors.ch1_ma = c1c;
+        if (c2v !== null) sensors.ch2_v = c2v;
+        if (c2c !== null) sensors.ch2_ma = c2c;
+        if (c3v !== null) sensors.ch3_v = c3v;
+        if (c3c !== null) sensors.ch3_ma = c3c;
+      }
+      if (Object.keys(sensors).length > 0) {
+        f.sensors_json = JSON.stringify(sensors);
       }
       touchNode(fid, f);
-      logRaw('RX', 'Meshtastic TELEMETRY ' + fid + ' ' + JSON.stringify({ battery: f.battery, temp: f.temp, humidity: f.humidity }));
+      logRaw('RX', 'Meshtastic TELEMETRY ' + fid + ' ' + JSON.stringify(Object.keys(sensors).length ? sensors : { battery: f.battery }));
     } else if (portnum === 5) { // ROUTING_APP: delivery ACK / NAK for one of our packets
       var reqId = dataMsg[6] && dataMsg[6][0] instanceof Uint8Array ? String(u8ToUint32LE(dataMsg[6][0])) : '';
       if (reqId) {
@@ -1483,6 +1562,7 @@
     refreshUnread: refreshUnread, limitFor: limitFor, fmtNodeID: fmtNodeID, autoReconnect: autoReconnect,
     setProto: function (p) { S.proto = p; savePrefs({ proto: p }); },
     setBaud: function (b) { S.baud = b; savePrefs({ baud: b }); },
+    setLocalOnly: function (v) { S.localOnly = !!v; },
     prefs: loadPrefs
   };
 

@@ -151,7 +151,10 @@ func GetDiskUsage(ctx context.Context, dataDir string) (*DiskUsageReport, error)
 	}
 
 	sort.Slice(report.Categories, func(i, j int) bool {
-		return report.Categories[i].SizeBytes > report.Categories[j].SizeBytes
+		if report.Categories[i].SizeBytes != report.Categories[j].SizeBytes {
+			return report.Categories[i].SizeBytes > report.Categories[j].SizeBytes
+		}
+		return report.Categories[i].Category < report.Categories[j].Category
 	})
 
 	probePath := dataDir

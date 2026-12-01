@@ -91,6 +91,22 @@
       </div>
     </div>
     <div class="form-group">
+      <label class="form-label">Standalone Offline Web Apps</label>
+      <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 44px;">
+        <input type="checkbox" id="allow_standalone_downloads" name="allow_standalone_downloads" {{ if ne (index .Settings "allow_standalone_downloads") "false" }}checked{{ end }} style="width: 24px; height: 24px; flex-shrink: 0;" title="Allow connected devices to download standalone offline HTML web apps">
+        <label for="allow_standalone_downloads">Allow devices to download standalone offline web apps (Library ZIM Reader, LoRa Radio, Calculators, Remedy/Triage, Morse Trainer)</label>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Host Battery &amp; UPS Protection</label>
+      <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; min-height: 44px;">
+        <input type="checkbox" id="battery_autostop_enabled" name="battery_autostop_enabled" {{ if eq (index .Settings "battery_autostop_enabled") "true" }}checked{{ end }} style="width: 24px; height: 24px; flex-shrink: 0;" title="Automatically stop optional containers when host battery discharges below threshold">
+        <label for="battery_autostop_enabled">Auto-stop optional containers when discharging below</label>
+        <input type="number" id="battery_autostop_pct" name="battery_autostop_pct" min="5" max="95" value="{{ if index .Settings "battery_autostop_pct" }}{{ index .Settings "battery_autostop_pct" }}{{ else }}15{{ end }}" class="form-control tabular" style="width: 76px; min-height: 36px; padding: 0.2rem 0.5rem;">
+        <span>%</span>
+      </div>
+    </div>
+    <div class="form-group">
       <label class="form-label">Ark Network Discovery</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px;">
         <input type="checkbox" id="peer_discoverable" name="peer_discoverable" {{ if ne (index .Settings "peer_discoverable") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Broadcast presence to other Ark instances on this network">

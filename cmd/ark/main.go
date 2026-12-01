@@ -398,8 +398,8 @@ func runServer(args []string) {
 	}
 	defer db.Close()
 
-	// Clear any stale 'running' flags from an ungraceful previous exit until live containers start.
-	_, _ = db.Exec(`UPDATE app_states SET status = 'stopped', updated_at = CURRENT_TIMESTAMP WHERE status = 'running'`)
+	// All containerized apps start stopped on Ark boot; never carry over running/auto_start state across restarts.
+	_, _ = db.Exec(`UPDATE app_states SET status = 'stopped', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE status = 'running' OR auto_start = 1`)
 
 	// Initialize Web Server
 	webServer, err := web.NewServer(db, dataDir)
@@ -418,11 +418,20 @@ func runServer(args []string) {
 		webServer.SetDockerClient(dockerCli)
 		go func() {
 			defer close(restoreDone)
-			if err := dockerCli.EnsureDaemonRunning(runCtx); err != nil {
-				log.Printf("[Ark] Docker engine unavailable at startup: %v", err)
+			// Stop any leftover running ark-* app containers from a previous crash/restart so all apps start off.
+			checkCtx, checkCancel := context.WithTimeout(runCtx, 2*time.Second)
+			avail := dockerCli.IsAvailable(checkCtx)
+			checkCancel()
+			if !avail {
 				return
 			}
-			webServer.RestoreRunningApps(runCtx)
+			stopCtx, stopCancel := context.WithTimeout(runCtx, 10*time.Second)
+			defer stopCancel()
+			if stopped, err := dockerCli.StopAll(stopCtx, 2); err != nil {
+				log.Printf("[Ark] Warning: failed to stop leftover app containers on startup: %v", err)
+			} else if stopped > 0 {
+				log.Printf("[Ark] Stopped %d leftover app container(s) on startup", stopped)
+			}
 		}()
 	} else {
 		close(restoreDone)
@@ -452,6 +461,26 @@ func runServer(args []string) {
 				return
 			case <-ticker.C:
 				_ = system.RecordHeartbeat(hbCtx, db, time.Now())
+				// Optional Host Battery / UPS low-power guard: stop optional containers when discharging below threshold.
+				var battAuto, battPctStr string
+				_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'battery_autostop_enabled'`).Scan(&battAuto)
+				if strings.EqualFold(strings.TrimSpace(battAuto), "true") && dockerCli != nil {
+					_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'battery_autostop_pct'`).Scan(&battPctStr)
+					thresh, err := strconv.Atoi(strings.TrimSpace(battPctStr))
+					if err != nil || thresh < 5 || thresh > 95 {
+						thresh = 15
+					}
+					if batt := system.ReadBattery(); batt.Present && batt.OnBattery && batt.Percent <= thresh {
+						stopCtx, stopCancel := context.WithTimeout(hbCtx, 8*time.Second)
+						if dockerCli.IsAvailable(stopCtx) {
+							if stopped, serr := dockerCli.StopAll(stopCtx, 2); serr == nil && stopped > 0 {
+								log.Printf("[Ark] Host battery low (%d%% <= %d%%): stopped %d optional container(s)", batt.Percent, thresh, stopped)
+								_, _ = db.Exec(`UPDATE app_states SET status = 'stopped', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE status = 'running'`)
+							}
+						}
+						stopCancel()
+					}
+				}
 			}
 		}
 	}()
@@ -648,7 +677,7 @@ func runServer(args []string) {
 				log.Printf("[Ark] Stopped %d Ark Docker container(s)", stopped)
 			}
 		}
-		_, _ = db.Exec(`UPDATE app_states SET status = 'stopped', updated_at = CURRENT_TIMESTAMP WHERE status = 'running'`)
+		_, _ = db.Exec(`UPDATE app_states SET status = 'stopped', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE status = 'running' OR auto_start = 1`)
 	}()
 
 	wg.Wait()

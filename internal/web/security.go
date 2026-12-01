@@ -99,11 +99,13 @@ func (s *Server) ensureSecurityTables() {
 			can_rename INTEGER NOT NULL DEFAULT 0,
 			banned INTEGER NOT NULL DEFAULT 0,
 			is_admin INTEGER NOT NULL DEFAULT 0,
+			blocked_features TEXT NOT NULL DEFAULT '',
 			first_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			last_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
 	`)
 	_, _ = s.db.Exec(`ALTER TABLE lan_clients ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0`)
+	_, _ = s.db.Exec(`ALTER TABLE lan_clients ADD COLUMN blocked_features TEXT NOT NULL DEFAULT ''`)
 	// Migrate any legacy loopback "::1" entries to the host's IPv4 address.
 	if hostIP := displayClientIP("::1"); hostIP != "" && hostIP != "::1" {
 		var oldName, firstSeen, lastSeen string
@@ -305,6 +307,20 @@ func (s *Server) WrapWithSecurity(next http.Handler) http.Handler {
 				}
 			}
 
+			// Per-client feature/app access control (configured by host in /system -> Connected IPs)
+			if !isExempt {
+				if fk := featureKeyForPath(p); fk != "" {
+					if blocked := s.blockedFeaturesForReq(r); blocked[fk] {
+						if strings.HasPrefix(p, "/api/") {
+							writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "Access to this feature is restricted by the host."})
+							return
+						}
+						http.Error(w, "Forbidden: access to this feature is restricted by the host.", http.StatusForbidden)
+						return
+					}
+				}
+			}
+
 			// Remote rate-limiting for write/AI endpoints
 			if r.Method == http.MethodPost {
 				ip := clientHostFromReq(r)
@@ -325,6 +341,94 @@ func (s *Server) WrapWithSecurity(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+func parseBlockedFeatures(csv string) map[string]bool {
+	out := make(map[string]bool)
+	for _, part := range strings.Split(csv, ",") {
+		k := strings.TrimSpace(strings.ToLower(part))
+		if k != "" {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+func featureKeyForPath(p string) string {
+	switch {
+	case p == "/library" || strings.HasPrefix(p, "/read/") || p == "/kiwix" || p == "/get-content" || p == "/opds" || strings.HasPrefix(p, "/opds/") || strings.HasPrefix(p, "/api/library/") || strings.HasPrefix(p, "/api/kiwix/"):
+		return "library"
+	case p == "/maps" || strings.HasPrefix(p, "/tiles/") || strings.HasPrefix(p, "/api/maps/"):
+		return "maps"
+	case p == "/ask" || strings.HasPrefix(p, "/api/ai/"):
+		return "ask"
+	case p == "/tools":
+		return "tools"
+	case p == "/field-guide":
+		return "field-guide"
+	case p == "/lan-drop" || strings.HasPrefix(p, "/api/lan-drop/"):
+		return "lan-drop"
+	case p == "/mesh" || strings.HasPrefix(p, "/api/mesh/"):
+		return "mesh"
+	case p == "/apps" || strings.HasPrefix(p, "/a/") || strings.HasPrefix(p, "/api/apps/"):
+		return "apps"
+	case strings.HasPrefix(p, "/standalone/"):
+		return "standalone"
+	default:
+		return ""
+	}
+}
+
+func (s *Server) blockedFeaturesForReq(r *http.Request) map[string]bool {
+	if isLocalRequest(r) || s.db == nil || r == nil {
+		return nil
+	}
+	rawHost := clientHostFromReq(r)
+	if rawHost == "" {
+		return nil
+	}
+	ip := displayClientIP(rawHost)
+	var csv string
+	if err := s.db.QueryRow(`SELECT COALESCE(blocked_features, '') FROM lan_clients WHERE ip = ? OR ip = ? LIMIT 1`, ip, rawHost).Scan(&csv); err != nil || strings.TrimSpace(csv) == "" {
+		return nil
+	}
+	return parseBlockedFeatures(csv)
+}
+
+func (s *Server) handleAPILANClientPermissions(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	_ = r.ParseForm()
+	ip := strings.TrimSpace(r.FormValue("ip"))
+	if ip == "" {
+		redirectWithQuery(w, r, "/system", "err", "Missing client IP.")
+		return
+	}
+	allowedKeys := map[string]bool{
+		"library": true, "maps": true, "ask": true, "tools": true,
+		"field-guide": true, "lan-drop": true, "mesh": true, "apps": true, "standalone": true,
+	}
+	var blocked []string
+	seen := make(map[string]bool)
+	for _, raw := range r.Form["block"] {
+		k := strings.TrimSpace(strings.ToLower(raw))
+		if allowedKeys[k] && !seen[k] {
+			seen[k] = true
+			blocked = append(blocked, k)
+		}
+	}
+	csv := strings.Join(blocked, ",")
+	if s.db != nil {
+		nowStr := time.Now().Format("2006-01-02 15:04:05")
+		_, _ = s.db.Exec(`
+			INSERT INTO lan_clients (ip, blocked_features, first_seen, last_seen)
+			VALUES (?, ?, ?, ?)
+			ON CONFLICT(ip) DO UPDATE SET blocked_features = excluded.blocked_features
+		`, ip, csv, nowStr, nowStr)
+	}
+	redirectWithQuery(w, r, "/system", "msg", "Updated feature permissions for "+ip+".")
 }
 
 func (s *Server) handleLANAuth(w http.ResponseWriter, r *http.Request) {

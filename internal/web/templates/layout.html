@@ -1,9 +1,19 @@
 {{ define "layout" }}
 <!DOCTYPE html>
-<html lang="en" data-theme="{{ if .UITheme }}{{ .UITheme }}{{ else }}almanac{{ end }}">
+<html lang="en" data-theme="{{ if .UITheme }}{{ .UITheme }}{{ else }}almanac{{ end }}" data-server-theme="{{ if .UITheme }}{{ .UITheme }}{{ else }}almanac{{ end }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+    (function(){
+      try {
+        var t = localStorage.getItem('ark_client_theme');
+        if (t === 'almanac' || t === 'topo' || t === 'nightwatch') {
+          document.documentElement.setAttribute('data-theme', t);
+        }
+      } catch(_) {}
+    })();
+  </script>
   <title>{{ .Title }} — Ark Almanac</title>
   <link rel="icon" type="image/png" href="/static/ark-logo.png">
   <link rel="stylesheet" href="/static/ark.css">
@@ -47,6 +57,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
               <span>Home</span>
             </a>
+            {{ if not (index .BlockedFeatures "library") }}
             <a href="/library" class="sidebar-link {{ if eq .ActiveNav "library" }}active{{ end }}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
               <span>Library</span>
@@ -59,32 +70,49 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Get Content</span>
             </a>
+            {{ end }}
+            {{ if not (index .BlockedFeatures "field-guide") }}
             <a href="/field-guide" class="sidebar-link {{ if eq .ActiveNav "field-guide" }}active{{ end }}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
               <span>Remedy</span>
             </a>
+            {{ end }}
           </div>
         </div>
 
         <div>
           <div class="nav-section-label">Tools &amp; Services</div>
           <div class="nav-list">
+            {{ if not (index .BlockedFeatures "maps") }}
             <a href="/maps" class="sidebar-link {{ if eq .ActiveNav "maps" }}active{{ end }}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
               <span>Maps</span>
             </a>
+            {{ end }}
+            {{ if not (index .BlockedFeatures "ask") }}
             <a href="/ask" class="sidebar-link {{ if eq .ActiveNav "ask" }}active{{ end }}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
               <span>Ask AI</span>
             </a>
+            {{ end }}
+            {{ if not (index .BlockedFeatures "tools") }}
             <a href="/tools" class="sidebar-link {{ if eq .ActiveNav "tools" }}active{{ end }}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="10" y2="10"/><line x1="14" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="10" y2="14"/><line x1="14" y1="14" x2="16" y2="14"/><line x1="8" y1="18" x2="16" y2="18"/></svg>
               <span>Calculators</span>
             </a>
+            {{ end }}
+            {{ if not (index .BlockedFeatures "lan-drop") }}
             <a href="/lan-drop" class="sidebar-link {{ if eq .ActiveNav "lan-drop" }}active{{ end }}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
               <span>Feed</span>
             </a>
+            {{ end }}
+            {{ if not .IsLocal }}
+            <a href="/settings" class="sidebar-link {{ if eq .ActiveNav "settings" }}active{{ end }}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span>Settings</span>
+            </a>
+            {{ end }}
           </div>
         </div>
 
@@ -370,6 +398,21 @@
         });
     });
     document.addEventListener('click', function(ev) {
+      var dlLink = ev.target && ev.target.closest ? ev.target.closest('a[href^="/standalone/"][download]') : null;
+      if (dlLink) {
+        var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (isIOS) {
+          ev.preventDefault();
+          var iosDlg = document.getElementById('ark-ios-standalone-modal');
+          var rawBtn = document.getElementById('ark-ios-raw-dl');
+          if (rawBtn) {
+            rawBtn.href = dlLink.getAttribute('href');
+            rawBtn.setAttribute('download', dlLink.getAttribute('download') || 'ark-app.html');
+          }
+          if (iosDlg && iosDlg.showModal) iosDlg.showModal();
+          return;
+        }
+      }
       var dlg = ev.target;
       if (!dlg || dlg.tagName !== 'DIALOG' || !dlg.open) return;
       var r = dlg.getBoundingClientRect();
@@ -378,6 +421,27 @@
       }
     });
   </script>
+  <dialog id="ark-ios-standalone-modal" class="app-modal" style="padding:1.35rem 1.5rem;max-width:480px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.65rem;">
+      <h3 style="margin:0;">Run Offline on iPhone / iPad</h3>
+      <button type="button" class="btn" style="min-height:32px;padding:0.15rem 0.65rem;" onclick="document.getElementById('ark-ios-standalone-modal').close()">Close</button>
+    </div>
+    <p class="secondary-text" style="font-size:13.5px;margin:0 0 0.75rem;line-height:1.5;">
+      The iOS Files app disables JavaScript when previewing <code>.html</code> files. Use Safari's offline Home Screen mode instead:
+    </p>
+    <ol style="margin:0 0 0.9rem;padding-left:1.25rem;font-size:13.5px;line-height:1.6;">
+      <li>Enable <strong>Self-Signed HTTPS</strong> in Ark Settings (and install <code>ark.crt</code> on your iPhone) if connecting over a LAN IP.</li>
+      <li>Tap <strong>Open iPhone Offline Hub</strong> below in Safari and wait for the green <strong>Cached &amp; Ready Offline</strong> badge.</li>
+      <li>Tap Safari's <strong>Share</strong> button &rarr; <strong>Add to Home Screen</strong>.</li>
+    </ol>
+    <p class="secondary-text" style="font-size:12.5px;margin:0 0 1rem;">
+      For Bluetooth LoRa radios on iOS, open the Offline Hub in the free <strong>Bluefy</strong> browser.
+    </p>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:flex-end;">
+      <a id="ark-ios-raw-dl" href="/standalone/tools.html" download class="btn" style="min-height:36px;padding:0.25rem 0.8rem;font-size:13px;" onclick="document.getElementById('ark-ios-standalone-modal').close()">Download .html Anyway</a>
+      <a href="/standalone/offline.html" class="btn btn-primary" style="min-height:36px;padding:0.25rem 0.9rem;font-size:13px;">Open iPhone Offline Hub</a>
+    </div>
+  </dialog>
   <script src="/static/mesh-engine.js" defer></script>
 </body>
 </html>

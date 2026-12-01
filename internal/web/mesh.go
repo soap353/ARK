@@ -67,10 +67,11 @@ type MeshNodeView struct {
 	RSSI      int      `json:"rssi"`
 	Hops      int      `json:"hops"`
 	Voltage   float64  `json:"voltage"`
-	Temp      *float64 `json:"temp,omitempty"`
-	Humidity  *float64 `json:"humidity,omitempty"`
-	Pressure  *float64 `json:"pressure,omitempty"`
-	LastHeard string   `json:"last_heard"`
+	Temp        *float64 `json:"temp,omitempty"`
+	Humidity    *float64 `json:"humidity,omitempty"`
+	Pressure    *float64 `json:"pressure,omitempty"`
+	SensorsJSON string   `json:"sensors_json,omitempty"`
+	LastHeard   string   `json:"last_heard"`
 }
 
 // MeshHistoryPoint is one time-series sample of a node's link/battery/position health.
@@ -163,6 +164,7 @@ func (s *Server) ensureMeshTables() {
 			temp REAL,
 			humidity REAL,
 			pressure REAL,
+			sensors_json TEXT NOT NULL DEFAULT '',
 			last_heard DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
 		CREATE TABLE IF NOT EXISTS mesh_node_history (
@@ -218,6 +220,7 @@ func (s *Server) ensureMeshTables() {
 			`ALTER TABLE mesh_nodes ADD COLUMN temp REAL`,
 			`ALTER TABLE mesh_nodes ADD COLUMN humidity REAL`,
 			`ALTER TABLE mesh_nodes ADD COLUMN pressure REAL`,
+			`ALTER TABLE mesh_nodes ADD COLUMN sensors_json TEXT NOT NULL DEFAULT ''`,
 			`ALTER TABLE mesh_nodes ADD COLUMN role TEXT NOT NULL DEFAULT ''`,
 		} {
 			_, _ = s.db.Exec(stmt)
@@ -406,7 +409,7 @@ func (s *Server) listMeshNodes() []MeshNodeView {
 	}
 	s.ensureMeshTables()
 	rows, err := s.db.Query(`
-		SELECT node_id, short_name, long_name, hardware, role, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, humidity, pressure, strftime('%Y-%m-%d %H:%M:%S', last_heard)
+		SELECT node_id, short_name, long_name, hardware, role, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, humidity, pressure, COALESCE(sensors_json, ''), strftime('%Y-%m-%d %H:%M:%S', last_heard)
 		FROM mesh_nodes
 		ORDER BY last_heard DESC
 		LIMIT 200
@@ -419,7 +422,7 @@ func (s *Server) listMeshNodes() []MeshNodeView {
 	for rows.Next() {
 		var n MeshNodeView
 		var temp, hum, pres sql.NullFloat64
-		if err := rows.Scan(&n.NodeID, &n.ShortName, &n.LongName, &n.Hardware, &n.Role, &n.Protocol, &n.Lat, &n.Lng, &n.Battery, &n.SNR, &n.RSSI, &n.Hops, &n.Voltage, &temp, &hum, &pres, &n.LastHeard); err == nil {
+		if err := rows.Scan(&n.NodeID, &n.ShortName, &n.LongName, &n.Hardware, &n.Role, &n.Protocol, &n.Lat, &n.Lng, &n.Battery, &n.SNR, &n.RSSI, &n.Hops, &n.Voltage, &temp, &hum, &pres, &n.SensorsJSON, &n.LastHeard); err == nil {
 			n.Hardware = meshHardwareName(n.Hardware)
 			n.Role = meshRoleName(n.Role)
 			if n.Role == "" && n.Protocol == "meshtastic" {
@@ -688,6 +691,26 @@ func (s *Server) handleAPIMeshNode(w http.ResponseWriter, r *http.Request) {
 	temp := parseOptFloat(r.FormValue("temp"))
 	hum := parseOptFloat(r.FormValue("humidity"))
 	pres := parseOptFloat(r.FormValue("pressure"))
+	sensorsJSON := strings.TrimSpace(r.FormValue("sensors_json"))
+	if sensorsJSON != "" && s.db != nil {
+		var incoming map[string]any
+		if json.Unmarshal([]byte(sensorsJSON), &incoming) == nil && len(incoming) > 0 {
+			var prevRaw string
+			_ = s.db.QueryRow(`SELECT COALESCE(sensors_json, '') FROM mesh_nodes WHERE node_id = ?`, nodeID).Scan(&prevRaw)
+			merged := map[string]any{}
+			if prevRaw != "" {
+				_ = json.Unmarshal([]byte(prevRaw), &merged)
+			}
+			for k, v := range incoming {
+				merged[k] = v
+			}
+			if b, err := json.Marshal(merged); err == nil {
+				sensorsJSON = string(b)
+			}
+		} else {
+			sensorsJSON = ""
+		}
+	}
 	nowTime := time.Now()
 	lastHeardTime := nowTime
 	if rawLH := strings.TrimSpace(r.FormValue("last_heard")); rawLH != "" {
@@ -708,26 +731,27 @@ func (s *Server) handleAPIMeshNode(w http.ResponseWriter, r *http.Request) {
 
 	if s.db != nil {
 		_, err := s.db.Exec(`
-			INSERT INTO mesh_nodes (node_id, short_name, long_name, hardware, role, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, humidity, pressure, last_heard)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO mesh_nodes (node_id, short_name, long_name, hardware, role, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, humidity, pressure, sensors_json, last_heard)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(node_id) DO UPDATE SET
-				short_name = CASE WHEN excluded.short_name != '' THEN excluded.short_name ELSE mesh_nodes.short_name END,
-				long_name  = CASE WHEN excluded.long_name  != '' THEN excluded.long_name  ELSE mesh_nodes.long_name  END,
-				hardware   = CASE WHEN excluded.hardware   != '' THEN excluded.hardware   ELSE mesh_nodes.hardware   END,
-				role       = CASE WHEN excluded.role       != '' THEN excluded.role       ELSE mesh_nodes.role       END,
-				protocol   = excluded.protocol,
-				lat        = CASE WHEN excluded.lat != 0 THEN excluded.lat ELSE mesh_nodes.lat END,
-				lng        = CASE WHEN excluded.lng != 0 THEN excluded.lng ELSE mesh_nodes.lng END,
-				battery    = CASE WHEN excluded.battery >= 0 THEN excluded.battery ELSE mesh_nodes.battery END,
-				snr        = CASE WHEN excluded.snr != 0 THEN excluded.snr ELSE mesh_nodes.snr END,
-				rssi       = CASE WHEN excluded.rssi != 0 THEN excluded.rssi ELSE mesh_nodes.rssi END,
-				hops       = CASE WHEN excluded.hops >= 0 THEN excluded.hops ELSE mesh_nodes.hops END,
-				voltage    = CASE WHEN excluded.voltage > 0 THEN excluded.voltage ELSE mesh_nodes.voltage END,
-				temp       = CASE WHEN excluded.temp IS NOT NULL THEN excluded.temp ELSE mesh_nodes.temp END,
-				humidity   = CASE WHEN excluded.humidity IS NOT NULL THEN excluded.humidity ELSE mesh_nodes.humidity END,
-				pressure   = CASE WHEN excluded.pressure IS NOT NULL THEN excluded.pressure ELSE mesh_nodes.pressure END,
-				last_heard = CASE WHEN excluded.last_heard > mesh_nodes.last_heard THEN excluded.last_heard ELSE mesh_nodes.last_heard END
-		`, nodeID, shortName, longName, hardware, role, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, hum, pres, now)
+				short_name   = CASE WHEN excluded.short_name != '' THEN excluded.short_name ELSE mesh_nodes.short_name END,
+				long_name    = CASE WHEN excluded.long_name  != '' THEN excluded.long_name  ELSE mesh_nodes.long_name  END,
+				hardware     = CASE WHEN excluded.hardware   != '' THEN excluded.hardware   ELSE mesh_nodes.hardware   END,
+				role         = CASE WHEN excluded.role       != '' THEN excluded.role       ELSE mesh_nodes.role       END,
+				protocol     = excluded.protocol,
+				lat          = CASE WHEN excluded.lat != 0 THEN excluded.lat ELSE mesh_nodes.lat END,
+				lng          = CASE WHEN excluded.lng != 0 THEN excluded.lng ELSE mesh_nodes.lng END,
+				battery      = CASE WHEN excluded.battery >= 0 THEN excluded.battery ELSE mesh_nodes.battery END,
+				snr          = CASE WHEN excluded.snr != 0 THEN excluded.snr ELSE mesh_nodes.snr END,
+				rssi         = CASE WHEN excluded.rssi != 0 THEN excluded.rssi ELSE mesh_nodes.rssi END,
+				hops         = CASE WHEN excluded.hops >= 0 THEN excluded.hops ELSE mesh_nodes.hops END,
+				voltage      = CASE WHEN excluded.voltage > 0 THEN excluded.voltage ELSE mesh_nodes.voltage END,
+				temp         = CASE WHEN excluded.temp IS NOT NULL THEN excluded.temp ELSE mesh_nodes.temp END,
+				humidity     = CASE WHEN excluded.humidity IS NOT NULL THEN excluded.humidity ELSE mesh_nodes.humidity END,
+				pressure     = CASE WHEN excluded.pressure IS NOT NULL THEN excluded.pressure ELSE mesh_nodes.pressure END,
+				sensors_json = CASE WHEN excluded.sensors_json != '' THEN excluded.sensors_json ELSE mesh_nodes.sensors_json END,
+				last_heard   = CASE WHEN excluded.last_heard > mesh_nodes.last_heard THEN excluded.last_heard ELSE mesh_nodes.last_heard END
+		`, nodeID, shortName, longName, hardware, role, protocol, lat, lng, battery, snr, rssi, hops, voltage, temp, hum, pres, sensorsJSON, now)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 			return

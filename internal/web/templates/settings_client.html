@@ -1,0 +1,148 @@
+{{ define "content" }}
+<div class="card" style="max-width: 680px;">
+  <div class="card-header" style="margin-bottom: 0.75rem;">
+    <div>
+      <h1 style="margin: 0; font-size: 24px;">This Device Settings</h1>
+      <p class="secondary-text" style="margin: 0.25rem 0 0; font-size: 13.5px;">Preferences saved locally in your browser. Host and server settings are only accessible on the Ark host.</p>
+    </div>
+  </div>
+
+  <div id="client-settings-saved" class="badge badge-success" style="display: none; margin-bottom: 0.85rem;">Saved locally on this device</div>
+
+  <div class="form-group">
+    <label class="form-label" for="cs-theme">Color Theme (This Device Only)</label>
+    <select id="cs-theme" class="form-control" onchange="csSaveTheme(this.value)">
+      <option value="">Use Host Default</option>
+      <option value="almanac">Field Almanac (Warm Parchment &amp; Forest)</option>
+      <option value="topo">Expedition Topo Atlas (Crisp Stone &amp; Signal Orange)</option>
+      <option value="nightwatch">Nightwatch Console (Dark Charcoal &amp; Amber)</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label class="form-label" for="cs-name">Display Name (LAN Feed)</label>
+    {{ if .ClientNameLocked }}
+    <input type="text" id="cs-name" class="form-control" value="{{ .ClientName }}" disabled>
+    <div class="secondary-text" style="font-size: 12.5px; margin-top: 0.3rem;">Your name is locked by the host after your first post. Ask the host to enable <strong>Allow Rename</strong> if you need to change it.</div>
+    {{ else }}
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <input type="text" id="cs-name" class="form-control" maxlength="40" value="{{ .ClientName }}" placeholder="e.g. Alex, Cabin 2, Radio-1..." style="flex: 1; min-width: 180px;">
+      <button type="button" class="btn btn-primary" onclick="csSaveName()">Save Name</button>
+    </div>
+    <div class="secondary-text" style="font-size: 12.5px; margin-top: 0.3rem;">Used automatically when posting on the LAN Feed.</div>
+    {{ end }}
+  </div>
+
+  <div class="form-group">
+    <label class="form-label" for="cs-temp-unit">LoRa Sensor Temperature Unit</label>
+    <select id="cs-temp-unit" class="form-control" onchange="csSaveTempUnit(this.value)">
+      <option value="0">Celsius (&deg;C)</option>
+      <option value="1">Fahrenheit (&deg;F)</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label class="form-label" for="cs-calc-tab">Default Calculator Tool</label>
+    <select id="cs-calc-tab" class="form-control" onchange="csSaveCalcTab(this.value)">
+      <option value="graph">Graphing Calculator</option>
+      <option value="dosage">Dosage</option>
+      <option value="solar">Solar &amp; Battery</option>
+      <option value="radio">Radio &amp; Antenna</option>
+      <option value="coords">Coordinates &amp; Bearing</option>
+      <option value="units">Unit Converter</option>
+      <option value="celestial">Celestial &amp; Stars</option>
+      <option value="morse">Morse, NATO &amp; Signals</option>
+    </select>
+  </div>
+
+  {{ if or .StandaloneAllowed .TLSCertReady }}
+  <div class="form-group" style="padding-top: 0.75rem; border-top: 1px solid var(--color-border);">
+    <label class="form-label">Offline &amp; Device Setup</label>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      {{ if .StandaloneAllowed }}
+      <a href="/standalone/offline.html" class="btn">Offline Standalone Apps (iPhone / PWA)</a>
+      {{ end }}
+      {{ if .TLSCertReady }}
+      <a href="/tls/ark.crt" class="btn">&#8595; Download HTTPS Certificate (ark.crt)</a>
+      {{ end }}
+    </div>
+  </div>
+  {{ end }}
+
+  <div style="padding-top: 0.85rem; border-top: 1px solid var(--color-border); display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <button type="button" class="btn" onclick="csResetMapView()">Reset Saved Map View</button>
+    <button type="button" class="btn btn-danger" onclick="csResetAll()">Reset All Device Preferences</button>
+  </div>
+</div>
+
+<script>
+(function() {
+  var savedEl = document.getElementById('client-settings-saved');
+  var hideT = null;
+  function flashSaved(msg) {
+    if (!savedEl) return;
+    savedEl.textContent = msg || 'Saved locally on this device';
+    savedEl.style.display = 'inline-block';
+    if (hideT) clearTimeout(hideT);
+    hideT = setTimeout(function() { savedEl.style.display = 'none'; }, 2400);
+  }
+
+  var themeSel = document.getElementById('cs-theme');
+  var nameIn = document.getElementById('cs-name');
+  var tempSel = document.getElementById('cs-temp-unit');
+  var calcSel = document.getElementById('cs-calc-tab');
+
+  try {
+    if (themeSel) themeSel.value = localStorage.getItem('ark_client_theme') || '';
+    if (nameIn && !nameIn.disabled && !nameIn.value) nameIn.value = localStorage.getItem('ark_lan_drop_author') || '';
+    if (tempSel) tempSel.value = localStorage.getItem('ark_mesh_temp_f') === '1' ? '1' : '0';
+    if (calcSel) calcSel.value = localStorage.getItem('ark_tools_active_tab') || 'graph';
+  } catch (_) {}
+
+  window.csSaveTheme = function(val) {
+    try {
+      if (val) localStorage.setItem('ark_client_theme', val);
+      else localStorage.removeItem('ark_client_theme');
+    } catch (_) {}
+    var fallback = document.documentElement.getAttribute('data-server-theme') || 'almanac';
+    document.documentElement.setAttribute('data-theme', val || fallback);
+    flashSaved('Theme updated for this device');
+  };
+  window.csSaveName = function() {
+    if (!nameIn || nameIn.disabled) return;
+    var v = (nameIn.value || '').trim().slice(0, 40);
+    nameIn.value = v;
+    try {
+      if (v) localStorage.setItem('ark_lan_drop_author', v);
+      else localStorage.removeItem('ark_lan_drop_author');
+    } catch (_) {}
+    flashSaved(v ? ('Display name set to "' + v + '"') : 'Display name cleared');
+  };
+  window.csSaveTempUnit = function(val) {
+    try { localStorage.setItem('ark_mesh_temp_f', val === '1' ? '1' : '0'); } catch (_) {}
+    flashSaved('LoRa temperature unit updated');
+  };
+  window.csSaveCalcTab = function(val) {
+    try { localStorage.setItem('ark_tools_active_tab', val || 'graph'); } catch (_) {}
+    flashSaved('Default calculator updated');
+  };
+  window.csResetMapView = function() {
+    try { localStorage.removeItem('ark_maps_prefs'); } catch (_) {}
+    flashSaved('Saved map style and position cleared');
+  };
+  window.csResetAll = function() {
+    if (!confirm('Reset all local browser preferences for Ark on this device?')) return;
+    ['ark_client_theme', 'ark_lan_drop_author', 'ark_mesh_temp_f', 'ark_tools_active_tab', 'ark_maps_prefs'].forEach(function(k) {
+      try { localStorage.removeItem(k); } catch (_) {}
+    });
+    var fallback = document.documentElement.getAttribute('data-server-theme') || 'almanac';
+    document.documentElement.setAttribute('data-theme', fallback);
+    if (themeSel) themeSel.value = '';
+    if (nameIn && !nameIn.disabled) nameIn.value = '';
+    if (tempSel) tempSel.value = '0';
+    if (calcSel) calcSel.value = 'graph';
+    flashSaved('All local preferences reset');
+  };
+})();
+</script>
+{{ end }}

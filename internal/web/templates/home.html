@@ -121,10 +121,14 @@
 
   <div class="app-grid">
     {{ range .InstalledApps }}
-    <a href="{{ .OpenURL }}" {{ if ne .ProxyMode "native" }}target="_blank" rel="noopener noreferrer"{{ end }} class="app-tile" data-app-id="{{ .ID }}" data-app-name="{{ .Name }}" data-app-status="{{ .Status }}" data-open="{{ .OpenURL }}" aria-label="Open {{ .Name }}">
+    <a href="{{ .OpenURL }}" {{ if ne .ProxyMode "native" }}target="_blank" rel="noopener noreferrer"{{ end }} class="app-tile" data-app-id="{{ .ID }}" data-app-name="{{ .Name }}" data-app-status="{{ .Status }}" data-proxy="{{ .ProxyMode }}" data-open="{{ .OpenURL }}" aria-label="Open {{ .Name }}">
       <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
         {{ appIcon .ID }}
+        {{ if eq .ProxyMode "native" }}
+        <span class="badge badge-success" style="font-size: 11px;">Built-in</span>
+        {{ else }}
         <span class="badge {{ if eq .Status "running" }}badge-success{{ end }}" style="font-size: 11px; text-transform: capitalize;">{{ .Status }}</span>
+        {{ end }}
       </div>
       <div>
         <div class="tile-label">{{ .Name }}</div>
@@ -241,6 +245,7 @@
     }
 
     document.querySelectorAll('.app-tile[data-app-id]').forEach(function(tile) {
+      if (tile.getAttribute('data-proxy') === 'native') return;
       tile.addEventListener('contextmenu', function(ev) {
         ev.preventDefault();
         activeTile = tile;

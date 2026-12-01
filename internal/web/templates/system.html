@@ -61,6 +61,15 @@
       </div>
     </div>
     <div style="padding: 1rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg);">
+      <div class="secondary-text" style="font-size: 13px;">Battery / UPS</div>
+      <div id="metric-battery" class="tabular" style="font-size: 28px; font-weight: 700; margin: 4px 0;">
+        {{ if and .SystemMetrics .SystemMetrics.BatteryPresent }}{{ .SystemMetrics.BatteryPercent }}%{{ else }}AC Power{{ end }}
+      </div>
+      <div id="metric-battery-detail" class="secondary-text tabular" style="font-size: 13px;">
+        {{ if .SystemMetrics }}{{ .SystemMetrics.BatteryDetail }}{{ else }}No battery or UPS detected{{ end }}
+      </div>
+    </div>
+    <div style="padding: 1rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg);">
       <div class="secondary-text" style="font-size: 13px;">Last Session / Offline</div>
       <div id="metric-downtime" class="tabular" style="font-size: 20px; font-weight: 700; margin: 4px 0;">
         {{ if .LastDowntime.HasPrevious }}{{ .LastDowntime.DowntimeHuman }}{{ else }}First Run{{ end }}
@@ -309,6 +318,7 @@
       <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
         <span class="secondary-text tabular" style="font-size: 12px;">Last seen: {{ .LastSeen }}</span>
         {{ if and $.IsHost (not .IsHostIP) }}
+          <button type="button" class="btn" style="min-height: 28px; padding: 0.15rem 0.6rem; font-size: 12px;" data-ip="{{ .IP }}" data-name="{{ .AssignedName }}" data-blocked="{{ .BlockedFeatures }}" onclick="openClientPermsModal(this)">Permissions{{ if gt .BlockedCount 0 }} ({{ .BlockedCount }} blocked){{ end }}</button>
           {{ if .IsAdmin }}
           <form action="/api/lan/clients/admin" method="POST" style="margin: 0;">
             <input type="hidden" name="ip" value="{{ .IP }}">
@@ -339,7 +349,44 @@
     <button type="submit" class="btn btn-primary">Confirm Grant Admin</button>
   </form>
 </dialog>
+<dialog id="client-perms-modal" class="app-modal" style="padding: 1.35rem 1.5rem; max-width: 440px;">
+  <h3 style="margin: 0 0 0.35rem;">Feature Access Restrictions</h3>
+  <p id="client-perms-desc" class="secondary-text" style="margin: 0 0 0.9rem; font-size: 13px;">Check features to <strong>block</strong> for this device:</p>
+  <form id="client-perms-form" action="/api/lan/clients/permissions" method="POST" style="margin: 0;">
+    <input type="hidden" id="client-perms-ip" name="ip" value="">
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem 0.85rem; margin-bottom: 1.1rem; font-size: 14px;">
+      <label style="display:flex;align-items:center;gap:0.45rem;cursor:pointer;"><input type="checkbox" name="block" value="library"> Library &amp; ZIMs</label>
+      <label style="display:flex;align-items:center;gap:0.45rem;cursor:pointer;"><input type="checkbox" name="block" value="maps"> Maps</label>
+      <label style="display:flex;align-items:center;gap:0.45rem;cursor:pointer;"><input type="checkbox" name="block" value="ask"> Ask AI</label>
+      <label style="display:flex;align-items:center;gap:0.45rem;cursor:pointer;"><input type="checkbox" name="block" value="tools"> Calculators</label>
+      <label style="display:flex;align-items:center;gap:0.45rem;cursor:pointer;"><input type="checkbox" name="block" value="field-guide"> Remedy / Triage</label>
+      <label style="display:flex;align-items:center;gap:0.45rem;cursor:pointer;"><input type="checkbox" name="block" value="lan-drop"> LAN Feed</label>
+      <label style="display:flex;align-items:center;gap:0.45rem;cursor:pointer;"><input type="checkbox" name="block" value="mesh"> LoRa Radio</label>
+      <label style="display:flex;align-items:center;gap:0.45rem;cursor:pointer;"><input type="checkbox" name="block" value="apps"> Optional Apps</label>
+      <label style="display:flex;align-items:center;gap:0.45rem;cursor:pointer;grid-column:1 / -1;"><input type="checkbox" name="block" value="standalone"> Standalone App Downloads</label>
+    </div>
+    <div style="display: flex; justify-content: flex-end; gap: 0.6rem;">
+      <button type="button" class="btn" onclick="document.getElementById('client-perms-modal').close()">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save Restrictions</button>
+    </div>
+  </form>
+</dialog>
 <script>
+function openClientPermsModal(btn) {
+  var ip = btn.getAttribute('data-ip') || '';
+  var name = btn.getAttribute('data-name') || '';
+  var blocked = (btn.getAttribute('data-blocked') || '').split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+  var dlg = document.getElementById('client-perms-modal');
+  var ipIn = document.getElementById('client-perms-ip');
+  var desc = document.getElementById('client-perms-desc');
+  if (!dlg || !ipIn) return;
+  ipIn.value = ip;
+  desc.innerHTML = 'Check features to <strong>block</strong> for <code>' + (name ? (ip + ' (' + name + ')') : ip) + '</code>:';
+  dlg.querySelectorAll('input[name="block"]').forEach(function(cb) {
+    cb.checked = blocked.indexOf(cb.value) !== -1;
+  });
+  dlg.showModal();
+}
 function openGrantAdminModal(btn) {
   var ip = btn.getAttribute('data-ip') || '';
   var name = btn.getAttribute('data-name') || '';
@@ -394,6 +441,21 @@ function openGrantAdminModal(btn) {
       document.getElementById('metric-ram-detail').textContent = (m.ram_used / gb).toFixed(1) + ' / ' + (m.ram_total / gb).toFixed(1) + ' GB';
       document.getElementById('metric-disk').textContent = m.disk_percent.toFixed(1) + '%';
       document.getElementById('metric-disk-detail').textContent = (m.disk_free / gb).toFixed(1) + ' GB free of ' + (m.disk_total / gb).toFixed(1) + ' GB';
+      if (m.battery) {
+        const bEl = document.getElementById('metric-battery');
+        const bdEl = document.getElementById('metric-battery-detail');
+        if (bEl && bdEl) {
+          if (m.battery.present) {
+            bEl.textContent = m.battery.percent + '%';
+            let st = m.battery.charging ? 'Charging' : (m.battery.on_battery ? 'On Battery' : 'Plugged In');
+            if (m.battery.time_left_text) st += ' · ' + m.battery.time_left_text + ' left';
+            bdEl.textContent = st;
+          } else {
+            bEl.textContent = 'AC Power';
+            bdEl.textContent = 'No battery or UPS detected';
+          }
+        }
+      }
     } catch (_) {}
   });
 })();

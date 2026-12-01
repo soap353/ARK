@@ -83,16 +83,20 @@ type AppView struct {
 
 // SystemView holds formatted host telemetry for rendering on /system
 type SystemView struct {
-	CPUPercent  float64
-	RAMPercent  float64
-	RAMUsedGB   string
-	RAMTotalGB  string
-	DiskPercent float64
-	DiskFreeGB  uint64
-	DiskTotalGB uint64
-	Hostname    string
-	OS          string
-	UptimeText  string
+	CPUPercent     float64
+	RAMPercent     float64
+	RAMUsedGB      string
+	RAMTotalGB     string
+	DiskPercent    float64
+	DiskFreeGB     uint64
+	DiskTotalGB    uint64
+	Hostname       string
+	OS             string
+	UptimeText     string
+	BatteryPresent bool
+	BatteryPercent int
+	BatteryStatus  string
+	BatteryDetail  string
 }
 
 // ContainerView represents an Ark container on /system
@@ -182,6 +186,10 @@ type PageData struct {
 	UpdateSigningKeyConfigured bool
 	UITheme                    string
 	LANClients                 []LANClientView
+	BlockedFeatures            map[string]bool
+	StandaloneAllowed          bool
+	ClientName                 string
+	ClientNameLocked           bool
 	ClientAuthor               string
 	ClientLocked               bool
 	ClientCanRename            bool
@@ -222,16 +230,18 @@ type LANDropPostView struct {
 	AgeLabel      string `json:"age_label"`
 }
 
-// LANClientView tracks every client IP seen by the server along with bulletin name/ban/admin state.
+// LANClientView tracks every client IP seen by the server along with bulletin name/ban/admin/permission state.
 type LANClientView struct {
-	IP           string `json:"ip"`
-	AssignedName string `json:"assigned_name"`
-	CanRename    bool   `json:"can_rename"`
-	Banned       bool   `json:"banned"`
-	IsAdmin      bool   `json:"is_admin"`
-	IsHostIP     bool   `json:"is_host_ip"`
-	FirstSeen    string `json:"first_seen"`
-	LastSeen     string `json:"last_seen"`
+	IP              string `json:"ip"`
+	AssignedName    string `json:"assigned_name"`
+	CanRename       bool   `json:"can_rename"`
+	Banned          bool   `json:"banned"`
+	IsAdmin         bool   `json:"is_admin"`
+	IsHostIP        bool   `json:"is_host_ip"`
+	BlockedFeatures string `json:"blocked_features"`
+	BlockedCount    int    `json:"blocked_count"`
+	FirstSeen       string `json:"first_seen"`
+	LastSeen        string `json:"last_seen"`
 }
 
 // WikipediaOptionView decorates an Ark Wikipedia option with local install status.
@@ -304,6 +314,7 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 		"ask.html",
 		"system.html",
 		"settings.html",
+		"settings_client.html",
 		"maps.html",
 		"mesh.html",
 		"lan_drop.html",
@@ -426,7 +437,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/ask", s.handleAsk)
 	mux.HandleFunc("/jobs", s.localOnly(s.handleJobsRedirect))
 	mux.HandleFunc("/system", s.localOnly(s.handleSystem))
-	mux.HandleFunc("/settings", s.localOnly(s.handleSettings))
+	mux.HandleFunc("/settings", s.handleSettings)
 	mux.HandleFunc("/settings/general", s.localOnly(s.handleSettingsGeneral))
 	mux.HandleFunc("/settings/lan-allowlist/remove", s.localOnly(s.handleSettingsAllowlistRemove))
 	mux.HandleFunc("/settings/lan-allowlist/add", s.localOnly(s.handleSettingsAllowlistAdd))
@@ -441,6 +452,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/settings/restart", s.hostOnly(s.handleSettingsRestart))
 	mux.HandleFunc("/settings/shutdown", s.hostOnly(s.handleSettingsShutdown))
 	mux.HandleFunc("/api/lan/clients/admin", s.hostOnly(s.handleAPILANClientAdmin))
+	mux.HandleFunc("/api/lan/clients/permissions", s.hostOnly(s.handleAPILANClientPermissions))
 	mux.HandleFunc("/maps", s.handleMapsViewer)
 	mux.HandleFunc("/mesh", s.handleMeshPage)
 	mux.HandleFunc("/maps/files/", s.handleMapsFiles)
@@ -448,6 +460,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/read/zim", s.handleZIMReader)
 	mux.HandleFunc("/read/zim/", s.handleZIMReader)
 	mux.HandleFunc("/tools", s.handleToolsPage)
+	mux.HandleFunc("/standalone/", s.handleStandaloneDownload)
 	mux.HandleFunc("/lan-drop", s.handleLANDropPage)
 	mux.HandleFunc("/opds", s.handleOPDSRouter)
 	mux.HandleFunc("/opds/", s.handleOPDSRouter)
@@ -772,18 +785,37 @@ func (s *Server) handleJobsRedirect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
-	freeGB, totalGB, usedGB, pct := s.getStorageStats(r.Context())
-	flash := strings.TrimSpace(r.URL.Query().Get("msg"))
-	if r.URL.Query().Get("saved") == "1" && flash == "" {
-		flash = "Settings saved."
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
 	}
-	settingsMap := s.fetchSettings()
 	tlsCertReady := false
 	if s.dataDir != "" {
 		if st, err := os.Stat(filepath.Join(s.dataDir, "tls", "ark.crt")); err == nil && !st.IsDir() {
 			tlsCertReady = true
 		}
 	}
+	// Non-admin connected LAN clients only ever receive the isolated client-side preferences template;
+	// zero host/server config, allowlists, AI keys, USB drives, or admin forms are rendered.
+	if !s.isAdminRequest(r) {
+		ip := displayClientIP(clientHostFromReq(r))
+		client := s.getLANClient(ip)
+		s.render(w, r, "settings_client.html", PageData{
+			Title:            "Settings",
+			ActiveNav:        "settings",
+			ClientName:       client.AssignedName,
+			ClientNameLocked: client.AssignedName != "" && !client.CanRename,
+			TLSCertReady:     tlsCertReady,
+		})
+		return
+	}
+
+	freeGB, totalGB, usedGB, pct := s.getStorageStats(r.Context())
+	flash := strings.TrimSpace(r.URL.Query().Get("msg"))
+	if r.URL.Query().Get("saved") == "1" && flash == "" {
+		flash = "Settings saved."
+	}
+	settingsMap := s.fetchSettings()
 	data := PageData{
 		Title:                      "Settings",
 		ActiveNav:                  "settings",
@@ -1293,15 +1325,20 @@ func (s *Server) handleAPIAppInstall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) startAppContainer(ctx context.Context, appID string) error {
+	m, err := s.loadAnyManifest(appID)
+	if err != nil {
+		return fmt.Errorf("load manifest: %w", err)
+	}
+	if strings.HasPrefix(m.Image, "native/") {
+		return nil
+	}
 	if s.docker == nil {
 		return nil
 	}
 	if !s.docker.IsAvailable(ctx) {
-		return fmt.Errorf("Docker engine is not running — start Docker Desktop first")
-	}
-	m, err := s.loadAnyManifest(appID)
-	if err != nil {
-		return fmt.Errorf("load manifest: %w", err)
+		if wakeErr := s.docker.EnsureDaemonRunning(ctx); wakeErr != nil {
+			return fmt.Errorf("container runtime not running (%v) — start Docker Desktop or Podman first", wakeErr)
+		}
 	}
 	if appID == "kiwix" {
 		zimDir := filepath.Join(s.dataDir, "zim")
@@ -1330,7 +1367,7 @@ func (s *Server) startAppContainer(ctx context.Context, appID string) error {
 		}
 	}
 	if s.db != nil {
-		_, _ = s.db.Exec("UPDATE app_states SET image = ?, container_id = ?, port = ?, proxy_mode = ?, status = 'running', auto_start = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?", m.Image, info.ID, info.HostPort, m.Proxy, appID)
+		_, _ = s.db.Exec("UPDATE app_states SET image = ?, container_id = ?, port = ?, proxy_mode = ?, status = 'running', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?", m.Image, info.ID, info.HostPort, m.Proxy, appID)
 		if appID == "ollama" && info.HostPort > 0 {
 			var curAI string
 			_ = s.db.QueryRow(`SELECT value FROM settings WHERE key = 'ai_server_url'`).Scan(&curAI)
@@ -1342,39 +1379,11 @@ func (s *Server) startAppContainer(ctx context.Context, appID string) error {
 	return nil
 }
 
-// RestoreRunningApps starts installed apps whose persisted desired state is running (auto_start = 1) and wires their proxies.
-func (s *Server) RestoreRunningApps(ctx context.Context) {
-	ids := s.appsToRestore()
-	var wg sync.WaitGroup
-	for _, id := range ids {
-		wg.Add(1)
-		go func(appID string) {
-			defer wg.Done()
-			if err := s.startAppContainer(ctx, appID); err != nil {
-				log.Printf("[Ark] Failed to restore app %s: %v", appID, err)
-			}
-		}(id)
-	}
-	wg.Wait()
-}
+// RestoreRunningApps is intentionally a no-op: all containerized apps start stopped on Ark boot.
+func (s *Server) RestoreRunningApps(ctx context.Context) {}
 
 func (s *Server) appsToRestore() []string {
-	if s.db == nil {
-		return nil
-	}
-	rows, err := s.db.Query("SELECT id FROM app_states WHERE auto_start = 1")
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err == nil {
-			ids = append(ids, id)
-		}
-	}
-	return ids
+	return nil
 }
 
 func (s *Server) handleAPIAppStart(w http.ResponseWriter, r *http.Request) {
@@ -1382,7 +1391,7 @@ func (s *Server) handleAPIAppStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	appID := r.FormValue("id")
+	appID := strings.TrimSpace(r.FormValue("id"))
 	redirect := r.FormValue("redirect")
 	if redirect == "" {
 		redirect = "/apps"
@@ -1390,10 +1399,12 @@ func (s *Server) handleAPIAppStart(w http.ResponseWriter, r *http.Request) {
 		redirect = sanitizeLocalRedirect(redirect)
 	}
 	if appID != "" {
-		if err := s.startAppContainer(context.Background(), appID); err != nil {
+		startCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		if err := s.startAppContainer(startCtx, appID); err != nil {
 			log.Printf("[Ark] Failed to start app %s: %v", appID, err)
 			if s.db != nil {
-				_, _ = s.db.Exec("UPDATE app_states SET status = 'stopped', updated_at = CURRENT_TIMESTAMP WHERE id = ?", appID)
+				_, _ = s.db.Exec("UPDATE app_states SET status = 'stopped', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?", appID)
 			}
 			sep := "?"
 			if strings.Contains(redirect, "?") {
@@ -1403,7 +1414,7 @@ func (s *Server) handleAPIAppStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if s.docker == nil && s.db != nil {
-			_, _ = s.db.Exec("UPDATE app_states SET status = 'running', auto_start = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?", appID)
+			_, _ = s.db.Exec("UPDATE app_states SET status = 'running', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?", appID)
 		}
 	}
 	http.Redirect(w, r, redirect, http.StatusSeeOther)
@@ -1414,11 +1425,29 @@ func (s *Server) handleAPIAppStop(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	appID := r.FormValue("id")
+	appID := strings.TrimSpace(r.FormValue("id"))
+	redirect := r.FormValue("redirect")
+	if redirect == "" {
+		redirect = "/apps"
+	} else {
+		redirect = sanitizeLocalRedirect(redirect)
+	}
 	if appID != "" {
-		if s.docker != nil && s.docker.IsAvailable(r.Context()) {
-			if err := s.docker.Stop(r.Context(), appID, 2); err != nil {
+		if m, err := s.loadAnyManifest(appID); err == nil && strings.HasPrefix(m.Image, "native/") {
+			http.Redirect(w, r, redirect, http.StatusSeeOther)
+			return
+		}
+		stopCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if s.docker != nil && s.docker.IsAvailable(stopCtx) {
+			if err := s.docker.Stop(stopCtx, appID, 5); err != nil {
 				log.Printf("[Ark] Failed to stop container %s: %v", appID, err)
+				sep := "?"
+				if strings.Contains(redirect, "?") {
+					sep = "&"
+				}
+				http.Redirect(w, r, redirect+sep+"err="+url.QueryEscape("Failed to stop "+appID+": "+err.Error()), http.StatusSeeOther)
+				return
 			}
 		}
 		if s.proxy != nil {
@@ -1427,10 +1456,6 @@ func (s *Server) handleAPIAppStop(w http.ResponseWriter, r *http.Request) {
 		if s.db != nil {
 			_, _ = s.db.Exec("UPDATE app_states SET status = 'stopped', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?", appID)
 		}
-	}
-	redirect := r.FormValue("redirect")
-	if redirect == "" {
-		redirect = "/apps"
 	}
 	http.Redirect(w, r, redirect, http.StatusSeeOther)
 }
@@ -1825,7 +1850,10 @@ func validUITheme(raw string) string {
 func (s *Server) render(w http.ResponseWriter, r *http.Request, pageTemplate string, data PageData) {
 	data.IsHost = isLocalRequest(r)
 	data.IsLocal = s.isAdminRequest(r)
-	data.UITheme = validUITheme(s.fetchSettings()["ui_theme"])
+	cfg := s.fetchSettings()
+	data.UITheme = validUITheme(cfg["ui_theme"])
+	data.BlockedFeatures = s.blockedFeaturesForReq(r)
+	data.StandaloneAllowed = isSettingMapEnabled(cfg, "allow_standalone_downloads", true) && !data.BlockedFeatures["standalone"]
 	tmpl, ok := s.templates[pageTemplate]
 	if !ok {
 		log.Printf("Template not found: %s", pageTemplate)

@@ -59,14 +59,17 @@ type USBCategoryView struct {
 
 func (s *Server) fetchSettings() map[string]string {
 	out := map[string]string{
-		"device_name":         "Ark",
-		"port":                "8080",
-		"ui_theme":            "almanac",
-		"lan_enabled":         "true",
-		"lan_drop_enabled":    "true",
-		"opds_enabled":        "true",
-		"max_concurrent_jobs": "3",
-		"video_quality":       "balanced",
+		"device_name":                "Ark",
+		"port":                       "8080",
+		"ui_theme":                   "almanac",
+		"lan_enabled":                "true",
+		"lan_drop_enabled":           "true",
+		"opds_enabled":               "true",
+		"allow_standalone_downloads": "true",
+		"battery_autostop_enabled":   "false",
+		"battery_autostop_pct":       "15",
+		"max_concurrent_jobs":        "3",
+		"video_quality":              "balanced",
 	}
 	if s.db == nil {
 		return out
@@ -144,17 +147,24 @@ func (s *Server) handleSettingsGeneral(w http.ResponseWriter, r *http.Request) {
 		missingPasscode = true
 	}
 
+	battPct := strings.TrimSpace(r.FormValue("battery_autostop_pct"))
+	if p, err := strconv.Atoi(battPct); err != nil || p < 5 || p > 95 {
+		battPct = "15"
+	}
 	pairs := map[string]string{
-		"device_name":          strings.TrimSpace(r.FormValue("device_name")),
-		"port":                 newPort,
-		"lan_enabled":          parseCheckboxField(r, "lan_enabled"),
-		"lan_passcode_enabled": passcodeEnabled,
-		"https_enabled":        newHTTPS,
-		"lan_drop_enabled":     parseCheckboxField(r, "lan_drop_enabled"),
-		"opds_enabled":         parseCheckboxField(r, "opds_enabled"),
-		"peer_discoverable":    parseCheckboxField(r, "peer_discoverable"),
-		"peer_allow_downloads": parseCheckboxField(r, "peer_allow_downloads"),
-		"peer_manual_hosts":    strings.TrimSpace(r.FormValue("peer_manual_hosts")),
+		"device_name":                strings.TrimSpace(r.FormValue("device_name")),
+		"port":                       newPort,
+		"lan_enabled":                parseCheckboxField(r, "lan_enabled"),
+		"lan_passcode_enabled":       passcodeEnabled,
+		"https_enabled":              newHTTPS,
+		"lan_drop_enabled":           parseCheckboxField(r, "lan_drop_enabled"),
+		"opds_enabled":               parseCheckboxField(r, "opds_enabled"),
+		"allow_standalone_downloads": parseCheckboxField(r, "allow_standalone_downloads"),
+		"battery_autostop_enabled":   parseCheckboxField(r, "battery_autostop_enabled"),
+		"battery_autostop_pct":       battPct,
+		"peer_discoverable":          parseCheckboxField(r, "peer_discoverable"),
+		"peer_allow_downloads":       parseCheckboxField(r, "peer_allow_downloads"),
+		"peer_manual_hosts":          strings.TrimSpace(r.FormValue("peer_manual_hosts")),
 	}
 	if theme := strings.TrimSpace(r.FormValue("ui_theme")); theme != "" {
 		pairs["ui_theme"] = validUITheme(theme)
@@ -496,7 +506,7 @@ func (s *Server) stopAllContainersForLifecycle(ctx context.Context) {
 		_, _ = s.docker.StopAll(stopCtx, 2)
 	}
 	if s.db != nil {
-		_, _ = s.db.Exec(`UPDATE app_states SET status = 'stopped', updated_at = CURRENT_TIMESTAMP WHERE status = 'running'`)
+		_, _ = s.db.Exec(`UPDATE app_states SET status = 'stopped', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE status = 'running' OR auto_start = 1`)
 		_, _ = s.db.Exec(`DELETE FROM jobs WHERE status = 'done'`)
 		_ = system.RecordShutdownTime(ctx, s.db, time.Now())
 	}
@@ -664,17 +674,36 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		defer wg.Done()
 		if m, err := system.CollectMetrics(r.Context(), s.dataDir); err == nil && m != nil {
+			battStatus := "AC Power"
+			battDetail := "No battery or UPS detected"
+			if m.Battery.Present {
+				if m.Battery.Charging {
+					battStatus = "Charging"
+				} else if m.Battery.OnBattery {
+					battStatus = "On Battery"
+				} else {
+					battStatus = "Plugged In"
+				}
+				battDetail = battStatus
+				if m.Battery.TimeLeftText != "" {
+					battDetail += " · " + m.Battery.TimeLeftText + " left"
+				}
+			}
 			sv = &SystemView{
-				CPUPercent:  m.CPUPercent,
-				RAMPercent:  m.RAMPercent,
-				RAMUsedGB:   fmt.Sprintf("%.1f", float64(m.RAMUsed)/(1024*1024*1024)),
-				RAMTotalGB:  fmt.Sprintf("%.1f", float64(m.RAMTotal)/(1024*1024*1024)),
-				DiskPercent: m.DiskPercent,
-				DiskFreeGB:  m.DiskFree / (1024 * 1024 * 1024),
-				DiskTotalGB: m.DiskTotal / (1024 * 1024 * 1024),
-				Hostname:    m.Hostname,
-				OS:          m.OS,
-				UptimeText:  fmt.Sprintf("%dh %dm", m.Uptime/3600, (m.Uptime%3600)/60),
+				CPUPercent:     m.CPUPercent,
+				RAMPercent:     m.RAMPercent,
+				RAMUsedGB:      fmt.Sprintf("%.1f", float64(m.RAMUsed)/(1024*1024*1024)),
+				RAMTotalGB:     fmt.Sprintf("%.1f", float64(m.RAMTotal)/(1024*1024*1024)),
+				DiskPercent:    m.DiskPercent,
+				DiskFreeGB:     m.DiskFree / (1024 * 1024 * 1024),
+				DiskTotalGB:    m.DiskTotal / (1024 * 1024 * 1024),
+				Hostname:       m.Hostname,
+				OS:             m.OS,
+				UptimeText:     fmt.Sprintf("%dh %dm", m.Uptime/3600, (m.Uptime%3600)/60),
+				BatteryPresent: m.Battery.Present,
+				BatteryPercent: m.Battery.Percent,
+				BatteryStatus:  battStatus,
+				BatteryDetail:  battDetail,
 			}
 		}
 	}()
@@ -990,11 +1019,19 @@ func (s *Server) handleAPIAppUpdateImage(w http.ResponseWriter, r *http.Request)
 		redirectWithQuery(w, r, "/apps", "err", "App not found: "+appID)
 		return
 	}
+	if strings.HasPrefix(m.Image, "native/") {
+		redirectWithQuery(w, r, "/apps", "msg", m.Name+" is a built-in native feature and updates with Ark.")
+		return
+	}
 	if s.docker == nil || !s.docker.IsAvailable(r.Context()) {
-		redirectWithQuery(w, r, "/apps", "err", "Docker daemon unavailable")
+		redirectWithQuery(w, r, "/apps", "err", "Docker/Podman engine unavailable")
 		return
 	}
 	ctx := r.Context()
+	wasRunning := false
+	if existing, ferr := s.docker.FindContainerByAppID(ctx, appID); ferr == nil && existing != nil && strings.EqualFold(existing.State, "running") {
+		wasRunning = true
+	}
 	if !strings.HasPrefix(m.Image, "ark/") {
 		if err := s.docker.Pull(ctx, m.Image); err != nil {
 			redirectWithQuery(w, r, "/apps", "err", "Pull failed for "+m.Image+": "+err.Error())
@@ -1002,9 +1039,13 @@ func (s *Server) handleAPIAppUpdateImage(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	_ = s.docker.Remove(ctx, appID, true)
-	if err := s.startAppContainer(ctx, appID); err != nil {
-		redirectWithQuery(w, r, "/apps", "err", "Restart after pull failed: "+err.Error())
-		return
+	if wasRunning {
+		if err := s.startAppContainer(ctx, appID); err != nil {
+			redirectWithQuery(w, r, "/apps", "err", "Restart after pull failed: "+err.Error())
+			return
+		}
+	} else if s.db != nil {
+		_, _ = s.db.Exec(`UPDATE app_states SET status = 'stopped', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, appID)
 	}
 	redirectWithQuery(w, r, "/apps", "msg", "Updated "+m.Name+" to latest "+m.Image)
 }

@@ -70,6 +70,7 @@ type ContainerStats struct {
 
 // Client wraps the Docker-compatible SDK client (Docker or Podman) with Ark-specific operations.
 type Client struct {
+	mu      sync.Mutex
 	cli     *client.Client
 	host    string
 	runtime string
@@ -203,13 +204,72 @@ func (c *Client) IsAvailable(ctx context.Context) bool {
 	return c.Ping(ctx) == nil
 }
 
+// reconnectIfNeeded re-probes local Docker/Podman sockets or Windows named pipes
+// so a runtime installed or started after Ark booted becomes usable without restarting Ark.
+func (c *Client) reconnectIfNeeded(ctx context.Context) bool {
+	if c == nil {
+		return false
+	}
+	if c.IsAvailable(ctx) {
+		return true
+	}
+	type cand struct {
+		host string
+		rt   string
+	}
+	var cands []cand
+	if h, rt := detectRuntimeSocket(); h != "" {
+		cands = append(cands, cand{host: h, rt: rt})
+	}
+	if runtime.GOOS == "windows" {
+		cands = append(cands,
+			cand{host: "npipe:////./pipe/docker_engine", rt: "Docker"},
+			cand{host: "npipe:////./pipe/podman-machine-default", rt: "Podman"},
+		)
+	} else {
+		for _, p := range podmanSocketCandidates() {
+			if _, err := os.Stat(p); err == nil {
+				cands = append(cands, cand{host: "unix://" + p, rt: "Podman"})
+			}
+		}
+		if _, err := os.Stat("/var/run/docker.sock"); err == nil {
+			cands = append(cands, cand{host: "unix:///var/run/docker.sock", rt: "Docker"})
+		}
+	}
+	for _, cd := range cands {
+		if cd.host == "" || cd.host == c.host {
+			continue
+		}
+		cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation(), client.WithHost(cd.host))
+		if err != nil {
+			continue
+		}
+		pCtx, pCancel := context.WithTimeout(ctx, 1200*time.Millisecond)
+		_, perr := cli.Ping(pCtx)
+		pCancel()
+		if perr == nil {
+			c.mu.Lock()
+			if c.cli != nil {
+				_ = c.cli.Close()
+			}
+			c.cli = cli
+			c.host = cd.host
+			c.runtime = cd.rt
+			c.mu.Unlock()
+			return true
+		}
+		_ = cli.Close()
+	}
+	return false
+}
+
 // EnsureDaemonRunning starts Docker Desktop / Podman service / systemd docker when offline.
 // Returns immediately when no container runtime binary or socket exists on the host.
 func (c *Client) EnsureDaemonRunning(ctx context.Context) error {
 	if c == nil || c.cli == nil {
 		return errors.New("container client is nil")
 	}
-	if c.IsAvailable(ctx) {
+	if c.reconnectIfNeeded(ctx) {
 		return nil
 	}
 
@@ -275,7 +335,7 @@ func (c *Client) EnsureDaemonRunning(ctx context.Context) error {
 	defer ticker.Stop()
 
 	for {
-		if c.IsAvailable(ctx) {
+		if c.reconnectIfNeeded(ctx) {
 			return nil
 		}
 		select {
@@ -340,9 +400,8 @@ func (c *Client) Pull(ctx context.Context, imageName string) error {
 // If the container already exists and is running, its info is returned.
 // If it is stopped, it is restarted. If it does not exist, it is created and started.
 func (c *Client) EnsureRunning(ctx context.Context, app *apps.AppManifest, dataDir string) (*ContainerInfo, error) {
-	if err := c.EnsureNetwork(ctx); err != nil {
-		return nil, err
-	}
+	// Rootless Podman (slirp4netns) may not support custom bridge networks; fall back to default networking if EnsureNetwork fails.
+	networkReady := c.EnsureNetwork(ctx) == nil
 
 	// 1. Check existing container with label ark.app=<id>
 	existing, err := c.FindContainerByAppID(ctx, app.ID)
@@ -451,10 +510,13 @@ func (c *Client) EnsureRunning(ctx context.Context, app *apps.AppManifest, dataD
 		}
 	}
 
-	netConfig := &network.NetworkingConfig{
-		EndpointsConfig: map[string]*network.EndpointSettings{
-			NetworkName: {},
-		},
+	var netConfig *network.NetworkingConfig
+	if networkReady {
+		netConfig = &network.NetworkingConfig{
+			EndpointsConfig: map[string]*network.EndpointSettings{
+				NetworkName: {},
+			},
+		}
 	}
 
 	containerName := "ark-" + app.ID
@@ -495,12 +557,19 @@ func (c *Client) Stop(ctx context.Context, appID string, timeoutSec int) error {
 
 	stopTimeout := timeoutSec
 	if stopTimeout <= 0 {
-		stopTimeout = 10
+		stopTimeout = 5
 	}
 
-	return c.cli.ContainerStop(ctx, existing.ID, container.StopOptions{
+	if err := c.cli.ContainerStop(ctx, existing.ID, container.StopOptions{
 		Timeout: &stopTimeout,
-	})
+	}); err != nil {
+		msg := strings.ToLower(err.Error())
+		if strings.Contains(msg, "not running") || strings.Contains(msg, "not modified") || strings.Contains(msg, "no such container") {
+			return nil
+		}
+		return err
+	}
+	return nil
 }
 
 // StopAll concurrently stops all active Ark app and job containers.
@@ -1040,7 +1109,7 @@ func (c *Client) ListArkContainers(ctx context.Context) ([]ContainerInfo, error)
 	return results, nil
 }
 
-// FindContainerByAppID locates an existing container with label ark.app=<appID>.
+// FindContainerByAppID locates an existing container with label ark.app=<appID> (falling back to exact name ark-<appID>).
 func (c *Client) FindContainerByAppID(ctx context.Context, appID string) (*container.Summary, error) {
 	containers, err := c.cli.ContainerList(ctx, container.ListOptions{
 		All:     true,
@@ -1049,10 +1118,26 @@ func (c *Client) FindContainerByAppID(ctx context.Context, appID string) (*conta
 	if err != nil {
 		return nil, fmt.Errorf("failed to query container by label %s=%s: %w", AppLabelKey, appID, err)
 	}
-	if len(containers) == 0 {
+	if len(containers) > 0 {
+		return &containers[0], nil
+	}
+	// Fallback: match exact container name ark-<appID> in case a container lacks the ark.app label
+	targetName := "ark-" + appID
+	byName, err := c.cli.ContainerList(ctx, container.ListOptions{
+		All:     true,
+		Filters: filters.NewArgs(filters.Arg("name", targetName)),
+	})
+	if err != nil {
 		return nil, nil
 	}
-	return &containers[0], nil
+	for i := range byName {
+		for _, n := range byName[i].Names {
+			if strings.TrimPrefix(n, "/") == targetName {
+				return &byName[i], nil
+			}
+		}
+	}
+	return nil, nil
 }
 
 // UninstallAll removes all Ark-labeled containers, their unique images, ark-qdrant volume, and ark-net.

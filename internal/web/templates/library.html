@@ -1,5 +1,9 @@
 {{ define "content" }}
 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; margin-bottom: 1rem;">
+  {{ if .StandaloneAllowed }}
+  <a href="/standalone/library.html" download="ark-zim-reader.html" class="btn" title="Download standalone offline ZIM &amp; document reader HTML app">&#8595; Standalone Reader</a>
+  <a href="/standalone/offline.html" class="btn" title="Install offline PWA web apps on iPhone / iPad via Safari Add to Home Screen">iPhone Offline</a>
+  {{ end }}
   <button type="button" class="btn" onclick="checkZimUpdates()">Check ZIM Updates</button>
   <a href="/kiwix" class="btn">Browse Kiwix Catalog</a>
   <a href="/get-content" class="btn btn-primary">+ Get Content</a>

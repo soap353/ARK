@@ -62,7 +62,9 @@
           </td>
           <td><span class="badge">{{ .Category }}</span></td>
           <td>
-            {{ if eq .Status "running" }}
+            {{ if eq .ProxyMode "native" }}
+            <span class="badge badge-success">Built-in</span>
+            {{ else if eq .Status "running" }}
             <span class="badge badge-success">Running</span>
             {{ else if eq .Status "stopped" }}
             <span class="badge">Stopped</span>
@@ -148,8 +150,9 @@ function openAppModal(btn) {
   document.getElementById('modal-app-title').textContent = name;
   document.getElementById('modal-app-cat').textContent = cat;
   var statusEl = document.getElementById('modal-app-status');
-  statusEl.textContent = status === 'not_installed' ? 'Not Installed' : status;
-  statusEl.className = 'badge ' + (status === 'running' ? 'badge-success' : '');
+  var isNative = proxy === 'native';
+  statusEl.textContent = isNative ? 'Built-in' : (status === 'not_installed' ? 'Not Installed' : status);
+  statusEl.className = 'badge ' + (isNative || status === 'running' ? 'badge-success' : '');
   document.getElementById('modal-app-desc').textContent = desc || ('Containerized module using ' + image);
   document.getElementById('modal-app-image').textContent = image;
   document.getElementById('modal-app-port').textContent = port;
@@ -159,7 +162,14 @@ function openAppModal(btn) {
   var actions = document.getElementById('modal-app-actions');
   actions.innerHTML = '';
 
-  if (status === 'running') {
+  if (isNative) {
+    var nativeA = document.createElement('a');
+    nativeA.href = openURL;
+    nativeA.className = 'btn btn-primary';
+    nativeA.style.cssText = 'min-height:38px;padding:0.25rem 0.95rem;font-size:14px;';
+    nativeA.textContent = 'Open App';
+    actions.appendChild(nativeA);
+  } else if (status === 'running') {
     var openA = document.createElement('a');
     openA.href = openURL;
     openA.target = '_blank';
@@ -178,7 +188,7 @@ function openAppModal(btn) {
     actions.appendChild(makeActionForm('/api/apps/install', id, 'Install', 'btn-primary', '/apps', '', ''));
   }
 
-  if (status === 'running' || status === 'stopped') {
+  if (!isNative && (status === 'running' || status === 'stopped')) {
     var logBtn = document.createElement('button');
     logBtn.type = 'button';
     logBtn.className = 'btn';
@@ -197,7 +207,7 @@ function openAppModal(btn) {
     actions.appendChild(logBtn);
   }
 
-  if (window.ARK_IS_LOCAL && (status !== 'not_installed' || isCustom)) {
+  if (!isNative && window.ARK_IS_LOCAL && (status !== 'not_installed' || isCustom)) {
     var extra = isCustom ? '<input type="hidden" name="delete_custom" value="1">' : '';
     var rmLabel = status === 'not_installed' ? 'Delete Custom App' : 'Uninstall';
     actions.appendChild(makeActionForm('/api/apps/uninstall', id, rmLabel, 'btn-danger', '/apps', extra, ''));
