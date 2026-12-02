@@ -1840,7 +1840,7 @@ func (s *Server) hostOnly(next http.HandlerFunc) http.HandlerFunc {
 
 func validUITheme(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "topo", "nightwatch":
+	case "topo", "nightwatch", "redlight", "oled", "bunker", "daylight", "desert":
 		return strings.ToLower(strings.TrimSpace(raw))
 	default:
 		return "almanac"

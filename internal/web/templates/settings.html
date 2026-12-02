@@ -44,7 +44,12 @@
       <select id="ui_theme" name="ui_theme" class="form-control">
         <option value="almanac" {{ if or (eq $uiTheme "") (eq $uiTheme "almanac") }}selected{{ end }}>Field Almanac (Default &mdash; Warm Parchment &amp; Forest)</option>
         <option value="topo" {{ if eq $uiTheme "topo" }}selected{{ end }}>Expedition Topo Atlas (Crisp Stone &amp; Signal Orange)</option>
+        <option value="desert" {{ if eq $uiTheme "desert" }}selected{{ end }}>Desert Sand (Warm Sand &amp; Olive Drab)</option>
+        <option value="daylight" {{ if eq $uiTheme "daylight" }}selected{{ end }}>High-Contrast Daylight / E-Ink (Pure White &amp; Black)</option>
         <option value="nightwatch" {{ if eq $uiTheme "nightwatch" }}selected{{ end }}>Nightwatch Console (Dark Charcoal &amp; Amber)</option>
+        <option value="oled" {{ if eq $uiTheme "oled" }}selected{{ end }}>OLED Midnight (True Black &amp; Cyan)</option>
+        <option value="bunker" {{ if eq $uiTheme "bunker" }}selected{{ end }}>Radio Bunker (CRT Dark &amp; Phosphor Green)</option>
+        <option value="redlight" {{ if eq $uiTheme "redlight" }}selected{{ end }}>Red-Light Night Vision (Pure Black &amp; Red)</option>
       </select>
     </div>
     <div class="form-group">

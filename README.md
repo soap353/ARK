@@ -8,7 +8,7 @@
   <strong>Self-hosted, offline-first knowledge hub for local networks and grid-down independence.</strong>
 </p>
 
-Ark is a single-binary, offline-first knowledge server for Windows, Linux, and macOS with an embedded SQLite database and zero required external dependencies. It combines a native ZIM encyclopedia reader, offline vector maps, local AI search with citations, field calculators and a real-time star tracker, a natural remedy guide, LAN file sharing with OPDS e-reader feeds, LoRa radio messaging, and optional containerized apps behind one local web interface.
+Ark is basically your own pocket-sized offline internet that runs from one tiny file on Windows, Linux, or macOS without needing Docker or any extra setup. Once you fire it up, anyone on your local Wi-Fi can open it in a browser to read offline Wikipedia and books, check street-level maps, look up home remedies or emergency triage flowcharts, chat with a local AI backed by your own files, use graphing/solar/radio/Morse calculators, share files on a local bulletin board, or even message over LoRa radios—and you can download standalone copies of the tools straight to your phone or laptop so they keep working even if the main computer isn't around.
 
 ---
 

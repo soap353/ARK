@@ -8,7 +8,7 @@
     (function(){
       try {
         var t = localStorage.getItem('ark_client_theme');
-        if (t === 'almanac' || t === 'topo' || t === 'nightwatch') {
+        if (['almanac', 'topo', 'nightwatch', 'redlight', 'oled', 'bunker', 'daylight', 'desert'].indexOf(t) !== -1) {
           document.documentElement.setAttribute('data-theme', t);
         }
       } catch(_) {}

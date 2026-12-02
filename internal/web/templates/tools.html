@@ -1347,7 +1347,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     ctx.fillRect(0, 0, W, H);
 
     var showGrid = !document.getElementById('gc-opt-grid') || document.getElementById('gc-opt-grid').checked;
-    var isDark = document.documentElement.getAttribute('data-theme') === 'nightwatch';
+    var isDark = ['nightwatch', 'redlight', 'oled', 'bunker'].indexOf(document.documentElement.getAttribute('data-theme')) !== -1;
     ctx.fillStyle = isDark ? '#121715' : '#FFFFFF';
     ctx.fillRect(0, 0, W, H);
 
@@ -1951,7 +1951,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
   };
 
   function syncExprNotes() {
-    var isDark = document.documentElement.getAttribute('data-theme') === 'nightwatch';
+    var isDark = ['nightwatch', 'redlight', 'oled', 'bunker'].indexOf(document.documentElement.getAttribute('data-theme')) !== -1;
     state.exprs.forEach(function(item) {
       var el = document.getElementById('gc-err-' + item.id);
       if (el) {

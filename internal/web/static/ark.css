@@ -7,6 +7,7 @@
   --color-surface-hover: #ECE7DC;
   --color-border: #D6CFC2;
   --color-text-primary: #1C1F1D;
+  --color-text: var(--color-text-primary);
   --color-text-secondary: #525B54;
 
   --color-sidebar-bg: #1B2E26;
@@ -140,9 +141,155 @@ html[data-theme="nightwatch"] a.ai-ref-badge:hover {
   background: rgba(245, 158, 11, 0.16);
 }
 
-html[data-theme="nightwatch"] select option {
+html[data-theme="nightwatch"] select option,
+html[data-theme="redlight"] select option,
+html[data-theme="oled"] select option,
+html[data-theme="bunker"] select option {
   background-color: var(--color-surface);
   color: var(--color-text-primary);
+}
+
+/* Red-Light Night Vision — preserves dark adaptation during outages & stargazing */
+html[data-theme="redlight"] {
+  --color-bg: #000000;
+  --color-surface: #0D0404;
+  --color-surface-hover: #1A0808;
+  --color-border: #3D1212;
+  --color-text-primary: #F08A8A;
+  --color-text-secondary: #A65252;
+
+  --color-sidebar-bg: #050101;
+  --color-sidebar-surface: #180606;
+  --color-sidebar-border: #330E0E;
+  --color-sidebar-text: #F08A8A;
+  --color-sidebar-muted: #994646;
+
+  --color-accent: #DC2626;
+  --color-accent-hover: #B91C1C;
+  --color-accent-text: #0A0202;
+  --color-success: #E05A5A;
+  --color-warning: #EF4444;
+  --color-error: #F87171;
+  --color-danger: #EF4444;
+}
+html[data-theme="redlight"] body { background-image: none; }
+html[data-theme="redlight"] .badge-success,
+html[data-theme="redlight"] .badge-accent,
+html[data-theme="redlight"] .badge-warning,
+html[data-theme="redlight"] .badge-error {
+  background-color: rgba(220, 38, 38, 0.14);
+  border-color: rgba(220, 38, 38, 0.45);
+  color: #F87171;
+}
+
+/* OLED Midnight — true black for minimal OLED power draw */
+html[data-theme="oled"] {
+  --color-bg: #000000;
+  --color-surface: #0A0D10;
+  --color-surface-hover: #141A21;
+  --color-border: #222B35;
+  --color-text-primary: #E8EEF5;
+  --color-text-secondary: #8B9BB0;
+
+  --color-sidebar-bg: #000000;
+  --color-sidebar-surface: #11161C;
+  --color-sidebar-border: #1E2730;
+  --color-sidebar-text: #E8EEF5;
+  --color-sidebar-muted: #7C8CA1;
+
+  --color-accent: #38BDF8;
+  --color-accent-hover: #0EA5E9;
+  --color-accent-text: #04080C;
+  --color-success: #34D399;
+  --color-warning: #FBBF24;
+  --color-error: #F87171;
+  --color-danger: #F87171;
+}
+html[data-theme="oled"] body { background-image: none; }
+html[data-theme="oled"] .badge-success { background-color: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.4); color: #34D399; }
+html[data-theme="oled"] .badge-accent { background-color: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.45); color: #7DD3FC; }
+html[data-theme="oled"] .badge-error { background-color: rgba(248, 113, 113, 0.14); border-color: rgba(248, 113, 113, 0.45); color: #FCA5A5; }
+
+/* Radio Bunker — retro phosphor green terminal */
+html[data-theme="bunker"] {
+  --color-bg: #060C07;
+  --color-surface: #0C160E;
+  --color-surface-hover: #142418;
+  --color-border: #1F3B26;
+  --color-text-primary: #C8F7D2;
+  --color-text-secondary: #6FA87C;
+
+  --color-sidebar-bg: #040805;
+  --color-sidebar-surface: #102014;
+  --color-sidebar-border: #1A3320;
+  --color-sidebar-text: #C8F7D2;
+  --color-sidebar-muted: #649970;
+
+  --color-accent: #4ADE80;
+  --color-accent-hover: #22C55E;
+  --color-accent-text: #040A05;
+  --color-success: #4ADE80;
+  --color-warning: #FACC15;
+  --color-error: #F87171;
+  --color-danger: #F87171;
+}
+html[data-theme="bunker"] body {
+  background-image: linear-gradient(to bottom, rgba(74, 222, 128, 0.03) 1px, transparent 1px);
+  background-size: 100% 4px;
+}
+html[data-theme="bunker"] .badge-success,
+html[data-theme="bunker"] .badge-accent { background-color: rgba(74, 222, 128, 0.14); border-color: rgba(74, 222, 128, 0.45); color: #4ADE80; }
+html[data-theme="bunker"] .badge-error { background-color: rgba(248, 113, 113, 0.14); border-color: rgba(248, 113, 113, 0.45); color: #FCA5A5; }
+
+/* High-Contrast Daylight / E-Ink — pure white & black for outdoor sun */
+html[data-theme="daylight"] {
+  --color-bg: #FFFFFF;
+  --color-surface: #FFFFFF;
+  --color-surface-hover: #F0F0F0;
+  --color-border: #111111;
+  --color-text-primary: #000000;
+  --color-text-secondary: #333333;
+
+  --color-sidebar-bg: #FFFFFF;
+  --color-sidebar-surface: #E6E6E6;
+  --color-sidebar-border: #111111;
+  --color-sidebar-text: #000000;
+  --color-sidebar-muted: #333333;
+
+  --color-accent: #000000;
+  --color-accent-hover: #222222;
+  --color-accent-text: #FFFFFF;
+  --color-success: #005A2B;
+  --color-warning: #8A4B00;
+  --color-error: #990000;
+  --color-danger: #990000;
+}
+html[data-theme="daylight"] body { background-image: none; }
+html[data-theme="daylight"] .sidebar-link { color: #000000; }
+html[data-theme="daylight"] .sidebar-link.active { font-weight: 700; }
+
+/* Desert Sand — warm sunlit sand & olive drab */
+html[data-theme="desert"] {
+  --color-bg: #F3EBDD;
+  --color-surface: #FAF6EE;
+  --color-surface-hover: #E7DCC8;
+  --color-border: #CFC0A8;
+  --color-text-primary: #26211A;
+  --color-text-secondary: #5E5343;
+
+  --color-sidebar-bg: #3B4229;
+  --color-sidebar-surface: #4B5435;
+  --color-sidebar-border: #596340;
+  --color-sidebar-text: #F7F2E7;
+  --color-sidebar-muted: #C2C8B0;
+
+  --color-accent: #B45309;
+  --color-accent-hover: #92400E;
+  --color-accent-text: #FAF6EE;
+  --color-success: #3F6212;
+  --color-warning: #B45309;
+  --color-error: #B91C1C;
+  --color-danger: #B91C1C;
 }
 
 @media (prefers-reduced-motion: reduce) {
