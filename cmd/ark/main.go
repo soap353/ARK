@@ -596,7 +596,7 @@ func runServer(args []string) {
 			log.Printf("[Ark] Command Center listening on %s://0.0.0.0:%s", scheme, curPort)
 			var serveErr error
 			if curHTTPS {
-				serveErr = curSrv.ServeTLS(curLn, tlsCertPath, tlsKeyPath)
+				serveErr = curSrv.ServeTLS(newTLSRedirectListener(curLn), tlsCertPath, tlsKeyPath)
 			} else {
 				serveErr = curSrv.Serve(curLn)
 			}
