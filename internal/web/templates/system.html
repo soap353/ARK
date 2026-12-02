@@ -199,7 +199,7 @@
     {{ end }}
   </div>
   {{ if .DownloadedFiles }}
-  <div id="downloaded-files-list" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 270px; overflow-y: auto; padding-right: 0.25rem;">
+  <div id="downloaded-files-list" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 540px; overflow-y: auto; padding-right: 0.25rem;">
     {{ range .DownloadedFiles }}
     <div class="downloaded-file-row" data-search="{{ .Name }} {{ .Type }}" style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); background: var(--color-bg); flex-shrink: 0;">
       <div style="min-width: 0; display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap;">

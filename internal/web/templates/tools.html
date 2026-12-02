@@ -48,27 +48,27 @@
   </div>
 
   <!-- Split Desmos Workspace -->
-  <div style="display:flex;min-height:580px;height:66vh;max-height:760px;position:relative;background:#FFFFFF;">
+  <div style="display:flex;min-height:580px;height:66vh;max-height:760px;position:relative;background:var(--color-surface);color:var(--color-text);">
     <!-- Left Expression Sidebar -->
-    <div id="gc-sidebar" style="width:345px;max-width:46vw;flex:0 0 auto;display:flex;flex-direction:column;border-right:1px solid #DCD6CC;background:#F7F7F7;overflow:hidden;">
+    <div id="gc-sidebar" style="width:345px;max-width:46vw;flex:0 0 auto;display:flex;flex-direction:column;border-right:1px solid var(--color-border);background:var(--color-bg);overflow:hidden;">
       <!-- Add Expression Toolbar -->
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;padding:0.45rem 0.6rem;background:#EEEEEE;border-bottom:1px solid #DCD6CC;">
-        <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.65rem;font-size:13px;font-weight:600;background:#FFFFFF;" onclick="gcAddExpr('')">+ Expression</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;padding:0.45rem 0.6rem;background:var(--color-bg);border-bottom:1px solid var(--color-border);">
+        <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.65rem;font-size:13px;font-weight:600;" onclick="gcAddExpr('')">+ Expression</button>
         <div style="display:flex;gap:0.3rem;">
-          <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.5rem;font-size:12px;background:#FFFFFF;" onclick="gcClearAll()">Clear</button>
+          <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.5rem;font-size:12px;" onclick="gcClearAll()">Clear</button>
         </div>
       </div>
 
       <!-- Expression Cards -->
-      <div id="gc-expr-list" style="flex:1;overflow-y:auto;background:#FFFFFF;"></div>
+      <div id="gc-expr-list" style="flex:1;overflow-y:auto;background:var(--color-surface);"></div>
 
       <!-- Compact Calculus & Intersections Strip -->
-      <div id="gc-calc-strip" style="flex:0 0 auto;padding:0.5rem 0.65rem;border-top:1px solid #DCD6CC;background:#F5F5F5;font-size:12px;">
+      <div id="gc-calc-strip" style="flex:0 0 auto;padding:0.5rem 0.65rem;border-top:1px solid var(--color-border);background:var(--color-bg);color:var(--color-text);font-size:12px;">
         <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;margin-bottom:0.35rem;">
           <select id="gc-analyze-target" class="form-control" style="flex:1;min-width:95px;min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcRenderTable()"></select>
-          <button type="button" class="btn" title="Calculate roots, extrema, and intercepts" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;background:#fff;" onclick="gcAnalyzeSelected()">Key Pts</button>
-          <button type="button" class="btn" title="Find intersection points between curves" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;background:#fff;" onclick="gcFindIntersections()">Intersect</button>
-          <button type="button" class="btn" title="Toggle values table for active expression" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;background:#fff;" onclick="gcToggleTableModal()">Table</button>
+          <button type="button" class="btn" title="Calculate roots, extrema, and intercepts" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;" onclick="gcAnalyzeSelected()">Key Pts</button>
+          <button type="button" class="btn" title="Find intersection points between curves" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;" onclick="gcFindIntersections()">Intersect</button>
+          <button type="button" class="btn" title="Toggle values table for active expression" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;" onclick="gcToggleTableModal()">Table</button>
         </div>
         <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;">
           <span>&int;</span>
@@ -77,29 +77,29 @@
           <input id="gc-int-b" type="number" step="any" value="3.14159" class="form-control tabular" title="Integral upper limit (b)" style="width:62px;min-height:26px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcUpdateIntegral()">
           <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;"><input id="gc-int-show" type="checkbox" title="Shade definite integral area under curve" onchange="gcUpdateIntegral()"> Area</label>
         </div>
-        <div id="gc-analysis-out" class="tabular" style="margin-top:0.3rem;color:#1B2E26;line-height:1.45;max-height:74px;overflow-y:auto;"></div>
+        <div id="gc-analysis-out" class="tabular" style="margin-top:0.3rem;color:var(--color-text);line-height:1.45;max-height:74px;overflow-y:auto;"></div>
       </div>
     </div>
 
-    <!-- Right Desmos Graph Paper Area -->
-    <div style="flex:1;min-width:0;position:relative;background:#FFFFFF;overflow:hidden;">
-      <canvas id="gc-canvas" style="display:block;width:100%;height:100%;cursor:crosshair;touch-action:none;"></canvas>
+    <!-- Right Graph Paper Area -->
+    <div style="flex:1;min-width:0;position:relative;background:var(--color-surface);overflow:hidden;">
+      <canvas id="gc-canvas" style="display:block;width:100%;height:100%;cursor:grab;touch-action:none;"></canvas>
 
-      <!-- Floating Top-Right Desmos Controls (Wrench + Zoom Stack) -->
+      <!-- Floating Top-Right Controls (Wrench + Zoom Stack) -->
       <div style="position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-end;z-index:5;">
-        <button type="button" id="gc-wrench-btn" title="Graph Settings" onclick="gcToggleSettings()" style="width:36px;height:36px;border-radius:6px;border:1px solid #CFCFCF;background:rgba(255,255,255,0.94);box-shadow:0 2px 6px rgba(0,0,0,0.12);cursor:pointer;font-size:16px;color:#222;">&#9881;</button>
-        <div style="display:flex;flex-direction:column;border-radius:6px;border:1px solid #CFCFCF;background:rgba(255,255,255,0.94);box-shadow:0 2px 6px rgba(0,0,0,0.12);overflow:hidden;">
-          <button type="button" onclick="gcZoom(0.75)" style="width:36px;height:32px;border:none;border-bottom:1px solid #E5E5E5;background:transparent;cursor:pointer;font-size:17px;font-weight:700;color:#222;">+</button>
-          <button type="button" onclick="gcZoom(1.333)" style="width:36px;height:32px;border:none;border-bottom:1px solid #E5E5E5;background:transparent;cursor:pointer;font-size:17px;font-weight:700;color:#222;">&minus;</button>
-          <button type="button" title="Default Viewport (Home)" onclick="gcResetView()" style="width:36px;height:30px;border:none;background:transparent;cursor:pointer;font-size:13px;color:#222;">&#8962;</button>
+        <button type="button" id="gc-wrench-btn" title="Graph Settings" onclick="gcToggleSettings()" style="width:36px;height:36px;border-radius:6px;border:1px solid var(--color-border);background:var(--color-surface);box-shadow:0 2px 6px rgba(0,0,0,0.16);cursor:pointer;font-size:16px;color:var(--color-text);">&#9881;</button>
+        <div style="display:flex;flex-direction:column;border-radius:6px;border:1px solid var(--color-border);background:var(--color-surface);box-shadow:0 2px 6px rgba(0,0,0,0.16);overflow:hidden;">
+          <button type="button" title="Zoom In" onclick="gcZoom(0.75)" style="width:36px;height:32px;border:none;border-bottom:1px solid var(--color-border);background:transparent;cursor:pointer;font-size:17px;font-weight:700;color:var(--color-text);">+</button>
+          <button type="button" title="Zoom Out" onclick="gcZoom(1.333)" style="width:36px;height:32px;border:none;border-bottom:1px solid var(--color-border);background:transparent;cursor:pointer;font-size:17px;font-weight:700;color:var(--color-text);">&minus;</button>
+          <button type="button" title="Default Viewport (Home)" onclick="gcResetView()" style="width:36px;height:30px;border:none;background:transparent;cursor:pointer;font-size:13px;color:var(--color-text);">&#8962;</button>
         </div>
       </div>
 
-      <!-- Floating Wrench Graph Settings Popover (Desmos Style) -->
-      <div id="gc-settings-pop" style="display:none;position:absolute;top:12px;right:56px;width:270px;background:#FFFFFF;border:1px solid #CCCCCC;border-radius:8px;box-shadow:0 6px 22px rgba(0,0,0,0.18);padding:0.75rem;z-index:10;font-size:12px;color:#222;">
+      <!-- Floating Wrench Graph Settings Popover -->
+      <div id="gc-settings-pop" style="display:none;position:absolute;top:12px;right:56px;width:270px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:8px;box-shadow:0 6px 22px rgba(0,0,0,0.22);padding:0.75rem;z-index:10;font-size:12px;color:var(--color-text);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
           <strong style="font-size:13px;">Graph Settings</strong>
-          <button type="button" onclick="gcToggleSettings()" style="border:none;background:none;font-size:16px;cursor:pointer;color:#666;">&times;</button>
+          <button type="button" onclick="gcToggleSettings()" style="border:none;background:none;font-size:16px;cursor:pointer;color:var(--color-text-secondary);">&times;</button>
         </div>
         <div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.6rem;">
           <label style="display:inline-flex;align-items:center;gap:4px;"><input id="gc-opt-grid" type="checkbox" checked onchange="gcDraw()"> Grid</label>
@@ -114,19 +114,19 @@
           <label>Y max<input id="gc-ymax" type="number" step="any" class="form-control tabular" style="min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcApplyBounds()"></label>
         </div>
         <div style="display:flex;gap:0.4rem;align-items:center;justify-content:space-between;">
-          <div style="display:inline-flex;border:1px solid #CCC;border-radius:6px;overflow:hidden;">
-            <button type="button" id="gc-mode-rad" onclick="gcSetAngleMode('RAD')" style="border:none;padding:4px 10px;font-size:12px;cursor:pointer;background:#1B2E26;color:#fff;font-weight:600;">Radians</button>
-            <button type="button" id="gc-mode-deg" onclick="gcSetAngleMode('DEG')" style="border:none;padding:4px 10px;font-size:12px;cursor:pointer;background:#F3F3F3;color:#222;">Degrees</button>
+          <div style="display:inline-flex;border:1px solid var(--color-border);border-radius:6px;overflow:hidden;">
+            <button type="button" id="gc-mode-rad" onclick="gcSetAngleMode('RAD')" style="border:none;padding:4px 10px;font-size:12px;cursor:pointer;background:var(--color-accent);color:#fff;font-weight:600;">Radians</button>
+            <button type="button" id="gc-mode-deg" onclick="gcSetAngleMode('DEG')" style="border:none;padding:4px 10px;font-size:12px;cursor:pointer;background:var(--color-bg);color:var(--color-text);">Degrees</button>
           </div>
           <button type="button" id="gc-trig-btn" class="btn" title="Toggle π multiples along X axis" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;" onclick="gcToggleTrigGrid()">&pi; Axis</button>
         </div>
       </div>
 
       <!-- Optional Table Drawer Overlay -->
-      <div id="gc-table-pop" style="display:none;position:absolute;bottom:12px;right:12px;width:290px;max-height:270px;background:#FFFFFF;border:1px solid #CCCCCC;border-radius:8px;box-shadow:0 6px 22px rgba(0,0,0,0.18);padding:0.65rem;z-index:9;overflow-y:auto;">
+      <div id="gc-table-pop" style="display:none;position:absolute;bottom:12px;right:12px;width:290px;max-height:270px;background:var(--color-surface);color:var(--color-text);border:1px solid var(--color-border);border-radius:8px;box-shadow:0 6px 22px rgba(0,0,0,0.22);padding:0.65rem;z-index:9;overflow-y:auto;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
           <strong style="font-size:12px;">Values Table</strong>
-          <button type="button" onclick="gcToggleTableModal()" style="border:none;background:none;font-size:16px;cursor:pointer;color:#666;">&times;</button>
+          <button type="button" onclick="gcToggleTableModal()" style="border:none;background:none;font-size:16px;cursor:pointer;color:var(--color-text-secondary);">&times;</button>
         </div>
         <div style="display:flex;gap:0.35rem;align-items:center;margin-bottom:0.4rem;font-size:11px;">
           <label>Start <input id="gc-tbl-start" type="number" step="any" value="-3" class="form-control tabular" style="display:inline-block;width:54px;min-height:24px;padding:0.1rem 0.25rem;font-size:11px;" oninput="gcRenderTable()"></label>
@@ -136,39 +136,39 @@
         <div id="gc-table-wrap"></div>
       </div>
 
-      <!-- Floating Bottom-Left Desmos Coord Pill + Keypad Toggle -->
+      <!-- Floating Bottom-Left Coord Pill + Keypad Toggle -->
       <div style="position:absolute;left:10px;bottom:10px;display:flex;gap:6px;align-items:center;z-index:5;">
-        <button type="button" onclick="gcToggleKeypad()" style="height:30px;padding:0 10px;border-radius:6px;border:1px solid #CFCFCF;background:rgba(255,255,255,0.95);box-shadow:0 2px 6px rgba(0,0,0,0.12);cursor:pointer;font-size:13px;color:#222;">&#9000; Keypad</button>
-        <div id="gc-hud" class="tabular" style="background:rgba(27,46,38,0.88);color:#F5F2EB;padding:5px 10px;border-radius:6px;font-size:12px;pointer-events:none;">Click any curve or dot to trace</div>
+        <button type="button" onclick="gcToggleKeypad()" style="height:30px;padding:0 10px;border-radius:6px;border:1px solid var(--color-border);background:var(--color-surface);box-shadow:0 2px 6px rgba(0,0,0,0.16);cursor:pointer;font-size:13px;color:var(--color-text);">&#9000; Keypad</button>
+        <div id="gc-hud" class="tabular" style="background:rgba(27,46,38,0.92);color:#F5F2EB;padding:5px 10px;border-radius:6px;font-size:12px;pointer-events:none;">Click any curve or drag to pan</div>
       </div>
     </div>
   </div>
 
-  <!-- Desmos-Style Bottom Collapsible Math Keypad -->
-  <div id="gc-keypad" style="display:none;background:#EFEFEF;border-top:1px solid #D0D0D0;padding:0.6rem 0.75rem;">
+  <!-- Bottom Collapsible Math Keypad -->
+  <div id="gc-keypad" style="display:none;background:var(--color-bg);border-top:1px solid var(--color-border);padding:0.6rem 0.75rem;">
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:0.35rem;max-width:860px;margin:0 auto;">
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('x')"><em>x</em></button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('y')"><em>y</em></button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('^2')">a&sup2;</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('^')">a^b</button>
-      <button type="button" class="btn" title="Square Root" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('sqrt(')">&radic;</button>
-      <button type="button" class="btn" title="Absolute Value" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('abs(')">|a|</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('(')">(</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken(')')">)</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('<')">&lt;</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('>')">&gt;</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('=')">=</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('sin(')">sin</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('cos(')">cos</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('tan(')">tan</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('ln(')">ln</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('log(')">log</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('pi')">&pi;</button>
-      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('e')">e</button>
-      <button type="button" class="btn" title="Theta" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('theta')">&theta;</button>
-      <button type="button" class="btn" title="Derivative" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('deriv(')">d/dx</button>
-      <button type="button" class="btn" title="Integral" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('integral(')">&int;</button>
-      <button type="button" class="btn" title="Combinations" style="min-height:34px;padding:0.2rem;background:#fff;font-size:13px;" onclick="gcInsertToken('nCr(')">nCr</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('x')"><em>x</em></button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('y')"><em>y</em></button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('^2')">a&sup2;</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('^')">a^b</button>
+      <button type="button" class="btn" title="Square Root" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('sqrt(')">&radic;</button>
+      <button type="button" class="btn" title="Absolute Value" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('abs(')">|a|</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('(')">(</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken(')')">)</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('<')">&lt;</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('>')">&gt;</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('=')">=</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('sin(')">sin</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('cos(')">cos</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('tan(')">tan</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('ln(')">ln</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('log(')">log</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('pi')">&pi;</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('e')">e</button>
+      <button type="button" class="btn" title="Theta" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('theta')">&theta;</button>
+      <button type="button" class="btn" title="Derivative" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('deriv(')">d/dx</button>
+      <button type="button" class="btn" title="Integral" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('integral(')">&int;</button>
+      <button type="button" class="btn" title="Combinations" style="min-height:34px;padding:0.2rem;font-size:13px;" onclick="gcInsertToken('nCr(')">nCr</button>
     </div>
   </div>
 </div>
@@ -1347,6 +1347,10 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     ctx.fillRect(0, 0, W, H);
 
     var showGrid = !document.getElementById('gc-opt-grid') || document.getElementById('gc-opt-grid').checked;
+    var isDark = document.documentElement.getAttribute('data-theme') === 'nightwatch';
+    ctx.fillStyle = isDark ? '#121715' : '#FFFFFF';
+    ctx.fillRect(0, 0, W, H);
+
     var showMinor = !document.getElementById('gc-opt-minor') || document.getElementById('gc-opt-minor').checked;
     var showNums = !document.getElementById('gc-opt-nums') || document.getElementById('gc-opt-nums').checked;
     var showArrows = !document.getElementById('gc-opt-arrows') || document.getElementById('gc-opt-arrows').checked;
@@ -1357,7 +1361,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     var yStart = Math.floor(state.ymin / yStep) * yStep;
 
     if (showGrid && showMinor) {
-      ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+      ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       var xStartM = Math.floor(state.xmin / (xStep / 4)) * (xStep / 4);
@@ -1374,7 +1378,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     }
 
     if (showGrid) {
-      ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+      ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.16)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (var x = xStart; x <= state.xmax + xStep * 0.1; x += xStep) {
@@ -1388,10 +1392,10 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
       ctx.stroke();
     }
 
-    // Crisp black Desmos axes
+    // Crisp theme-aware axes
     var axX = worldToPxX(0, W);
     var axY = worldToPxY(0, H);
-    ctx.strokeStyle = '#222222';
+    ctx.strokeStyle = isDark ? '#D6DED9' : '#222222';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     if (axX >= 0 && axX <= W) { ctx.moveTo(axX, 0); ctx.lineTo(axX, H); }
@@ -1399,7 +1403,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     ctx.stroke();
 
     if (showArrows) {
-      ctx.fillStyle = '#222222';
+      ctx.fillStyle = isDark ? '#D6DED9' : '#222222';
       if (axX >= 8 && axX <= W - 8) {
         ctx.beginPath(); ctx.moveTo(axX, 2); ctx.lineTo(axX - 4, 10); ctx.lineTo(axX + 4, 10); ctx.fill();
         ctx.beginPath(); ctx.moveTo(axX, H - 2); ctx.lineTo(axX - 4, H - 10); ctx.lineTo(axX + 4, H - 10); ctx.fill();
@@ -1417,9 +1421,9 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
       var drawHaloText = function(txt, tx, ty) {
         ctx.save();
         ctx.lineWidth = 3.5;
-        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.strokeStyle = isDark ? 'rgba(18,23,21,0.92)' : 'rgba(255,255,255,0.9)';
         ctx.strokeText(txt, tx, ty);
-        ctx.fillStyle = '#444444';
+        ctx.fillStyle = isDark ? '#C9D3CE' : '#444444';
         ctx.fillText(txt, tx, ty);
         ctx.restore();
       };
@@ -1879,42 +1883,42 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     var html = '';
     state.exprs.forEach(function(item, idx) {
       var isAct = item.id === state.activeExprId;
-      var borderLeft = isAct ? '3px solid #2D70B3' : '3px solid transparent';
-      var dotBg = item.visible ? item.color : '#FFFFFF';
-      var dotBorder = item.visible ? item.color : '#BBBBBB';
+      var borderLeft = isAct ? '3px solid var(--color-accent)' : '3px solid transparent';
+      var dotBg = item.visible ? item.color : 'transparent';
+      var dotBorder = item.visible ? item.color : 'var(--color-text-secondary)';
 
-      html += '<div style="border-bottom:1px solid #E5E5E5;border-left:' + borderLeft + ';background:' + (isAct ? '#FFFFFF' : '#FAFAFA') + ';display:flex;">' +
-        // Left numbered gutter + colored curve circle (Desmos signature gutter)
-        '<div style="width:42px;flex:0 0 auto;background:#F2F2F2;border-right:1px solid #E5E5E5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 2px;">' +
-          '<span style="font-size:10px;color:#777;font-weight:600;">' + (idx + 1) + '</span>' +
+      html += '<div style="border-bottom:1px solid var(--color-border);border-left:' + borderLeft + ';background:' + (isAct ? 'var(--color-surface)' : 'var(--color-bg)') + ';display:flex;">' +
+        // Left numbered gutter + colored curve circle
+        '<div style="width:42px;flex:0 0 auto;background:var(--color-bg);border-right:1px solid var(--color-border);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 2px;">' +
+          '<span style="font-size:10px;color:var(--color-text-secondary);font-weight:600;">' + (idx + 1) + '</span>' +
           '<button type="button" title="Toggle curve visibility" onclick="gcToggleVis(' + item.id + ')" style="width:20px;height:20px;border-radius:50%;border:2px solid ' + dotBorder + ';background:' + dotBg + ';cursor:pointer;padding:0;"></button>' +
         '</div>' +
         // Main expression body
         '<div style="flex:1;min-width:0;padding:6px 8px;">' +
           '<div style="display:flex;align-items:center;gap:4px;">' +
             '<input type="color" value="' + item.color + '" title="Change curve color" style="width:16px;height:18px;border:none;padding:0;background:none;cursor:pointer;flex:0 0 auto;" onchange="gcSetColor(' + item.id + ',this.value)">' +
-            '<input id="gc-expr-input-' + item.id + '" type="text" class="tabular" title="Enter mathematical expression or equation (e.g. y = x^2, sin(x), or r = cos(3*theta))" value="' + item.text.replace(/"/g, '&quot;') + '" placeholder="Enter expression (e.g. y = x^2)" style="flex:1;min-width:0;border:none;outline:none;background:transparent;font-size:14px;padding:3px 2px;color:#111;" onfocus="gcSetActive(' + item.id + ')" oninput="gcUpdateText(' + item.id + ',this.value)">' +
-            (item.inlineVal !== null && item.inlineVal !== undefined ? '<span id="gc-val-' + item.id + '" class="tabular" title="Evaluated result" style="font-size:12px;font-weight:700;color:#1B2E26;background:#EDF2EF;padding:2px 6px;border-radius:4px;">= ' + item.inlineVal + '</span>' : '<span id="gc-val-' + item.id + '"></span>') +
-            (!item.isSlider ? '<button type="button" title="Plot first derivative f\'(x)" onclick="gcToggleDeriv(' + item.id + ')" style="border:1px solid #DDD;border-radius:4px;background:' + (item.showDeriv ? '#1B2E26' : '#fff') + ';color:' + (item.showDeriv ? '#fff' : '#555') + ';font-size:11px;padding:1px 5px;cursor:pointer;">f&prime;</button>' : '') +
-            '<button type="button" onclick="gcRemoveExpr(' + item.id + ')" style="border:none;background:none;color:#999;font-size:17px;line-height:1;cursor:pointer;padding:0 3px;">&times;</button>' +
+            '<input id="gc-expr-input-' + item.id + '" type="text" class="tabular" title="Enter mathematical expression or equation (e.g. y = x^2, sin(x), or r = cos(3*theta))" value="' + item.text.replace(/"/g, '&quot;') + '" placeholder="Enter expression (e.g. y = x^2)" style="flex:1;min-width:0;border:none;outline:none;background:transparent;font-size:14px;padding:3px 2px;color:var(--color-text);" onfocus="gcSetActive(' + item.id + ')" oninput="gcUpdateText(' + item.id + ',this.value)" onkeydown="gcExprKeyDown(event,' + item.id + ')">' +
+            (item.inlineVal !== null && item.inlineVal !== undefined ? '<span id="gc-val-' + item.id + '" class="tabular" title="Evaluated result" style="font-size:12px;font-weight:700;color:var(--color-text);background:var(--color-bg);border:1px solid var(--color-border);padding:2px 6px;border-radius:4px;">= ' + item.inlineVal + '</span>' : '<span id="gc-val-' + item.id + '"></span>') +
+            (!item.isSlider ? '<button type="button" title="Plot first derivative f\'(x)" onclick="gcToggleDeriv(' + item.id + ')" style="border:1px solid var(--color-border);border-radius:4px;background:' + (item.showDeriv ? 'var(--color-accent)' : 'var(--color-bg)') + ';color:' + (item.showDeriv ? '#fff' : 'var(--color-text)') + ';font-size:11px;padding:1px 5px;cursor:pointer;">f&prime;</button>' : '') +
+            '<button type="button" onclick="gcRemoveExpr(' + item.id + ')" style="border:none;background:none;color:var(--color-text-secondary);font-size:17px;line-height:1;cursor:pointer;padding:0 3px;">&times;</button>' +
           '</div>';
 
-      // Inline Desmos Slider control when row is `a = 2`
+      // Inline Slider control when row is `a = 2`
       if (item.isSlider) {
         html += '<div style="display:flex;align-items:center;gap:6px;margin-top:5px;">' +
-          '<button id="gc-play-btn-' + item.id + '" type="button" title="Play or pause slider animation" onclick="gcTogglePlayRow(' + item.id + ')" style="border:1px solid #CCC;border-radius:999px;width:24px;height:24px;background:#fff;cursor:pointer;font-size:10px;padding:0;">' + (item.playing ? '&#9646;&#9646;' : '&#9654;') + '</button>' +
-          '<input type="number" step="any" value="' + item.min + '" title="Slider minimum limit" style="width:42px;border:none;border-bottom:1px solid #DDD;font-size:11px;text-align:center;background:transparent;" onchange="gcSetSliderBound(' + item.id + ',\'min\',this.value)">' +
+          '<button id="gc-play-btn-' + item.id + '" type="button" title="Play or pause slider animation" onclick="gcTogglePlayRow(' + item.id + ')" style="border:1px solid var(--color-border);border-radius:999px;width:24px;height:24px;background:var(--color-surface);color:var(--color-text);cursor:pointer;font-size:10px;padding:0;">' + (item.playing ? '&#9646;&#9646;' : '&#9654;') + '</button>' +
+          '<input type="number" step="any" value="' + item.min + '" title="Slider minimum limit" style="width:42px;border:none;border-bottom:1px solid var(--color-border);font-size:11px;text-align:center;background:transparent;color:var(--color-text);" onchange="gcSetSliderBound(' + item.id + ',\'min\',this.value)">' +
           '<input id="gc-slider-range-' + item.id + '" type="range" min="' + item.min + '" max="' + item.max + '" step="' + item.step + '" value="' + item.sliderVal + '" style="flex:1;cursor:pointer;" oninput="gcSetSliderRow(' + item.id + ',this.value)">' +
-          '<input type="number" step="any" value="' + item.max + '" title="Slider maximum limit" style="width:42px;border:none;border-bottom:1px solid #DDD;font-size:11px;text-align:center;background:transparent;" onchange="gcSetSliderBound(' + item.id + ',\'max\',this.value)">' +
+          '<input type="number" step="any" value="' + item.max + '" title="Slider maximum limit" style="width:42px;border:none;border-bottom:1px solid var(--color-border);font-size:11px;text-align:center;background:transparent;color:var(--color-text);" onchange="gcSetSliderBound(' + item.id + ',\'max\',this.value)">' +
         '</div>';
       }
 
       // Auto-slider prompt pills if row uses undefined parameters (e.g. `b` in `b*x + a`)
       var missing = item.isSlider ? [] : findMissingSliderVars(item.text);
       if (missing.length > 0) {
-        html += '<div style="display:flex;align-items:center;gap:4px;margin-top:4px;flex-wrap:wrap;font-size:11px;color:#666;"><span>add slider:</span>' +
+        html += '<div style="display:flex;align-items:center;gap:4px;margin-top:4px;flex-wrap:wrap;font-size:11px;color:var(--color-text-secondary);"><span>add slider:</span>' +
           missing.map(function(v) {
-            return '<button type="button" title="Create slider for variable ' + v + '" onclick="gcInsertSliderFor(\'' + v + '\')" style="border:1px solid #2D70B3;background:#EFF6FF;color:#1D4ED8;border-radius:4px;padding:1px 7px;font-size:11px;font-weight:600;cursor:pointer;">' + v + '</button>';
+            return '<button type="button" title="Create slider for variable ' + v + '" onclick="gcInsertSliderFor(\'' + v + '\')" style="border:1px solid var(--color-accent);background:var(--color-bg);color:var(--color-accent);border-radius:4px;padding:1px 7px;font-size:11px;font-weight:600;cursor:pointer;">' + v + '</button>';
           }).join('') +
         '</div>';
       }
@@ -1925,12 +1929,34 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     syncAnalyzeSelect();
   }
 
+  window.gcExprKeyDown = function(ev, id) {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      gcAddExpr('');
+      var last = state.exprs[state.exprs.length - 1];
+      if (last) {
+        var inp = document.getElementById('gc-expr-input-' + last.id);
+        if (inp) inp.focus();
+      }
+    } else if (ev.key === 'Backspace') {
+      var idx = state.exprs.findIndex(function(e) { return e.id === id; });
+      if (idx > 0 && !state.exprs[idx].text) {
+        ev.preventDefault();
+        var prevId = state.exprs[idx - 1].id;
+        gcRemoveExpr(id);
+        var prevInp = document.getElementById('gc-expr-input-' + prevId);
+        if (prevInp) { prevInp.focus(); prevInp.setSelectionRange(prevInp.value.length, prevInp.value.length); }
+      }
+    }
+  };
+
   function syncExprNotes() {
+    var isDark = document.documentElement.getAttribute('data-theme') === 'nightwatch';
     state.exprs.forEach(function(item) {
       var el = document.getElementById('gc-err-' + item.id);
       if (el) {
-        if (item.error) { el.style.color = '#b91c1c'; el.textContent = item.error; }
-        else if (item.meta) { el.style.color = '#15803D'; el.textContent = item.meta; }
+        if (item.error) { el.style.color = isDark ? '#F87171' : '#b91c1c'; el.textContent = item.error; }
+        else if (item.meta) { el.style.color = isDark ? '#4ADE80' : '#15803D'; el.textContent = item.meta; }
         else el.textContent = '';
       }
       var vel = document.getElementById('gc-val-' + item.id);
@@ -2351,12 +2377,29 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     wrap.innerHTML = html;
   };
 
-  // Mouse pan & zoom & hover
+  // Coalesce rapid pan/zoom/hover redraws to 60fps via requestAnimationFrame
+  var gcRafId = 0;
+  function gcScheduleDraw() {
+    if (gcRafId) return;
+    gcRafId = requestAnimationFrame(function() {
+      gcRafId = 0;
+      gcDraw();
+    });
+  }
+
+  // Mouse & Touch pan, pinch-zoom & curve trace
   canvas.addEventListener('mousedown', function(ev) {
     state.dragging = true;
+    canvas.style.cursor = 'grabbing';
     state.dragStart = { px: ev.clientX, py: ev.clientY, xmin: state.xmin, xmax: state.xmax, ymin: state.ymin, ymax: state.ymax };
   });
-  window.addEventListener('mouseup', function() { state.dragging = false; });
+  window.addEventListener('mouseup', function() {
+    if (state.dragging) {
+      state.dragging = false;
+      canvas.style.cursor = 'grab';
+      gcScheduleDraw();
+    }
+  });
   window.addEventListener('mousemove', function(ev) {
     var rect = canvas.getBoundingClientRect();
     if (state.dragging && state.dragStart) {
@@ -2368,13 +2411,12 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
       state.xmax = state.dragStart.xmax - (dxPx / rect.width) * xSpan;
       state.ymin = state.dragStart.ymin + (dyPx / rect.height) * ySpan;
       state.ymax = state.dragStart.ymax + (dyPx / rect.height) * ySpan;
-      gcDraw();
+      gcScheduleDraw();
       return;
     }
     if (ev.target === canvas) {
       var px = ev.clientX - rect.left, py = ev.clientY - rect.top;
       var wx = pxToWorldX(px, rect.width), wy = pxToWorldY(py, rect.height);
-      // Find nearest explicit curve point within 14px (Desmos curve tracing)
       var tracePt = null, bestDist = 14;
       state.exprs.forEach(function(item) {
         if (!item.visible || item.isSlider || !item.text.trim()) return;
@@ -2402,20 +2444,72 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
           hud.textContent = 'x: ' + wx.toFixed(3) + ', y: ' + wy.toFixed(3);
         }
       }
-      gcDraw();
+      gcScheduleDraw();
     }
   });
-  canvas.addEventListener('mouseleave', function() { state.hover = null; gcDraw(); });
+  canvas.addEventListener('mouseleave', function() { state.hover = null; gcScheduleDraw(); });
   canvas.addEventListener('wheel', function(ev) {
     ev.preventDefault();
     var rect = canvas.getBoundingClientRect();
     var wx = pxToWorldX(ev.clientX - rect.left, rect.width);
     var wy = pxToWorldY(ev.clientY - rect.top, rect.height);
-    gcZoom(ev.deltaY > 0 ? 1.15 : 0.87, wx, wy);
+    var factor = Math.exp(Math.max(-0.35, Math.min(0.35, ev.deltaY * 0.0018)));
+    state.xmin = wx + (state.xmin - wx) * factor;
+    state.xmax = wx + (state.xmax - wx) * factor;
+    state.ymin = wy + (state.ymin - wy) * factor;
+    state.ymax = wy + (state.ymax - wy) * factor;
+    gcScheduleDraw();
   }, { passive: false });
+
+  // Touch 1-finger pan + 2-finger pinch zoom
+  var touchPinch = null;
+  canvas.addEventListener('touchstart', function(ev) {
+    if (ev.touches.length === 1) {
+      var t = ev.touches[0];
+      state.dragging = true;
+      touchPinch = null;
+      state.dragStart = { px: t.clientX, py: t.clientY, xmin: state.xmin, xmax: state.xmax, ymin: state.ymin, ymax: state.ymax };
+    } else if (ev.touches.length === 2) {
+      state.dragging = false;
+      var t0 = ev.touches[0], t1 = ev.touches[1];
+      touchPinch = {
+        dist: Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1,
+        cx: (t0.clientX + t1.clientX) / 2,
+        cy: (t0.clientY + t1.clientY) / 2,
+        xmin: state.xmin, xmax: state.xmax, ymin: state.ymin, ymax: state.ymax
+      };
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchmove', function(ev) {
+    var rect = canvas.getBoundingClientRect();
+    if (ev.touches.length === 1 && state.dragging && state.dragStart) {
+      ev.preventDefault();
+      var t = ev.touches[0];
+      var dxPx = t.clientX - state.dragStart.px, dyPx = t.clientY - state.dragStart.py;
+      var xSpan = state.dragStart.xmax - state.dragStart.xmin, ySpan = state.dragStart.ymax - state.dragStart.ymin;
+      state.xmin = state.dragStart.xmin - (dxPx / rect.width) * xSpan;
+      state.xmax = state.dragStart.xmax - (dxPx / rect.width) * xSpan;
+      state.ymin = state.dragStart.ymin + (dyPx / rect.height) * ySpan;
+      state.ymax = state.dragStart.ymax + (dyPx / rect.height) * ySpan;
+      gcScheduleDraw();
+    } else if (ev.touches.length === 2 && touchPinch) {
+      ev.preventDefault();
+      var t0 = ev.touches[0], t1 = ev.touches[1];
+      var curDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+      var scale = touchPinch.dist / curDist;
+      var wx = touchPinch.xmin + ((touchPinch.cx - rect.left) / rect.width) * (touchPinch.xmax - touchPinch.xmin);
+      var wy = touchPinch.ymax - ((touchPinch.cy - rect.top) / rect.height) * (touchPinch.ymax - touchPinch.ymin);
+      state.xmin = wx + (touchPinch.xmin - wx) * scale;
+      state.xmax = wx + (touchPinch.xmax - wx) * scale;
+      state.ymin = wy + (touchPinch.ymin - wy) * scale;
+      state.ymax = wy + (touchPinch.ymax - wy) * scale;
+      gcScheduleDraw();
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchend', function() { state.dragging = false; touchPinch = null; gcScheduleDraw(); });
   window.addEventListener('resize', function() {
     var g = document.getElementById('tab-graph');
-    if (g && g.style.display !== 'none') gcDraw();
+    if (g && g.style.display !== 'none') gcScheduleDraw();
   });
 
   var STORAGE_KEY = 'ark_tools_state_v1';

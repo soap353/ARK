@@ -69,37 +69,37 @@
 
     <!-- #11 Collapsible Symptom / Pill Triage mini-bar (hidden until toggled) -->
     <div id="ask-triage-bar" style="display:none;gap:0.45rem;flex-wrap:wrap;align-items:center;padding:0.45rem 0.6rem;margin-bottom:0.45rem;border:1px solid var(--color-border);border-radius:var(--border-radius);background:var(--color-bg);">
-      <select id="triage-kind" class="form-control" style="width:auto;min-height:32px;padding:0.2rem 0.5rem;font-size:12px;">
+      <select id="triage-kind" class="form-control" title="Choose Symptom Check (red-flag warnings + remedy/drug guidance) or Pill ID (lookup by imprint, color, shape)" style="width:auto;min-height:32px;padding:0.2rem 0.5rem;font-size:12px;">
         <option value="symptom">Symptom Check</option>
         <option value="pill">Pill ID / Imprint</option>
       </select>
       <input type="text" id="triage-input" class="form-control" style="flex:1;min-width:180px;min-height:32px;padding:0.2rem 0.6rem;font-size:13px;" placeholder="e.g. fever + stiff neck, or imprint L484 white oval...">
-      <button type="button" class="btn btn-primary" style="min-height:32px;padding:0.2rem 0.7rem;font-size:12px;" onclick="runTriageQuery()">Run Triage</button>
+      <button type="button" class="btn btn-primary" title="Run structured local triage lookup against Drug Labels and Remedy archives" style="min-height:32px;padding:0.2rem 0.7rem;font-size:12px;" onclick="runTriageQuery()">Run Triage</button>
     </div>
 
     <!-- #13 Scope filter pills + #8 Sources Only + #9 Protocol Mode + #11 Triage trigger -->
     <div id="ask-mode-bar" style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.45rem;font-size:12px;">
-      <button type="button" class="btn btn-primary ask-scope-pill" data-scope="all" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('all',this)">All</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="zim" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('zim',this)">ZIMs</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="remedy" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('remedy',this)">Remedy</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="druglabels" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('druglabels',this)">Drug Labels</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="notes" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('notes',this)">My Notes</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="attached" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('attached',this)">Attachment Only</button>
+      <button type="button" class="btn btn-primary ask-scope-pill" data-scope="all" title="Search across all installed local sources (ZIMs, Remedy, Drug Labels, Notes, and attachments)" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('all',this)">All</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="zim" title="Limit AI retrieval to local ZIM encyclopedias and books" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('zim',this)">ZIMs</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="remedy" title="Limit AI retrieval to the offline Remedy &amp; Field Guide reference" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('remedy',this)">Remedy</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="druglabels" title="Limit AI retrieval to the local Drug Labels database" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('druglabels',this)">Drug Labels</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="notes" title="Limit AI retrieval to your local notes and indexed documents" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('notes',this)">My Notes</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="attached" title="Answer using only the files attached to this message" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('attached',this)">Attachment Only</button>
       <span style="flex:1;"></span>
-      <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 7px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
-        <input type="checkbox" id="ask-sources-only" title="Return only retrieved sources without generating text" style="margin:0;">
+      <label title="Restrict AI strictly to retrieved local sources — refuses to answer from outside memory if no local match is found" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 7px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
+        <input type="checkbox" id="ask-sources-only" title="Restrict AI strictly to retrieved local sources — refuses to answer from outside memory if no local match is found" style="margin:0;">
         <span>Sources Only</span>
       </label>
-      <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 7px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
+      <label title="Zero-hallucination emergency checklist grounded strictly in verified local sources; refuses to guess dosages or medical steps without citations" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 7px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
         <input type="checkbox" id="ask-protocol-mode" title="Zero-hallucination emergency checklist grounded strictly in verified local sources" style="margin:0;">
         <span>Emergency Protocol</span>
       </label>
-      <button type="button" id="ask-triage-toggle" class="btn" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="toggleTriageBar()">Triage</button>
+      <button type="button" id="ask-triage-toggle" class="btn" title="Open guided Symptom Check or Pill Imprint lookup bar" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="toggleTriageBar()">Triage</button>
     </div>
 
     <form id="ask-form" onsubmit="return sendAsk(event)" style="display: flex; gap: 0.55rem; align-items: center;">
       <input type="file" id="ask-files" multiple accept="image/*,.txt,.md,.csv,.json,.yaml,.yml,.xml,.html,.htm,.pdf,.epub" style="display: none;" onchange="handleAskFilesSelected(this.files)">
-      <button type="button" id="ask-attach-btn" class="btn" style="min-height: 42px; padding: 0.35rem 0.75rem; font-size: 14px; white-space: nowrap;" onclick="document.getElementById('ask-files').click()">+ Attach</button>
+      <button type="button" id="ask-attach-btn" class="btn" title="Attach images, PDFs, EPUBs, or text files to include with your question" style="min-height: 42px; padding: 0.35rem 0.75rem; font-size: 14px; white-space: nowrap;" onclick="document.getElementById('ask-files').click()">+ Attach</button>
       <input type="text" id="ask-input" name="q" class="form-control" placeholder="Ask a question..." style="flex: 1;" autofocus>
       <button type="submit" id="ask-submit" class="btn btn-primary">Send</button>
     </form>
