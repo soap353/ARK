@@ -1,6 +1,6 @@
 {{ define "layout" }}
 <!DOCTYPE html>
-<html lang="en" data-theme="{{ if .UITheme }}{{ .UITheme }}{{ else }}almanac{{ end }}" data-server-theme="{{ if .UITheme }}{{ .UITheme }}{{ else }}almanac{{ end }}">
+<html lang="en" data-theme="{{ if .UITheme }}{{ .UITheme }}{{ else }}almanac{{ end }}" data-server-theme="{{ if .UITheme }}{{ .UITheme }}{{ else }}almanac{{ end }}" data-bg-seed="{{ .BGSeed }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -41,10 +41,11 @@
 
   <div class="app-shell">
     <aside id="ark-sidebar" class="sidebar" role="navigation" aria-label="Main Sidebar Navigation">
+      <svg id="ark-sidebar-leaves-bg" aria-hidden="true"></svg>
       <a href="/" class="sidebar-brand" style="justify-content:space-between;">
         <div>
           <div class="brand-title">Ark</div>
-          <div class="brand-sub">Field Almanac</div>
+          <div class="brand-sub">{{ if .ClientIP }}{{ .ClientIP }}{{ else }}127.0.0.1{{ end }}</div>
         </div>
         <img src="/static/ark-logo.png" alt="Ark" style="width:36px;height:36px;border-radius:8px;object-fit:cover;flex-shrink:0;box-shadow:0 1px 4px rgba(0,0,0,0.28);">
       </a>
@@ -135,6 +136,7 @@
     </aside>
 
     <div class="main-column">
+      <svg id="ark-wood-grain-bg" aria-hidden="true"></svg>
       <main id="main" class="container" role="main">
         {{ template "content" . }}
       </main>
@@ -442,6 +444,7 @@
       <a href="/standalone/offline.html" class="btn btn-primary" style="min-height:36px;padding:0.25rem 0.9rem;font-size:13px;">Open iPhone Offline Hub</a>
     </div>
   </dialog>
+  <script src="/static/ark-bg.js" defer></script>
   <script src="/static/mesh-engine.js" defer></script>
 </body>
 </html>

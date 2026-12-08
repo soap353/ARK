@@ -196,6 +196,8 @@ type PageData struct {
 	ClientBanned               bool
 	LastDowntimeSec            int64
 	LastStartedUnix            int64
+	BGSeed                     uint32
+	ClientIP                   string
 }
 
 // DownloadedFileView represents a downloaded content file listed on /system.
@@ -290,6 +292,22 @@ type Server struct {
 	onRestart       func()
 	lanRateLimiter  *ipRateLimiter
 	pinFailLimiter  *ipRateLimiter
+	bgSeed          atomic.Uint32
+}
+
+func newBGSeed() uint32 {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err == nil {
+		v := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+		if v != 0 {
+			return v
+		}
+	}
+	v := uint32(time.Now().UnixNano())
+	if v == 0 {
+		v = 1
+	}
+	return v
 }
 
 // SetOnShutdown registers a callback used by /settings/shutdown to trigger graceful exit.
@@ -349,6 +367,7 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 		lanRateLimiter: newIPRateLimiter(),
 		pinFailLimiter: newIPRateLimiter(),
 	}
+	s.bgSeed.Store(newBGSeed())
 	s.seedDefaultApps()
 	s.ensureLANDropTable()
 	s.ensureMeshTables()
@@ -1852,6 +1871,15 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, pageTemplate str
 	data.IsLocal = s.isAdminRequest(r)
 	cfg := s.fetchSettings()
 	data.UITheme = validUITheme(cfg["ui_theme"])
+	data.BGSeed = s.bgSeed.Load()
+	remoteHost := strings.TrimSpace(r.RemoteAddr)
+	if h, _, err := net.SplitHostPort(remoteHost); err == nil {
+		remoteHost = h
+	}
+	data.ClientIP = displayClientIP(remoteHost)
+	if data.ClientIP == "" {
+		data.ClientIP = "127.0.0.1"
+	}
 	data.BlockedFeatures = s.blockedFeaturesForReq(r)
 	data.StandaloneAllowed = isSettingMapEnabled(cfg, "allow_standalone_downloads", true) && !data.BlockedFeatures["standalone"]
 	tmpl, ok := s.templates[pageTemplate]

@@ -4556,3 +4556,77 @@ func TestMeshHardwareRolesAndMapHandoff(t *testing.T) {
 		}
 	}
 }
+
+func TestProceduralBackgroundSeedAndSidebarClientIP(t *testing.T) {
+	tmpDir := t.TempDir()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+	_, _ = db.Exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`)
+	_, _ = db.Exec(`CREATE TABLE jobs (id TEXT PRIMARY KEY, type TEXT, target TEXT, status TEXT, progress REAL, progress_msg TEXT, metadata TEXT, error TEXT, created_at DATETIME, updated_at DATETIME)`)
+	_, _ = db.Exec(`CREATE TABLE app_states (id TEXT PRIMARY KEY, name TEXT, category TEXT, image TEXT, container_id TEXT, status TEXT, port INTEGER, proxy_mode TEXT, auto_start BOOLEAN, created_at DATETIME, updated_at DATETIME)`)
+
+	srv1, err := NewServer(db, tmpDir)
+	if err != nil {
+		t.Fatalf("NewServer 1: %v", err)
+	}
+	mux1 := http.NewServeMux()
+	if err := srv1.RegisterRoutes(mux1); err != nil {
+		t.Fatalf("RegisterRoutes 1: %v", err)
+	}
+
+	// 1. Seed persists across pages and reloads, SVGs & ark-bg.js are included, and client IP replaces Field Almanac
+	reqHome := httptest.NewRequest(http.MethodGet, "/", nil)
+	reqHome.RemoteAddr = "192.168.1.77:51234"
+	wHome := httptest.NewRecorder()
+	mux1.ServeHTTP(wHome, reqHome)
+	if wHome.Code != http.StatusOK {
+		t.Fatalf("GET / expected 200, got %d", wHome.Code)
+	}
+	homeBody := wHome.Body.String()
+	seedAttr := fmt.Sprintf(`data-bg-seed="%d"`, srv1.bgSeed.Load())
+	for _, want := range []string{seedAttr, `id="ark-wood-grain-bg"`, `id="ark-sidebar-leaves-bg"`, `/static/ark-bg.js`, `<div class="brand-sub">192.168.1.77</div>`} {
+		if !strings.Contains(homeBody, want) {
+			t.Errorf("expected / to contain %q", want)
+		}
+	}
+	if strings.Contains(homeBody, `<div class="brand-sub">Field Almanac</div>`) {
+		t.Errorf("expected Field Almanac subtitle to be replaced with client IP")
+	}
+
+	reqLib := httptest.NewRequest(http.MethodGet, "/library", nil)
+	reqLib.RemoteAddr = "192.168.1.77:51235"
+	wLib := httptest.NewRecorder()
+	mux1.ServeHTTP(wLib, reqLib)
+	if wLib.Code != http.StatusOK || !strings.Contains(wLib.Body.String(), seedAttr) {
+		t.Errorf("expected /library to persist the exact same boot seed %s", seedAttr)
+	}
+
+	// 2. /static/ark-bg.js is embedded and served cleanly
+	wJS := httptest.NewRecorder()
+	mux1.ServeHTTP(wJS, httptest.NewRequest(http.MethodGet, "/static/ark-bg.js", nil))
+	if wJS.Code != http.StatusOK || !strings.Contains(wJS.Body.String(), "data-bg-seed") {
+		t.Errorf("expected /static/ark-bg.js 200, got %d", wJS.Code)
+	}
+
+	// 3. A new server start produces a fresh seed
+	srv2, err := NewServer(db, tmpDir)
+	if err != nil {
+		t.Fatalf("NewServer 2: %v", err)
+	}
+	if srv2.bgSeed.Load() == 0 || srv2.bgSeed.Load() == srv1.bgSeed.Load() {
+		t.Errorf("expected fresh boot seed on restart, got srv1=%d srv2=%d", srv1.bgSeed.Load(), srv2.bgSeed.Load())
+	}
+
+	// 4. Library reader index (/read/zim/) does NOT load background art SVGs or ark-bg.js
+	wZim := httptest.NewRecorder()
+	mux1.ServeHTTP(wZim, httptest.NewRequest(http.MethodGet, "/read/zim/", nil))
+	zimBody := wZim.Body.String()
+	for _, forbid := range []string{`ark-wood-grain-bg`, `ark-sidebar-leaves-bg`, `ark-bg.js`} {
+		if strings.Contains(zimBody, forbid) {
+			t.Errorf("library reader /read/zim/ should NOT include %q", forbid)
+		}
+	}
+}

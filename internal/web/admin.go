@@ -567,6 +567,7 @@ func (s *Server) handleSettingsRestart(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 	}
 	if s.onRestart != nil {
+		s.bgSeed.Store(newBGSeed())
 		go func() {
 			time.Sleep(250 * time.Millisecond)
 			s.onRestart()
