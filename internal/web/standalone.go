@@ -1,3 +1,10 @@
+// standalone.go packages Ark's offline tools (Calculators, Remedy/Triage, LoRa Radio,
+// and ZIM/Doc Reader) into self-contained single-file HTML apps that run straight from
+// a phone or laptop with zero internet and no Ark server running.
+//
+// Opening /standalone/offline.html caches all four apps via a Service Worker for iPhone
+// "Add to Home Screen" offline use; hitting /standalone/<app>.html directly downloads a
+// standalone .html file (or opens it inline when ?inline=1 is passed).
 package web
 
 import (

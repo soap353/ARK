@@ -1,4 +1,15 @@
-// Built-in pure-Go ZIM archive reader, article viewer (/read/zim/...), and live ZIM keyword search.
+// zim_reader.go is Ark's built-in pure-Go ZIM archive reader (/read/zim/...).
+// It lets Ark serve huge offline Wikipedia/Kiwix .zim files directly — no external
+// kiwix-serve container needed.
+//
+// Quick primer on how a .zim file is laid out on disk:
+//   - Header (80 bytes): tells us how many entries exist and where the pointer tables live.
+//   - URL & Title Pointer Lists: sorted offsets so we can binary-search articles in O(log N)
+//     without loading millions of titles into RAM.
+//   - Clusters: zstd/XZ/uncompressed blocks holding multiple articles packed together; we keep
+//     a tiny LRU cache of recently decompressed clusters so browsing feels instant.
+//   - Reader Bar: injectZIMReaderNav adds Ark's collapsible TOC, theme switcher, and PDF/HTML
+//     export bar on top of each served HTML article.
 package web
 
 import (

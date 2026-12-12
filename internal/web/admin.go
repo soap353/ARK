@@ -1,5 +1,10 @@
-// Administration, settings, Docker lifecycle/runtime management, USB export,
-// signed binary/GitHub self-updates, and server restart/shutdown handlers.
+// admin.go handles all host & admin management actions: saving Settings, checking
+// System stats, starting/stopping Docker/Podman containers, exporting to USB,
+// applying updates, and restarting or shutting down Ark.
+//
+// Permission note: routes wrapped in localOnly allow the physical host AND any LAN
+// device explicitly promoted to Admin in /system; routes wrapped in hostOnly (like
+// Shutdown, Restart, Updates, and Admin promotion) are strictly physical-host-only.
 package web
 
 import (

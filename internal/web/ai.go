@@ -1,5 +1,12 @@
-// Ask AI HTTP/SSE chat endpoints, structured JSON/LaTeX repair, citation extraction,
-// conversation session management, knowledge indexing, and Ollama model controls.
+// ai.go powers Ark's offline "Ask AI" assistant (/ask and /api/ai/*).
+//
+// Here's the high-level flow when a user asks a question:
+//   1. Parse the request (JSON or multipart with PDF/EPUB/text/image attachments).
+//   2. Decide if local knowledge is needed (casual greetings & pure math skip heavy retrieval).
+//   3. Gather relevant snippets across SQLite FTS5 notes, live .zim archives, Remedy guides,
+//      openFDA drug labels, and nearby map pins — then verify every generated link resolves locally.
+//   4. Stream tokens back to the browser over SSE (Server-Sent Events) while repairing any
+//      broken JSON/LaTeX escapes from smaller local LLMs on the fly.
 package web
 
 import (

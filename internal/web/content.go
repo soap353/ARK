@@ -1,5 +1,10 @@
-// Content & viewer handlers: Kiwix catalog, disk library scan & icons, Field Guide,
-// Offline Maps viewer/extractor/pins, Tools, LAN Drop, and local OPDS feeds.
+// content.go handles Ark's core content browsing and sharing pages:
+//   - Library & Kiwix Catalog : scans data/zim and data/media, serves icons, checks updates
+//   - Offline Maps & Pins     : renders /maps, saves/deletes map_markers, triggers map extracts
+//   - Field Guide & Tools     : renders /field-guide (Remedy/Triage) and /tools (Calculators)
+//   - LAN Drop (/lan-drop)    : shared local bulletin board & file drop (up to 256 MB)
+//   - OPDS 1.2 (/opds)        : Atom XML catalog so e-readers (KOReader, Calibre) can pull books
+//   - Global Search (/api/search): fast cross-app title search with Levenshtein typo correction
 package web
 
 import (

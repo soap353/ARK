@@ -1,7 +1,14 @@
-/* Ark LoRa mesh radio engine.
- * Loaded on every page for the host/admin so the radio auto-reconnects after navigation, new messages raise
- * notifications and a sidebar unread badge, and queued sends from admin clients are transmitted by the host radio.
- * Protocols: Meshtastic (protobuf over Web Serial / BLE), MeshCore companion, and generic line-oriented serial/AT.
+/* mesh-engine.js — Ark's browser-side LoRa mesh radio bridge.
+ *
+ * Why it lives in the browser: Web Serial (USB) and Web Bluetooth (BLE) let any connected
+ * laptop or phone talk directly to a Meshtastic, MeshCore, or Generic AT LoRa radio with
+ * zero OS driver installs.
+ *
+ * How it's organized:
+ *   - Top: BLE GATT UUIDs, state object (S), and sidebar unread badge polling.
+ *   - Middle: Tiny hand-rolled Protobuf encoder/decoder (pbEncode/pbDecode) so we don't
+ *     bundle a massive protobuf runtime just to read/write Meshtastic packets.
+ *   - Bottom: USB Serial & BLE connect/read/send loops, plus persistence to /api/mesh/*.
  */
 (function () {
   'use strict';

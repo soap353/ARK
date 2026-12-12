@@ -1,4 +1,10 @@
-// HTTP security middleware, CSRF origin verification, LAN passcode gating, and per-IP rate limiting.
+// security.go wraps every incoming HTTP request in Ark's defense-in-depth middleware.
+//
+// In order, WrapWithSecurity checks:
+//   1. Standard browser security headers (nosniff, SAMEORIGIN framing, Referrer-Policy).
+//   2. CSRF protection on every state-changing request (POST/PUT/DELETE/PATCH).
+//   3. For remote LAN devices: whether LAN browsing is enabled, LAN passcode/allowlist
+//      verification, per-client feature blocks set by the host, and write rate limits.
 package web
 
 import (

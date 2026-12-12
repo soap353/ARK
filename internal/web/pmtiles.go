@@ -1,4 +1,11 @@
-﻿// PMTiles v3 metadata parsing and native HTTP Z/X/Y vector/raster tile serving.
+﻿// pmtiles.go is Ark's pure-Go offline vector map tile server (/maps/tiles/{z}/{x}/{y}.mvt).
+//
+// How PMTiles v3 works in plain English:
+//   - Each .pmtiles file packs an entire region's map tiles into one archive with a 127-byte
+//     header and a Hilbert-curve directory index (see zxyToTileID + decodePMDirectory below).
+//   - When MapLibre asks for tile (z, x, y), we check which downloaded .pmtiles archives cover
+//     that tile's lat/lon bounding box, read just the needed bytes with File.ReadAt (zero full-file
+//     load), and if multiple regional archives overlap at a border we merge their MVT layers.
 package web
 
 import (

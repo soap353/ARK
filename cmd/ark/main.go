@@ -1,6 +1,12 @@
-// Command ark launches the Ark Offline Command Center: initializing SQLite,
-// registering background job runners, starting the local HTTP web UI,
-// syncing catalog containers, and coordinating clean shutdowns.
+// Command ark is the main entry point for the Ark Offline Command Center.
+//
+// If you're reading this codebase for the first time, here's the quick tour of what
+// happens when you launch Ark:
+//   1. Pick the data folder (./ArkData by default) and open our single-file SQLite DB (WAL mode).
+//   2. Start the background job queue (downloads, AI indexing, USB exports) and optional Docker/Podman client.
+//   3. Register all web routes + security middleware, then listen on HTTP (default :8080).
+//   4. Wait for an in-app Restart, Ctrl+C, tray exit, or OS shutdown — stopping any Ark containers
+//      and checkpointing SQLite cleanly before exiting.
 package main
 
 import (
@@ -450,6 +456,10 @@ func runServer(args []string) {
 	if dt := system.RecordStartupAndComputeDowntime(context.Background(), db, time.Now()); dt.HasPrevious {
 		log.Printf("[Ark] Resumed from last shutdown (%s); offline for %s", dt.LastShutdownAt, dt.DowntimeHuman)
 	}
+	// Heartbeat & low-battery background loop:
+	// Every 30s we record a heartbeat timestamp (so Ark can tell how long the machine was offline
+	// after an unexpected power cut) and, if the user enabled the low-battery guard, automatically
+	// stop optional Docker/Podman containers when the host battery drops below their threshold.
 	hbCtx, hbCancel := context.WithCancel(context.Background())
 	defer hbCancel()
 	go func() {
@@ -614,6 +624,8 @@ func runServer(args []string) {
 	}
 	runCancel()
 
+	// Graceful shutdown: stop the HTTP server and any running Ark containers in parallel
+	// so we finish well within the OS shutdown window (e.g., Windows' ~5s console-close grace period).
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer shutdownCancel()
 

@@ -1,3 +1,9 @@
+// Package jobs runs long-lived background tasks (ZIM/map/media downloads, OpenFDA indexing,
+// and USB exports) without blocking HTTP requests.
+//
+// Each task type implements the tiny Runner interface below, receives a context.Context
+// for cancellation, and reports live percentage/ETA updates via ProgressFunc so the
+// UI buttons and /system job table stay in sync.
 package jobs
 
 import (

@@ -1,4 +1,9 @@
-// LAN peer discovery (UDP beacon + fallback subnet scan), catalog federation, and peer reverse proxy.
+// peers.go lets multiple Ark devices on the same local network discover each other
+// automatically — zero configuration required.
+//
+// Every 5 seconds each Ark broadcasts a tiny JSON UDP beacon on port 41234. When another
+// Ark hears it, it lists that peer's shared Library items and proxies read-only paths
+// (/read/zim/, /media/, /api/zim/) through /peer/<id>/... with strict SSRF allowlisting.
 package web
 
 import (

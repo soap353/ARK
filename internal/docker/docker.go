@@ -1,3 +1,10 @@
+// Package docker is Ark's optional bridge to Docker or rootless Podman.
+// Ark works completely fine without a container runtime ("Native Mode"), so every
+// call here is designed to fail gracefully when Docker/Podman isn't installed or running.
+//
+// Containers created by Ark are tagged with labels ("ark.app" / "ark.job") and live on
+// a dedicated bridge network ("ark-net") so we can cleanly find, proxy, and stop only
+// Ark's own containers without touching anything else on the host.
 package docker
 
 import (

@@ -1,6 +1,13 @@
-// Procedural wood grain & botanical sidebar foliage for Ark.
-// Seeded once per Ark server boot via <html data-bg-seed="..."> so patterns
-// persist across all pages and reloads, and regenerate only on server restart.
+// ark-bg.js draws Ark's subtle procedural line-art backgrounds with zero external libraries:
+//   1. Main page: organic wood grain (#ark-wood-grain-bg) using a 2D noise scalar field +
+//      Marching Squares contour lines smoothed into quadratic Beziers, plus grain-aligned pore flecks.
+//   2. Sidebar: layered botanical foliage (#ark-sidebar-leaves-bg) with 3 slender leaf species
+//      (Olive/Laurel, Willow/Eucalyptus, Fern), one species per curving branch, and spatial
+//      collision checks so leaves stay dense without clumping.
+//
+// Both generators are seeded from <html data-bg-seed="..."> (chosen once per Ark server boot)
+// and cached in sessionStorage, so the art stays identical across every page & reload until
+// Ark restarts. Library readers (/read/zim/...) don't load this script.
 (function() {
   var rawSeed = parseInt(document.documentElement.getAttribute('data-bg-seed') || '1', 10);
   var bootSeed = (isFinite(rawSeed) && rawSeed > 0) ? (rawSeed >>> 0) : 1;
@@ -96,7 +103,9 @@
       }
     }
 
-    // 8px scalar grid for smooth curves; cap grid work on ultra-tall pages (>14k px)
+    // Evaluate a 2D wood-ring "height field" on an 8px grid (12px on ultra-tall pages).
+    // Think of it like a topographic map: slicing this field at evenly spaced levels
+    // with Marching Squares naturally produces flowing cathedral arches that wrap around knots.
     var cell = H > 6000 ? 12 : 8;
     var cols = Math.ceil(W / cell) + 1;
     var rows = Math.ceil(H / cell) + 1;
@@ -301,6 +310,9 @@
     var gridRows = Math.max(1, Math.ceil(H / cellSize));
     var cellCounts = new Uint16Array(gridCols * gridRows);
 
+    // Spatial collision check: keeps foliage lush across the sidebar without overlapping
+    // into messy blobs. Foreground and background layers use separate lists so softer
+    // background sprigs (42% opacity) can peek naturally behind foreground leaves.
     function canPlace(cx, cy, r, branchId, sameBranchFactor, isBg) {
       if (cx < -10 || cx > W + 10 || cy < -10 || cy > H + 10) return false;
       var list = isBg ? placedBg : placedFg;
