@@ -1,5 +1,5 @@
 // Command ark launches the Ark Offline Command Center: initializing SQLite,
-// registering background job runners, starting the local HTTP/HTTPS web UI,
+// registering background job runners, starting the local HTTP web UI,
 // syncing catalog containers, and coordinating clean shutdowns.
 package main
 
@@ -564,19 +564,6 @@ func runServer(args []string) {
 			_ = update.ConfirmHealthy(dataDir)
 		}
 
-		var httpsEnabledVal string
-		_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'https_enabled'`).Scan(&httpsEnabledVal)
-		useHTTPS := strings.EqualFold(strings.TrimSpace(httpsEnabledVal), "true")
-		var tlsCertPath, tlsKeyPath string
-		if useHTTPS {
-			if cp, kp, terr := ensureSelfSignedTLSCert(dataDir); terr == nil {
-				tlsCertPath, tlsKeyPath = cp, kp
-			} else {
-				log.Printf("[Ark] Warning: TLS cert setup failed (%v); falling back to HTTP", terr)
-				useHTTPS = false
-			}
-		}
-
 		srv = &http.Server{
 			Handler:           webServer.WrapWithSecurity(mux),
 			ReadHeaderTimeout: 15 * time.Second,
@@ -586,20 +573,10 @@ func runServer(args []string) {
 
 		curSrv := srv
 		curLn := ln
-		curHTTPS := useHTTPS
 		curPort := port
 		go func() {
-			scheme := "http"
-			if curHTTPS {
-				scheme = "https"
-			}
-			log.Printf("[Ark] Command Center listening on %s://0.0.0.0:%s", scheme, curPort)
-			var serveErr error
-			if curHTTPS {
-				serveErr = curSrv.ServeTLS(newTLSRedirectListener(curLn), tlsCertPath, tlsKeyPath)
-			} else {
-				serveErr = curSrv.Serve(curLn)
-			}
+			log.Printf("[Ark] Command Center listening on http://0.0.0.0:%s", curPort)
+			serveErr := curSrv.Serve(curLn)
 			if serveErr != nil && serveErr != http.ErrServerClosed {
 				log.Printf("[Ark] HTTP server error: %v (initiating clean restart/shutdown)", serveErr)
 				triggerStop()
@@ -607,11 +584,7 @@ func runServer(args []string) {
 		}()
 
 		if firstBoot && openUI {
-			scheme := "http"
-			if useHTTPS {
-				scheme = "https"
-			}
-			homeURL := fmt.Sprintf("%s://localhost:%s/", scheme, port)
+			homeURL := fmt.Sprintf("http://localhost:%s/", port)
 			go func() {
 				time.Sleep(150 * time.Millisecond)
 				log.Printf("[Ark] Opening %s in your default browser...", homeURL)
@@ -624,7 +597,7 @@ func runServer(args []string) {
 
 		select {
 		case <-restartChan:
-			log.Printf("[Ark] Restart requested; reloading HTTP/HTTPS server...")
+			log.Printf("[Ark] Restart requested; reloading HTTP server...")
 			stopTray()
 			rCtx, rCancel := context.WithTimeout(context.Background(), 5*time.Second)
 			_ = srv.Shutdown(rCtx)

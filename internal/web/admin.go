@@ -132,12 +132,7 @@ func (s *Server) handleSettingsGeneral(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	newHTTPS := parseCheckboxField(r, "https_enabled")
-	prevHTTPS := "false"
-	if isSettingMapEnabled(prev, "https_enabled", false) {
-		prevHTTPS = "true"
-	}
-	restartNeeded := (newPort != "" && newPort != strings.TrimSpace(prev["port"])) || newHTTPS != prevHTTPS
+	restartNeeded := newPort != "" && newPort != strings.TrimSpace(prev["port"])
 
 	passcodeEnabled := parseCheckboxField(r, "lan_passcode_enabled")
 	pin := strings.TrimSpace(r.FormValue("lan_passcode"))
@@ -156,7 +151,6 @@ func (s *Server) handleSettingsGeneral(w http.ResponseWriter, r *http.Request) {
 		"port":                       newPort,
 		"lan_enabled":                parseCheckboxField(r, "lan_enabled"),
 		"lan_passcode_enabled":       passcodeEnabled,
-		"https_enabled":              newHTTPS,
 		"lan_drop_enabled":           parseCheckboxField(r, "lan_drop_enabled"),
 		"opds_enabled":               parseCheckboxField(r, "opds_enabled"),
 		"allow_standalone_downloads": parseCheckboxField(r, "allow_standalone_downloads"),
@@ -554,9 +548,6 @@ func (s *Server) handleSettingsRestart(w http.ResponseWriter, r *http.Request) {
 	s.stopAllContainersForLifecycle(r.Context())
 	cfg := s.fetchSettings()
 	targetScheme := "http:"
-	if isSettingMapEnabled(cfg, "https_enabled", false) {
-		targetScheme = "https:"
-	}
 	targetPort := strings.TrimSpace(cfg["port"])
 	if pNum, err := strconv.Atoi(targetPort); err != nil || pNum < 1 || pNum > 65535 {
 		targetPort = "8080"

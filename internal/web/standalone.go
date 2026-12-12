@@ -230,7 +230,7 @@ body{margin:0;padding:1.25rem;background:var(--color-bg);color:var(--color-text)
     </div>
     <div id="pwa-ios-hint" class="secondary-text" style="margin-top:0.75rem;padding:0.65rem 0.8rem;border-radius:6px;background:var(--color-bg);border:1px solid var(--color-border);font-size:13px;line-height:1.5;">
       <strong>iPhone / iPad:</strong> Once cached, tap Safari's <strong>Share</strong> button &rarr; <strong>Add to Home Screen</strong>. The app opens offline from your Home Screen with full JavaScript (no Files app needed).<br>
-      <span style="font-size:12px;">Note: On LAN IPs, Safari requires Ark's Self-Signed HTTPS (Settings &rarr; HTTPS + install <code>ark.crt</code>) to cache offline. For Bluetooth LoRa on iPhone, open this page in the free <strong>Bluefy</strong> browser.</span>
+      <span style="font-size:12px;">For Bluetooth LoRa on iPhone, open this page in the free <strong>Bluefy</strong> browser.</span>
     </div>
   </div>
 
@@ -273,7 +273,7 @@ body{margin:0;padding:1.25rem;background:var(--color-bg);color:var(--color-text)
 (function(){
   var st = document.getElementById('pwa-status');
   if (!('serviceWorker' in navigator)) {
-    st.textContent = 'HTTPS required for iOS offline cache';
+    st.textContent = 'Offline cache unavailable in this browser context';
     return;
   }
   navigator.serviceWorker.register('/standalone/sw.js', { scope: '/standalone/' })
@@ -285,7 +285,7 @@ body{margin:0;padding:1.25rem;background:var(--color-bg);color:var(--color-text)
       st.className = 'badge badge-success';
     })
     .catch(function() {
-      st.textContent = 'Enable Ark HTTPS for LAN offline cache';
+      st.textContent = 'Direct offline download mode';
     });
 })();
 </script>

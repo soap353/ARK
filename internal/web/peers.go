@@ -4,7 +4,6 @@ package web
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -38,17 +37,11 @@ type peerBeacon struct {
 	Name           string `json:"name"`
 	Port           string `json:"port"`
 	AllowDownloads bool   `json:"allow_downloads"`
-	HTTPS          bool   `json:"https,omitempty"`
 }
 
 var (
-	// LAN peers use self-signed Ark TLS certs; skip strict CA chain verification on peer links.
-	sharedLANPeerTransport = func() *http.Transport {
-		tr := http.DefaultTransport.(*http.Transport).Clone()
-		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-		return tr
-	}()
-	sharedLANPeerClient = &http.Client{
+	sharedLANPeerTransport = http.DefaultTransport.(*http.Transport).Clone()
+	sharedLANPeerClient    = &http.Client{
 		Timeout:   2500 * time.Millisecond,
 		Transport: sharedLANPeerTransport,
 	}
@@ -197,11 +190,7 @@ func (s *Server) runPeerListener(ctx context.Context) {
 		if port == "" {
 			port = "8080"
 		}
-		scheme := "http"
-		if b.HTTPS {
-			scheme = "https"
-		}
-		baseURL := fmt.Sprintf("%s://%s:%s", scheme, udpAddr.IP.String(), port)
+		baseURL := fmt.Sprintf("http://%s:%s", udpAddr.IP.String(), port)
 		name := strings.TrimSpace(b.Name)
 		if name == "" {
 			name = udpAddr.IP.String()
@@ -237,7 +226,6 @@ func (s *Server) runPeerBroadcaster(ctx context.Context) {
 			Name:           s.peerDisplayName(),
 			Port:           s.listenPort(),
 			AllowDownloads: s.isPeerDownloadsAllowed(),
-			HTTPS:          s.isSettingEnabled("https_enabled", false),
 		})
 		if err != nil {
 			return

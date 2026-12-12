@@ -80,7 +80,7 @@ Common `run` flags: `-port` (default `8080`), `-data-dir` (auto-detects `./data`
 Browser / Phone / E-Reader / LoRa Radio (LAN)
                      │
                      ▼
-      Ark Command Center (:8080 / TLS)
+         Ark Command Center (:8080)
      Native Go 1.27 · SQLite WAL · FTS5
                      │
      ┌───────────────┼───────────────┐

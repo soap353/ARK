@@ -3363,15 +3363,15 @@ func TestSecurityHeadersCSRFPINAllowlistAndPeerHardening(t *testing.T) {
 		t.Errorf("expected remote /api/reader/theme not to mutate host DB setting, got %q", got)
 	}
 
-	// 5i. Restart-required redirect when changing port or https_enabled + Revoke All Devices + /tls/ark.crt
-	httpsForm := url.Values{"device_name": {"Ark"}, "port": {"8080"}, "lan_enabled": {"on"}, "https_enabled": {"on"}}
-	httpsReq := httptest.NewRequest(http.MethodPost, "/settings/general", strings.NewReader(httpsForm.Encode()))
-	httpsReq.RemoteAddr = "127.0.0.1:12345"
-	httpsReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	httpsW := httptest.NewRecorder()
-	handler.ServeHTTP(httpsW, httpsReq)
-	if httpsW.Code != http.StatusSeeOther || !strings.Contains(httpsW.Header().Get("Location"), "restart_required=1") {
-		t.Errorf("expected toggling https_enabled to redirect with restart_required=1, got %d -> %s", httpsW.Code, httpsW.Header().Get("Location"))
+	// 5i. Restart-required redirect when changing port + Revoke All Devices
+	portForm := url.Values{"device_name": {"Ark"}, "port": {"8081"}, "lan_enabled": {"on"}}
+	portReq := httptest.NewRequest(http.MethodPost, "/settings/general", strings.NewReader(portForm.Encode()))
+	portReq.RemoteAddr = "127.0.0.1:12345"
+	portReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	portW := httptest.NewRecorder()
+	handler.ServeHTTP(portW, portReq)
+	if portW.Code != http.StatusSeeOther || !strings.Contains(portW.Header().Get("Location"), "restart_required=1") {
+		t.Errorf("expected changing port to redirect with restart_required=1, got %d -> %s", portW.Code, portW.Header().Get("Location"))
 	}
 
 	srv.addIPToAllowlist("192.168.1.51", "Phone")
@@ -3382,16 +3382,6 @@ func TestSecurityHeadersCSRFPINAllowlistAndPeerHardening(t *testing.T) {
 	handler.ServeHTTP(clrW, clrReq)
 	if clrW.Code != http.StatusSeeOther || len(srv.listAllowlistEntries()) != 0 {
 		t.Errorf("expected /settings/lan-allowlist/clear to empty allowlist, got %d len=%d", clrW.Code, len(srv.listAllowlistEntries()))
-	}
-
-	_ = os.MkdirAll(filepath.Join(tmpDir, "tls"), 0o700)
-	_ = os.WriteFile(filepath.Join(tmpDir, "tls", "ark.crt"), []byte("-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n"), 0o644)
-	certReq := httptest.NewRequest(http.MethodGet, "/tls/ark.crt", nil)
-	certReq.RemoteAddr = "192.168.1.99:55555"
-	certW := httptest.NewRecorder()
-	handler.ServeHTTP(certW, certReq)
-	if certW.Code != http.StatusOK || !strings.Contains(certW.Body.String(), "BEGIN CERTIFICATE") {
-		t.Errorf("expected /tls/ark.crt to serve public cert over LAN, got %d", certW.Code)
 	}
 
 	// 5j. Settings Color Palette saves ui_theme and renders <html ... data-theme="..."> across pages

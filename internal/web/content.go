@@ -837,9 +837,6 @@ func (s *Server) listLANShareBaseURLs() []string {
 		port = "8080"
 	}
 	scheme := "http"
-	if s.isSettingEnabled("https_enabled", false) {
-		scheme = "https"
-	}
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
 		return []string{scheme + "://localhost:" + port}

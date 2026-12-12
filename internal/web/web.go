@@ -182,7 +182,6 @@ type PageData struct {
 	LANAllowlist               []LANAllowlistEntry
 	LANPasscodeSet             bool
 	RestartRequired            bool
-	TLSCertReady               bool
 	UpdateSigningKeyConfigured bool
 	UITheme                    string
 	LANClients                 []LANClientView
@@ -315,7 +314,7 @@ func (s *Server) SetOnShutdown(fn func()) {
 	s.onShutdown = fn
 }
 
-// SetOnRestart registers a callback used by /settings/restart to reload the HTTP/HTTPS listener in-process.
+// SetOnRestart registers a callback used by /settings/restart to reload the HTTP listener in-process.
 func (s *Server) SetOnRestart(fn func()) {
 	s.onRestart = fn
 }
@@ -441,10 +440,9 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 		mux.HandleFunc("/media/", s.handleMediaFiles)
 	}
 
-	// Health check, public TLS cert, & LAN Auth endpoints
+	// Health check & LAN Auth endpoints
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/lan-auth", s.handleLANAuth)
-	mux.HandleFunc("/tls/ark.crt", s.handleTLSCertDownload)
 
 	// Pages
 	mux.HandleFunc("/", s.handleHome)
@@ -808,12 +806,6 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tlsCertReady := false
-	if s.dataDir != "" {
-		if st, err := os.Stat(filepath.Join(s.dataDir, "tls", "ark.crt")); err == nil && !st.IsDir() {
-			tlsCertReady = true
-		}
-	}
 	// Non-admin connected LAN clients only ever receive the isolated client-side preferences template;
 	// zero host/server config, allowlists, AI keys, USB drives, or admin forms are rendered.
 	if !s.isAdminRequest(r) {
@@ -824,7 +816,6 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			ActiveNav:        "settings",
 			ClientName:       client.AssignedName,
 			ClientNameLocked: client.AssignedName != "" && !client.CanRename,
-			TLSCertReady:     tlsCertReady,
 		})
 		return
 	}
@@ -846,7 +837,6 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		LANAllowlist:               s.listAllowlistEntries(),
 		LANPasscodeSet:             settingsMap["lan_passcode_hash"] != "",
 		RestartRequired:            r.URL.Query().Get("restart_required") == "1",
-		TLSCertReady:               tlsCertReady,
 		UpdateSigningKeyConfigured: update.HasSigningKey(),
 		FlashMsg:                   flash,
 		FlashErr:                   strings.TrimSpace(r.URL.Query().Get("err")),

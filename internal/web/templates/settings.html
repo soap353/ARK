@@ -17,7 +17,7 @@
 {{ if .RestartRequired }}
 <div class="card" style="border-color: #B45309; background: rgba(245, 158, 11, 0.10); padding: 0.9rem 1.25rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
   <div>
-    <strong>Restart required:</strong> Port or HTTPS changes take effect after restarting Ark.
+    <strong>Restart required:</strong> Port changes take effect after restarting Ark.
   </div>
   {{ if .IsHost }}
   <form action="/settings/restart" method="POST" style="margin: 0;">
@@ -66,20 +66,6 @@
         <label for="lan_passcode" class="secondary-text" style="display: block; font-size: 13px; margin-bottom: 0.25rem;">LAN Passcode / PIN</label>
         <input type="password" id="lan_passcode" name="lan_passcode" class="form-control" autocomplete="new-password" placeholder="{{ if .LANPasscodeSet }}Passcode is set (leave blank to keep){{ else }}Enter a passcode / PIN for LAN access...{{ end }}">
       </div>
-      <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px; margin-top: 0.45rem;">
-        <input type="checkbox" id="https_enabled" name="https_enabled" {{ if eq (index .Settings "https_enabled") "true" }}checked{{ end }} style="width: 24px; height: 24px;" title="Enable self-signed HTTPS encryption for local network traffic">
-        <label for="https_enabled">Encrypt LAN traffic with auto-generated Self-Signed HTTPS (takes effect on restart)</label>
-      </div>
-      {{ if or (eq (index .Settings "https_enabled") "true") .TLSCertReady }}
-      <div style="margin-top: 0.35rem; display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
-        {{ if .TLSCertReady }}
-        <a href="/tls/ark.crt" class="btn" style="min-height: 32px; padding: 0.2rem 0.75rem; font-size: 13px;">&#8595; Download Certificate (ark.crt)</a>
-        <span class="secondary-text" style="font-size: 12.5px;">Install on phones/tablets to trust Ark's local HTTPS certificate.</span>
-        {{ else }}
-        <span class="secondary-text" style="font-size: 12.5px;">Certificate will be generated automatically on next restart (<code>/tls/ark.crt</code>).</span>
-        {{ end }}
-      </div>
-      {{ end }}
     </div>
     <div class="form-group">
       <label class="form-label">Local Bulletin Board &amp; LAN Drop (#41)</label>

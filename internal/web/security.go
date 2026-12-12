@@ -11,8 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -291,8 +289,8 @@ func (s *Server) WrapWithSecurity(next http.Handler) http.Handler {
 			}
 
 			p := r.URL.Path
-			// Allow static assets, healthz, public TLS cert download, and peer discovery endpoints (governed by their own Settings toggles)
-			isExempt := strings.HasPrefix(p, "/static/") || p == "/healthz" || p == "/lan-auth" || p == "/tls/ark.crt" ||
+			// Allow static assets, healthz, and peer discovery endpoints (governed by their own Settings toggles)
+			isExempt := strings.HasPrefix(p, "/static/") || p == "/healthz" || p == "/lan-auth" ||
 				p == "/api/peers/catalog" || p == "/api/peers/download"
 
 			if !isExempt && isSettingMapEnabled(cfg, "lan_passcode_enabled", false) && cfg["lan_passcode_hash"] != "" {
@@ -528,24 +526,4 @@ func (s *Server) handleSettingsAllowlistClear(w http.ResponseWriter, r *http.Req
 	}
 	s.clearAllowlist()
 	http.Redirect(w, r, "/settings?msg="+url.QueryEscape("Revoked all trusted LAN devices."), http.StatusSeeOther)
-}
-
-func (s *Server) handleTLSCertDownload(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	if s.dataDir == "" {
-		http.NotFound(w, r)
-		return
-	}
-	certPath := filepath.Join(s.dataDir, "tls", "ark.crt")
-	info, err := os.Stat(certPath)
-	if err != nil || info.IsDir() {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "application/x-x509-ca-cert")
-	w.Header().Set("Content-Disposition", `attachment; filename="ark.crt"`)
-	http.ServeFile(w, r, certPath)
 }

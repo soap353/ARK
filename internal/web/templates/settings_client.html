@@ -60,27 +60,6 @@
     </select>
   </div>
 
-  {{ if .TLSCertReady }}
-  <div class="form-group" style="padding-top: 0.75rem; border-top: 1px solid var(--color-border);">
-    <label class="form-label">HTTPS Security Certificate (<code>ark.crt</code>)</label>
-    <p class="secondary-text" style="font-size: 13px; margin: 0 0 0.55rem; line-height: 1.45;">
-      Install Ark's local Root CA certificate on this device so your browser trusts <code>https://</code> with no security warning:
-    </p>
-    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.55rem;">
-      <a href="/tls/ark.crt" class="btn btn-primary">&#8595; Download Ark Certificate (ark.crt)</a>
-    </div>
-    <details style="font-size: 12.5px;" class="secondary-text">
-      <summary style="cursor: pointer; font-weight: 600;">How to trust <code>ark.crt</code> on iPhone, Android, Windows, or Mac</summary>
-      <ul style="margin: 0.45rem 0 0; padding-left: 1.2rem; line-height: 1.55;">
-        <li><strong>iPhone / iPad:</strong> Tap Download &rarr; Allow profile &rarr; open <em>Settings &rarr; General &rarr; VPN &amp; Device Management</em> to install &rarr; then <em>Settings &rarr; General &rarr; About &rarr; Certificate Trust Settings</em> and toggle ON <strong>Ark Local Root CA</strong>.</li>
-        <li><strong>Android:</strong> Download &rarr; <em>Settings &rarr; Security &rarr; Encryption &amp; Credentials &rarr; Install a certificate &rarr; CA certificate</em> &rarr; select <code>ark.crt</code>.</li>
-        <li><strong>Windows:</strong> Double-click <code>ark.crt</code> &rarr; <em>Install Certificate &rarr; Current User &rarr; Place in Trusted Root Certification Authorities</em>.</li>
-        <li><strong>macOS:</strong> Double-click <code>ark.crt</code> &rarr; add to <em>System</em> or <em>login</em> Keychain &rarr; open it &rarr; expand <em>Trust</em> &rarr; set <em>Always Trust</em>.</li>
-      </ul>
-    </details>
-  </div>
-  {{ end }}
-
   {{ if .StandaloneAllowed }}
   <div class="form-group" style="padding-top: 0.75rem; border-top: 1px solid var(--color-border);">
     <label class="form-label">Offline Standalone Apps</label>

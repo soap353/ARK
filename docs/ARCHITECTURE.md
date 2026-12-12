@@ -11,7 +11,7 @@ Ark is a self-hosted, offline-first "internet-in-a-box" and local knowledge arch
 ```
 +-----------------------------------------------------------------------------------+
 |                          Browser / LAN / OPDS / Peers                             |
-|       (HTTP or Self-Signed HTTPS :8080, LAN PIN Auth, UDP :41234 Discovery)       |
+|              (HTTP :8080, LAN PIN Auth, UDP :41234 Discovery)                     |
 +-----------------------------------------+-----------------------------------------+
                                           |
                                           v
@@ -50,7 +50,7 @@ Ark is a self-hosted, offline-first "internet-in-a-box" and local knowledge arch
 |  - FlatNotes (`/a/flatnotes/`)         |   |  - `data/notes/` (Markdown notes)    |
 |  - Kolibri (`/a/kolibri/`)             |   |  - `data/druglabels/` (openFDA FTS5) |
 |  - LibreTranslate (`/a/libretranslate/`)   |  - `data/landrop/` (LAN uploads)     |
-|  - Go-PMTiles CLI/Optional (`/maps`)   |   |  - `tls/`, `backups/`, `custom_apps/`|
+|  - Go-PMTiles CLI/Optional (`/maps`)   |   |  - `backups/`, `custom_apps/`        |
 +----------------------------------------+   +--------------------------------------+
 ```
 
@@ -60,28 +60,23 @@ Ark is a self-hosted, offline-first "internet-in-a-box" and local knowledge arch
 
 ### `cmd/ark/main.go`
 - **Purpose**: Main CLI entrypoint, configuration bootstrapper, SQLite initializer, and subcommand dispatcher for Ark.
-- **How It Works**: Applies Go runtime memory tuning (`tuneRuntimeMemory`: `SetGCPercent(50)`, `SetMemoryLimit(256 MiB)` unless overridden by `GOMEMLIMIT`) and dispatches subcommands (`run` [default], `setup-runtime`, `update`, `rollback`, `usb`, `move-data`, `uninstall`, `help`). `runServer` resolves the data directory (`./ArkData` or `./data` via `resolveDefaultDataDir`/`resolveDataDir`), attaches bundled rootless Podman environment paths if present, runs update crash-recovery (`update.MarkBootingOrRecover`), opens a single-connection WAL SQLite database (`initDatabase` executing `initialMigrationSQL`), constructs `web.Server`, probes the optional container runtime (`docker.NewClient` and `RestoreRunningApps`), initializes AI/chat schemas (`ai.EnsureSchema`, `ai.EnsureChatSchema`, `ai.PruneExpiredSessions`), records downtime (`system.RecordStartupAndComputeDowntime`), starts `jobs.QueueManager` with `ai.IndexJobRunner`, `ai.OllamaPullRunner`, and `jobs.NewUSBRunner`, mounts routes wrapped in `WrapWithSecurity`, optionally loads or generates a self-signed TLS cert (`ensureSelfSignedTLSCert`), starts LAN peer discovery (`StartPeerDiscovery`), opens the browser (unless `-no-browser`), and handles signals, Windows console events, or tray shutdown cleanly. Flag `-container` runs `runContainerizedHost` (host metrics sidecar + `EnsureCoreContainer`).
+- **How It Works**: Applies Go runtime memory tuning (`tuneRuntimeMemory`: `SetGCPercent(50)`, `SetMemoryLimit(256 MiB)` unless overridden by `GOMEMLIMIT`) and dispatches subcommands (`run` [default], `setup-runtime`, `update`, `rollback`, `usb`, `move-data`, `uninstall`, `help`). `runServer` resolves the data directory (`./ArkData` or `./data` via `resolveDefaultDataDir`/`resolveDataDir`), attaches bundled rootless Podman environment paths if present, runs update crash-recovery (`update.MarkBootingOrRecover`), opens a single-connection WAL SQLite database (`initDatabase` executing `initialMigrationSQL`), constructs `web.Server`, probes the optional container runtime (`docker.NewClient` and `RestoreRunningApps`), initializes AI/chat schemas (`ai.EnsureSchema`, `ai.EnsureChatSchema`, `ai.PruneExpiredSessions`), records downtime (`system.RecordStartupAndComputeDowntime`), starts `jobs.QueueManager` with `ai.IndexJobRunner`, `ai.OllamaPullRunner`, and `jobs.NewUSBRunner`, mounts routes wrapped in `WrapWithSecurity`, starts LAN peer discovery (`StartPeerDiscovery`), opens the browser (unless `-no-browser`), and handles signals, Windows console events, or tray shutdown cleanly. Flag `-container` runs `runContainerizedHost` (host metrics sidecar + `EnsureCoreContainer`).
 - **Interactions**: Imports and coordinates `internal/ai`, `internal/docker`, `internal/jobs`, `internal/system`, `internal/update`, `internal/usb`, and `internal/web`.
 
 ### `cmd/ark/platform_windows.go` & `cmd/ark/platform_other.go`
 - **Purpose**: OS-specific console close handling, background detachment, health probing, and Windows system tray integration.
-- **How It Works**: On Windows (`platform_windows.go`, build-tagged `windows`), `registerConsoleCloseHandler` registers a Win32 `SetConsoleCtrlHandler` callback for clean database/container shutdown on `CTRL_CLOSE_EVENT`, `CTRL_LOGOFF_EVENT`, and `CTRL_SHUTDOWN_EVENT`; `isServiceHealthy` probes `/healthz` over HTTP/HTTPS; `maybeDetachBackground` relaunches with `-background-child` (`CREATE_NO_WINDOW | DETACHED_PROCESS`); and `startTrayIcon` creates a native Win32 `Shell_NotifyIconW` tray icon with **Open Home**, **System**, and **Shut Down** menu items. On non-Windows platforms (`platform_other.go`, `!windows`), these provide no-op stubs.
+- **How It Works**: On Windows (`platform_windows.go`, build-tagged `windows`), `registerConsoleCloseHandler` registers a Win32 `SetConsoleCtrlHandler` callback for clean database/container shutdown on `CTRL_CLOSE_EVENT`, `CTRL_LOGOFF_EVENT`, and `CTRL_SHUTDOWN_EVENT`; `isServiceHealthy` probes `/healthz` over HTTP; `maybeDetachBackground` relaunches with `-background-child` (`CREATE_NO_WINDOW | DETACHED_PROCESS`); and `startTrayIcon` creates a native Win32 `Shell_NotifyIconW` tray icon with **Open Home**, **System**, and **Shut Down** menu items. On non-Windows platforms (`platform_other.go`, `!windows`), these provide no-op stubs.
 - **Interactions**: Invoked during `runServer` startup and lifecycle management in `cmd/ark/main.go`.
-
-### `cmd/ark/tls.go`
-- **Purpose**: Automatic self-signed TLS certificate provisioning for optional LAN HTTPS.
-- **How It Works**: `ensureSelfSignedTLSCert` generates (or reuses existing) 10-year ECDSA P-256 certificate and private key files at `<dataDir>/tls/ark.crt` and `<dataDir>/tls/ark.key`. Populates Subject Alternative Names (SANs) with `localhost`, ASCII hostnames (`isASCIIDNSName`), loopback IPs (`127.0.0.1`, `::1`), and all active non-loopback IPv4 interface addresses.
-- **Interactions**: Called by `cmd/ark/main.go` when `https_enabled` is true in SQLite `settings`; public cert served for client trust at `/tls/ark.crt` by `internal/web/security.go`.
 
 ### `cmd/ark/ark.rc`, `cmd/ark/ark.ico`, `cmd/ark/ark_windows_amd64.syso`
 - **Purpose**: Windows application icon resource definition and compiled COFF resource object.
 - **How It Works**: Embeds `ark.ico` into Windows `amd64` binaries during `go build`.
 - **Interactions**: Linked automatically by the Go toolchain when targeting `windows/amd64`.
 
-### `cmd/ark/main_test.go` & `cmd/ark/tls_test.go`
-- **Purpose**: Unit tests for CLI subcommands, data directory resolution, and TLS certificate generation.
-- **How It Works**: Validates `handleUSB`, `handleMoveData`, `handleUninstall`, `resolveDefaultDataDir`, and `ensureSelfSignedTLSCert` SAN coverage and cert reuse.
-- **Interactions**: Tests `cmd/ark/main.go` and `cmd/ark/tls.go`.
+### `cmd/ark/main_test.go`
+- **Purpose**: Unit tests for CLI subcommands and data directory resolution.
+- **How It Works**: Validates `handleUSB`, `handleMoveData`, `handleUninstall`, and `resolveDefaultDataDir`.
+- **Interactions**: Tests `cmd/ark/main.go`.
 
 ---
 
@@ -284,7 +279,7 @@ Ark is a self-hosted, offline-first "internet-in-a-box" and local knowledge arch
 
 ### `internal/web/admin.go`, `restart_windows.go` & `restart_other.go`
 - **Purpose**: Local-only settings persistence, system telemetry/container views, runtime setup, USB export triggers, signed/GitHub updates, custom app registration, and process lifecycle.
-- **How It Works**: Implements `fetchSettings`/`saveSettings`, `handleSettingsGeneral` (device name, port, `ui_theme`, `lan_enabled`, `lan_passcode_enabled` + PIN, `https_enabled` + `restart_required=1`, `lan_drop_enabled`, `opds_enabled`, peer discovery toggles), `handleSettings{AI,Downloads,USBProfile,USBExport,Update,UpdateGitHub,Rollback,Restart,Shutdown}`, `handleAPIUpdateCheck`, `handleSystem`, `handleAPIContainer{Restart,Logs}`, `handleAPISystem{Time,InstallRuntime,Runtime}`, `handleAPIStorageCheckSpace`, `handleAPICustomAppSave`, and `handleAPIAppUpdateImage`. Platform-specific `prepareRestartCmd` in `restart_windows.go` / `restart_other.go` detaches restarted child processes (`ARK_RESTART=1`, `ARK_NO_BROWSER=1`).
+- **How It Works**: Implements `fetchSettings`/`saveSettings`, `handleSettingsGeneral` (device name, port, `ui_theme`, `lan_enabled`, `lan_passcode_enabled` + PIN, `restart_required=1`, `lan_drop_enabled`, `opds_enabled`, peer discovery toggles), `handleSettings{AI,Downloads,USBProfile,USBExport,Update,UpdateGitHub,Rollback,Restart,Shutdown}`, `handleAPIUpdateCheck`, `handleSystem`, `handleAPIContainer{Restart,Logs}`, `handleAPISystem{Time,InstallRuntime,Runtime}`, `handleAPIStorageCheckSpace`, `handleAPICustomAppSave`, and `handleAPIAppUpdateImage`. Platform-specific `prepareRestartCmd` in `restart_windows.go` / `restart_other.go` detaches restarted child processes (`ARK_RESTART=1`, `ARK_NO_BROWSER=1`).
 - **Interactions**: Extends `Server` in `web.go`; coordinates `internal/system`, `internal/update`, `internal/usb`, `internal/storage`, `internal/apps`, and `internal/docker`.
 
 ### `internal/web/ai.go`
@@ -319,7 +314,7 @@ Ark is a self-hosted, offline-first "internet-in-a-box" and local knowledge arch
 
 ### `internal/web/security.go`
 - **Purpose**: HTTP security headers, CSRF origin validation, LAN access control, salted PIN authentication, IP allowlisting, and rate limiting.
-- **How It Works**: `WrapWithSecurity` applies `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and `Referrer-Policy: same-origin`; blocks cross-site/untrusted state-changing requests (`Sec-Fetch-Site: cross-site`, opaque `Origin: null`, non-loopback origins on local actions); enforces `lan_enabled`; gates remote LAN access behind `/lan-auth` when `lan_passcode_enabled` is enabled (salted SHA-256 PIN verification, 5-failure / 5-minute `429` lockout, persisting trusted IPs in SQLite `lan_allowlist`, exempting `/static/`, `/healthz`, `/lan-auth`, `/tls/ark.crt`, `/api/peers/catalog`, `/api/peers/download`); rate-limits remote POSTs (20/min/IP) on `/api/lan-drop/post`, `/api/ai/chat`, and `/api/maps/pins`; and serves `handleSettingsAllowlist{Add,Remove,Clear}` and `handleTLSCertDownload` (`/tls/ark.crt`).
+- **How It Works**: `WrapWithSecurity` applies `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and `Referrer-Policy: same-origin`; blocks cross-site/untrusted state-changing requests (`Sec-Fetch-Site: cross-site`, opaque `Origin: null`, non-loopback origins on local actions); enforces `lan_enabled`; gates remote LAN access behind `/lan-auth` when `lan_passcode_enabled` is enabled (salted SHA-256 PIN verification, 5-failure / 5-minute `429` lockout, persisting trusted IPs in SQLite `lan_allowlist`, exempting `/static/`, `/healthz`, `/lan-auth`, `/api/peers/catalog`, `/api/peers/download`); rate-limits remote POSTs (20/min/IP) on `/api/lan-drop/post`, `/api/ai/chat`, and `/api/maps/pins`; and serves `handleSettingsAllowlist{Add,Remove,Clear}`.
 - **Interactions**: Wraps the root `http.ServeMux` in `cmd/ark/main.go`; configured in `internal/web/admin.go`.
 
 ### `internal/web/web_test.go`
@@ -344,10 +339,10 @@ Ark is a self-hosted, offline-first "internet-in-a-box" and local knowledge arch
 - **`mesh.html`**: Web Serial / Web Bluetooth bridge for Meshtastic, MeshCore, and Generic LoRa/AT radios, live message feed, discovered nodes table with `/maps?lat=...` links, and raw packet console backed by `/api/mesh/*`.
 - **`lan_drop.html`**: Local bulletin board and drag-and-drop file sharing (256 MB max upload) with LAN Share URL copy controls, Connected Devices filter bar, and 8-second auto-refresh.
 - **`tools.html`**: Single `<select id="calc-select">` dropdown switching 7 offline panels (`?calc=`): Graphing Calculator (Canvas + RPN parser + calculus/table/keypad), Dosage, Solar & Battery, Radio & Antenna, Coordinates & Bearing (Map Pins loader + UTM/DMS/DDM), Unit Converter, and **Celestial & Stars** (`#tab-celestial`: Meeus/J2000 ephemeris, ~185-star catalog, 25+ constellations, 14 DSOs, 5 planets, Sun/Moon phase & disc, Milky Way, ecliptic, draggable 360° compass dome, map-pin observer loader).
-- **`system.html`** & **`settings.html`**: Live `/api/system/sse` telemetry, `/api/system/time` clock, storage breakdown bar, HTMX 2s polling job queue table, container logs/restart, Shutdown trigger; General settings (`ui_theme`, LAN/passcode/HTTPS/`ark.crt`, LAN Drop, OPDS, Peer Discovery, Trusted LAN IP Allowlist), AI config/model manager, Download limits, USB Export & Profiles, and Signed/GitHub Updates & Rollback.
+- **`system.html`** & **`settings.html`**: Live `/api/system/sse` telemetry, `/api/system/time` clock, storage breakdown bar, HTMX 2s polling job queue table, container logs/restart, Shutdown trigger; General settings (`ui_theme`, LAN/passcode, LAN Drop, OPDS, Peer Discovery, Trusted LAN IP Allowlist), AI config/model manager, Download limits, USB Export & Profiles, and Signed/GitHub Updates & Rollback.
 
 ### Route Map (`RegisterRoutes` in `internal/web/web.go`)
-- **Public / Auth / Static / Media**: `/static/` (with empty-protobuf `.pbf` fallback under `/static/vendor/maps/fonts/`), `/media/` (when `dataDir != ""`), `/healthz`, `/lan-auth`, `/tls/ark.crt`
+- **Public / Auth / Static / Media**: `/static/` (with empty-protobuf `.pbf` fallback under `/static/vendor/maps/fonts/`), `/media/` (when `dataDir != ""`), `/healthz`, `/lan-auth`
 - **Pages**: `/`, `/library`, `/kiwix`, `/get-content`, `/field-guide`, `/apps`, `/ask`, `/jobs` (`localOnly` -> 303 `/system`), `/system` (`localOnly`), `/settings` (`localOnly`), `/settings/{general,lan-allowlist/remove,lan-allowlist/add,lan-allowlist/clear,ai,downloads,usb-export,usb-profile,update,update-github,rollback,restart,shutdown}` (`localOnly`), `/maps`, `/mesh`, `/maps/files/`, `/maps/tiles/`, `/read/zim`, `/read/zim/`, `/tools`, `/lan-drop`, `/opds`, `/opds/`
 - **APIs & Proxies**: `/api/jobs`, `/api/jobs/{cancel,retry,delete}` (`localOnly`), `/api/jobs/status`, `/api/kiwix/catalog`, `/api/search`, `/api/library/{delete,updates}` (`localOnly`), `/api/library/icon`, `/api/storage/check-space` (`localOnly`), `/api/update/check` (`localOnly`), `/api/apps/{install,start,stop,uninstall,custom,update}` (`localOnly`), `/api/system/{sse,runtime,time,install-runtime}` (`localOnly`), `/api/zim/{suggest,pages}`, `/api/lan-drop/{posts,post,file/}`, `/api/lan-drop/delete` (`localOnly`), `/api/containers/{restart,logs}` (`localOnly`), `/api/ai/{detect,test,index,index-article,knowledge/remove,sessions/pin,sessions/delete,models/pull,models/delete,models/select}` (`localOnly`), `/api/ai/{status,chat,sessions,sessions/get,models}`, `/api/maps/extract` (`localOnly`), `/api/maps/{pins,tilejson}`, `/api/reader/theme`, `/api/peers/{catalog,download,list}`, `/api/peers/pull` (`localOnly`), `/api/mesh/state`, `/api/mesh/{message,node,clear}` (`localOnly`), `/peer/`, and `/a/` (with redirects `/a/maps` -> `/maps`, `/a/mesh` & `/a/meshtastic` -> `/mesh`, `/a/kiwix*` -> `/library`).
 

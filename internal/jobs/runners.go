@@ -31,12 +31,7 @@ import (
 )
 
 var (
-	// LAN peers use self-signed Ark TLS certs, so peer-* downloads skip CA verification.
-	sharedPeerHTTPClient = func() *http.Client {
-		tr := http.DefaultTransport.(*http.Transport).Clone()
-		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-		return &http.Client{Transport: tr}
-	}()
+	sharedPeerHTTPClient  = &http.Client{}
 	sharedProtomapsClient = &http.Client{Timeout: 12 * time.Second}
 )
 
