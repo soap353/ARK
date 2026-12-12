@@ -1,16 +1,21 @@
 // Package web powers Ark's entire web UI and HTTP API.
 //
 // How the package is organized (all in package web so handlers share Server directly):
-//   - web.go        : Server struct, template loading, route table, and shared helpers
-//   - security.go   : Middleware (headers, CSRF, LAN passcode, per-client feature blocks, rate limits)
-//   - admin.go      : Settings, System telemetry, Docker lifecycle, USB export, updates, restart/shutdown
-//   - content.go    : Library, Maps page, Field Guide, Calculators, LAN Drop, OPDS, Global Search
-//   - ai.go         : Ask AI chat, Ollama/OpenAI client, and offline RAG retrieval
-//   - zim_reader.go : Pure-Go offline Wikipedia/ZIM reader (/read/zim/...)
-//   - pmtiles.go    : Pure-Go offline vector map tile server (/maps/tiles/...)
-//   - mesh.go       : LoRa radio state & message persistence (/mesh, /api/mesh/*)
-//   - peers.go      : Automatic LAN peer discovery & read-only peer library proxy
-//   - standalone.go : Single-file downloadable offline HTML apps & iPhone PWA hub
+//   - web.go             : Server struct, template loading, route table, and shared helpers
+//   - security.go        : Middleware (headers, CSRF, LAN passcode, per-client feature blocks, rate limits)
+//   - admin.go           : Settings, System telemetry, Docker lifecycle, USB export, updates, restart/shutdown
+//   - content.go         : Library, Maps page, Kiwix Catalog, Field Guide, Calculators
+//   - content_landrop.go : LAN Drop bulletin board, file upload/preview, connected LAN devices
+//   - content_opds.go    : OPDS 1.2 Atom XML catalog for e-readers
+//   - content_search.go  : Home page Global Search & Levenshtein typo autocorrect
+//   - ai.go              : Ask AI chat, Ollama/OpenAI client, and offline RAG retrieval
+//   - zim_format.go      : Pure-Go ZIM v5/v6 binary header, entry reader, and cluster LRU cache
+//   - zim_search.go      : Live ZIM title/URL binary search, TOC pagination, and text extraction
+//   - zim_reader.go      : HTTP ZIM article viewer (/read/zim/...), themes, and HTML/PDF export
+//   - pmtiles.go         : Pure-Go offline vector map tile server (/maps/tiles/...)
+//   - mesh.go            : LoRa radio state & message persistence (/mesh, /api/mesh/*)
+//   - peers.go           : Automatic LAN peer discovery & read-only peer library proxy
+//   - standalone.go      : Single-file downloadable offline HTML apps & iPhone PWA hub
 package web
 
 import (

@@ -261,40 +261,12 @@ func (s *Server) WrapWithSecurity(next http.Handler) http.Handler {
 		s.trackLANClient(r)
 		isLocal := isLocalRequest(r)
 
-		// 2. CSRF protection for ALL state-changing requests (local host and remote LAN clients/admins):
-		// reject cross-site Fetch metadata, opaque ("null") Origin, or cross-origin Origin/Referer.
-		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete || r.Method == http.MethodPatch {
-			sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
-			if sfs == "cross-site" {
-				http.Error(w, "Forbidden: cross-site state change rejected.", http.StatusForbidden)
-				return
-			}
-			if sfs != "same-origin" {
-				sameOrigin := func(raw string) bool {
-					if isLocal {
-						return isLoopbackOriginOrHost(raw)
-					}
-					u, err := url.Parse(raw)
-					if err != nil || u.Host == "" {
-						return false
-					}
-					return strings.EqualFold(u.Host, strings.TrimSpace(r.Host))
-				}
-				if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
-					if origin == "null" || !sameOrigin(origin) {
-						http.Error(w, "Forbidden: cross-origin state change rejected.", http.StatusForbidden)
-						return
-					}
-				} else if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
-					if !sameOrigin(ref) {
-						http.Error(w, "Forbidden: cross-origin state change rejected.", http.StatusForbidden)
-						return
-					}
-				}
-			}
+		// 2. CSRF protection on all state-changing requests (local host and remote LAN).
+		if rejectCrossSiteMutation(w, r, isLocal) {
+			return
 		}
 
-		// 3. Remote LAN checks (single SQLite settings lookup per request)
+		// 3. Remote LAN checks (single SQLite settings lookup per request).
 		if !isLocal {
 			cfg := s.fetchSettings()
 			if !isSettingMapEnabled(cfg, "lan_enabled", true) {
@@ -302,15 +274,14 @@ func (s *Server) WrapWithSecurity(next http.Handler) http.Handler {
 				return
 			}
 
-			p := r.URL.Path
-			// Allow static assets, healthz, and peer discovery endpoints (governed by their own Settings toggles)
-			isExempt := strings.HasPrefix(p, "/static/") || p == "/healthz" || p == "/lan-auth" ||
-				p == "/api/peers/catalog" || p == "/api/peers/download"
+			path := r.URL.Path
+			// Static files, healthz, login, and peer endpoints stay reachable even before PIN unlock.
+			isExempt := strings.HasPrefix(path, "/static/") || path == "/healthz" || path == "/lan-auth" ||
+				path == "/api/peers/catalog" || path == "/api/peers/download"
 
 			if !isExempt && isSettingMapEnabled(cfg, "lan_passcode_enabled", false) && cfg["lan_passcode_hash"] != "" {
-				ip := clientHostFromReq(r)
-				if !s.isIPAllowlisted(ip) {
-					if strings.HasPrefix(p, "/api/") {
+				if !s.isIPAllowlisted(clientHostFromReq(r)) {
+					if strings.HasPrefix(path, "/api/") {
 						writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "LAN passcode required"})
 						return
 					}
@@ -319,40 +290,81 @@ func (s *Server) WrapWithSecurity(next http.Handler) http.Handler {
 				}
 			}
 
-			// Per-client feature/app access control (configured by host in /system -> Connected IPs)
+			// Enforce per-client feature blocks configured by the host in /system -> Connected IPs.
 			if !isExempt {
-				if fk := featureKeyForPath(p); fk != "" {
-					if blocked := s.blockedFeaturesForReq(r); blocked[fk] {
-						if strings.HasPrefix(p, "/api/") {
-							writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "Access to this feature is restricted by the host."})
-							return
-						}
-						http.Error(w, "Forbidden: access to this feature is restricted by the host.", http.StatusForbidden)
+				if featureKey := featureKeyForPath(path); featureKey != "" && s.blockedFeaturesForReq(r)[featureKey] {
+					if strings.HasPrefix(path, "/api/") {
+						writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "Access to this feature is restricted by the host."})
 						return
 					}
+					http.Error(w, "Forbidden: access to this feature is restricted by the host.", http.StatusForbidden)
+					return
 				}
 			}
 
-			// Remote rate-limiting for write/AI endpoints
-			if r.Method == http.MethodPost {
-				ip := clientHostFromReq(r)
-				if p == "/api/lan-drop/post" && !s.lanRateLimiter.allow("ld:"+ip, 20, time.Minute) {
-					writeJSON(w, http.StatusTooManyRequests, map[string]any{"ok": false, "error": "Rate limit exceeded. Try again in a minute."})
-					return
-				}
-				if p == "/api/ai/chat" && !s.lanRateLimiter.allow("ai:"+ip, 20, time.Minute) {
-					writeJSON(w, http.StatusTooManyRequests, map[string]any{"ok": false, "error": "Rate limit exceeded. Try again in a minute."})
-					return
-				}
-				if p == "/api/maps/pins" && !s.lanRateLimiter.allow("pin:"+ip, 20, time.Minute) {
-					writeJSON(w, http.StatusTooManyRequests, map[string]any{"ok": false, "error": "Rate limit exceeded. Try again in a minute."})
-					return
-				}
+			if s.rejectRemoteRateLimit(w, r) {
+				return
 			}
 		}
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+// rejectCrossSiteMutation blocks browser-initiated cross-site POST/PUT/DELETE/PATCH requests.
+// Returns true if the request was rejected and a 403 response has already been written.
+func rejectCrossSiteMutation(w http.ResponseWriter, r *http.Request, isLocal bool) bool {
+	if r.Method != http.MethodPost && r.Method != http.MethodPut && r.Method != http.MethodDelete && r.Method != http.MethodPatch {
+		return false
+	}
+	fetchSite := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
+	if fetchSite == "cross-site" {
+		http.Error(w, "Forbidden: cross-site state change rejected.", http.StatusForbidden)
+		return true
+	}
+	if fetchSite == "same-origin" {
+		return false
+	}
+	matchesHost := func(rawURL string) bool {
+		if isLocal {
+			return isLoopbackOriginOrHost(rawURL)
+		}
+		parsed, err := url.Parse(rawURL)
+		return err == nil && parsed.Host != "" && strings.EqualFold(parsed.Host, strings.TrimSpace(r.Host))
+	}
+	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+		if origin == "null" || !matchesHost(origin) {
+			http.Error(w, "Forbidden: cross-origin state change rejected.", http.StatusForbidden)
+			return true
+		}
+	} else if referer := strings.TrimSpace(r.Header.Get("Referer")); referer != "" && !matchesHost(referer) {
+		http.Error(w, "Forbidden: cross-origin state change rejected.", http.StatusForbidden)
+		return true
+	}
+	return false
+}
+
+// rejectRemoteRateLimit caps remote LAN write/AI bursts to 20 requests per minute per client IP.
+func (s *Server) rejectRemoteRateLimit(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	bucket := ""
+	switch r.URL.Path {
+	case "/api/lan-drop/post":
+		bucket = "ld:"
+	case "/api/ai/chat":
+		bucket = "ai:"
+	case "/api/maps/pins":
+		bucket = "pin:"
+	default:
+		return false
+	}
+	if !s.lanRateLimiter.allow(bucket+clientHostFromReq(r), 20, time.Minute) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"ok": false, "error": "Rate limit exceeded. Try again in a minute."})
+		return true
+	}
+	return false
 }
 
 func parseBlockedFeatures(csv string) map[string]bool {

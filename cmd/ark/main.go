@@ -456,44 +456,9 @@ func runServer(args []string) {
 	if dt := system.RecordStartupAndComputeDowntime(context.Background(), db, time.Now()); dt.HasPrevious {
 		log.Printf("[Ark] Resumed from last shutdown (%s); offline for %s", dt.LastShutdownAt, dt.DowntimeHuman)
 	}
-	// Heartbeat & low-battery background loop:
-	// Every 30s we record a heartbeat timestamp (so Ark can tell how long the machine was offline
-	// after an unexpected power cut) and, if the user enabled the low-battery guard, automatically
-	// stop optional Docker/Podman containers when the host battery drops below their threshold.
 	hbCtx, hbCancel := context.WithCancel(context.Background())
 	defer hbCancel()
-	go func() {
-		ticker := time.NewTicker(30 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-hbCtx.Done():
-				return
-			case <-ticker.C:
-				_ = system.RecordHeartbeat(hbCtx, db, time.Now())
-				// Optional Host Battery / UPS low-power guard: stop optional containers when discharging below threshold.
-				var battAuto, battPctStr string
-				_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'battery_autostop_enabled'`).Scan(&battAuto)
-				if strings.EqualFold(strings.TrimSpace(battAuto), "true") && dockerCli != nil {
-					_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'battery_autostop_pct'`).Scan(&battPctStr)
-					thresh, err := strconv.Atoi(strings.TrimSpace(battPctStr))
-					if err != nil || thresh < 5 || thresh > 95 {
-						thresh = 15
-					}
-					if batt := system.ReadBattery(); batt.Present && batt.OnBattery && batt.Percent <= thresh {
-						stopCtx, stopCancel := context.WithTimeout(hbCtx, 8*time.Second)
-						if dockerCli.IsAvailable(stopCtx) {
-							if stopped, serr := dockerCli.StopAll(stopCtx, 2); serr == nil && stopped > 0 {
-								log.Printf("[Ark] Host battery low (%d%% <= %d%%): stopped %d optional container(s)", batt.Percent, thresh, stopped)
-								_, _ = db.Exec(`UPDATE app_states SET status = 'stopped', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE status = 'running'`)
-							}
-						}
-						stopCancel()
-					}
-				}
-			}
-		}
-	}()
+	go startHeartbeatAndBatteryMonitor(hbCtx, db, dockerCli)
 	jobStore := jobs.NewJobStore(db)
 	_ = jobStore.ResetStaleRunning(context.Background())
 	_ = jobStore.ClearCompleted(context.Background())
@@ -684,6 +649,48 @@ func runServer(args []string) {
 	_, _ = db.Exec(`PRAGMA wal_checkpoint(TRUNCATE);`)
 	log.Println("[Ark] Command Center shutdown complete")
 	close(shutdownDone)
+}
+
+// startHeartbeatAndBatteryMonitor runs in the background every 30 seconds.
+// It stamps a heartbeat in SQLite (used to measure downtime after a sudden power loss)
+// and stops optional containers automatically if the host battery drops below the user's limit.
+func startHeartbeatAndBatteryMonitor(ctx context.Context, db *sql.DB, dockerCli *docker.Client) {
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			_ = system.RecordHeartbeat(ctx, db, time.Now())
+			if dockerCli == nil {
+				continue
+			}
+			var enabled string
+			_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'battery_autostop_enabled'`).Scan(&enabled)
+			if !strings.EqualFold(strings.TrimSpace(enabled), "true") {
+				continue
+			}
+			var thresholdStr string
+			_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'battery_autostop_pct'`).Scan(&thresholdStr)
+			threshold, err := strconv.Atoi(strings.TrimSpace(thresholdStr))
+			if err != nil || threshold < 5 || threshold > 95 {
+				threshold = 15
+			}
+			batt := system.ReadBattery()
+			if !batt.Present || !batt.OnBattery || batt.Percent > threshold {
+				continue
+			}
+			stopCtx, stopCancel := context.WithTimeout(ctx, 8*time.Second)
+			if dockerCli.IsAvailable(stopCtx) {
+				if stopped, serr := dockerCli.StopAll(stopCtx, 2); serr == nil && stopped > 0 {
+					log.Printf("[Ark] Host battery low (%d%% <= %d%%): stopped %d optional container(s)", batt.Percent, threshold, stopped)
+					_, _ = db.Exec(`UPDATE app_states SET status = 'stopped', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE status = 'running'`)
+				}
+			}
+			stopCancel()
+		}
+	}
 }
 
 func openBrowser(url string) {

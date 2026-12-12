@@ -335,55 +335,57 @@
       }
     }
 
+    function fmtPoint(pt) {
+      return pt[0].toFixed(1) + ' ' + pt[1].toFixed(1);
+    }
+
+    // Individual leaf-species renderers (each gets local-space helper `at(along, across)`).
+    function drawOliveLeaf(x, y, at, curveBias, targetOut) {
+      var stemEnd = at(0.10, 0);
+      var tip = at(1.0, curveBias * 0.14);
+      targetOut.push('<path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) + ' L' + fmtPoint(stemEnd) +
+        ' C' + fmtPoint(at(0.36, 1.02)) + ',' + fmtPoint(at(0.74, 0.72 + curveBias * 0.12)) + ',' + fmtPoint(tip) +
+        ' C' + fmtPoint(at(0.74, -0.72 + curveBias * 0.12)) + ',' + fmtPoint(at(0.36, -1.02)) + ',' + fmtPoint(stemEnd) + '" stroke-width="0.9"/>');
+      // Center midrib + two delicate lateral veins
+      targetOut.push('<path d="M' + fmtPoint(stemEnd) + ' Q' + fmtPoint(at(0.55, curveBias * 0.08)) + ' ' + fmtPoint(at(0.88, curveBias * 0.12)) +
+        ' M' + fmtPoint(at(0.38, 0.02)) + ' L' + fmtPoint(at(0.62, 0.44)) +
+        ' M' + fmtPoint(at(0.52, -0.02)) + ' L' + fmtPoint(at(0.74, -0.38)) + '" stroke-width="0.52"/>');
+    }
+
+    function drawWillowLeaf(x, y, at, curveBias, targetOut) {
+      var stemEnd = at(0.08, 0);
+      var tip = at(1.0, curveBias * 0.55);
+      targetOut.push('<path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) + ' L' + fmtPoint(stemEnd) +
+        ' C' + fmtPoint(at(0.30, 0.96 + curveBias * 0.22)) + ',' + fmtPoint(at(0.68, 0.52 + curveBias * 0.46)) + ',' + fmtPoint(tip) +
+        ' C' + fmtPoint(at(0.68, -0.52 + curveBias * 0.34)) + ',' + fmtPoint(at(0.30, -0.96 + curveBias * 0.12)) + ',' + fmtPoint(stemEnd) + '" stroke-width="0.88"/>');
+      targetOut.push('<path d="M' + fmtPoint(stemEnd) + ' Q' + fmtPoint(at(0.52, curveBias * 0.28)) + ' ' + fmtPoint(at(0.88, curveBias * 0.48)) + '" stroke-width="0.5"/>');
+    }
+
+    function drawFernPinna(x, y, at, curveBias, targetOut) {
+      var tip = at(1.0, curveBias * 0.22);
+      targetOut.push('<path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) +
+        ' C' + fmtPoint(at(0.28, 0.96)) + ',' + fmtPoint(at(0.72, 0.68 + curveBias * 0.16)) + ',' + fmtPoint(tip) +
+        ' C' + fmtPoint(at(0.72, -0.64 + curveBias * 0.14)) + ',' + fmtPoint(at(0.28, -0.92)) + ',' + x.toFixed(1) + ' ' + y.toFixed(1) + '" stroke-width="0.84"/>');
+      targetOut.push('<path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) + ' L' + fmtPoint(at(0.82, curveBias * 0.18)) + '" stroke-width="0.48"/>');
+    }
+
     // Species: 0 = Olive/Laurel, 1 = Willow/Eucalyptus, 2 = Fern frondlet
-    function drawLeaf(x, y, angle, len, wid, species, curveBias, branchId, targetOut) {
+    function drawLeaf(x, y, angle, length, halfWidth, species, curveBias, branchId, targetOut) {
       var isBg = (targetOut === bgOut);
       var cos = Math.cos(angle), sin = Math.sin(angle);
-      var px = -sin, py = cos;
-      var pt = function(u, v) {
-        return [x + cos * (len * u) + px * (wid * v), y + sin * (len * u) + py * (wid * v)];
+      var perpX = -sin, perpY = cos;
+      var at = function(along, across) {
+        return [x + cos * (length * along) + perpX * (halfWidth * across), y + sin * (length * along) + perpY * (halfWidth * across)];
       };
-      var mid = pt(0.52, curveBias * 0.14);
-      var colR = species === 2 ? (len * 0.32) : Math.max(wid * 0.95, len * 0.28);
-      var sameFac = species === 2 ? 0.44 : 0.58;
-      if (!canPlace(mid[0], mid[1], colR, branchId, sameFac, isBg)) return false;
-      recordLeaf(mid[0], mid[1], colR, branchId, isBg);
+      var mid = at(0.52, curveBias * 0.14);
+      var collisionRadius = species === 2 ? (length * 0.32) : Math.max(halfWidth * 0.95, length * 0.28);
+      var sameBranchFactor = species === 2 ? 0.44 : 0.58;
+      if (!canPlace(mid[0], mid[1], collisionRadius, branchId, sameBranchFactor, isBg)) return false;
+      recordLeaf(mid[0], mid[1], collisionRadius, branchId, isBg);
 
-      var fmt = function(p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); };
-
-      if (species === 0) {
-        var base = pt(0.10, 0);
-        var tip = pt(1.0, curveBias * 0.14);
-        var c1 = pt(0.36, 1.02), c2 = pt(0.74, 0.72 + curveBias * 0.12);
-        var c3 = pt(0.74, -0.72 + curveBias * 0.12), c4 = pt(0.36, -1.02);
-        targetOut.push('<path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) + ' L' + fmt(base) +
-          ' C' + fmt(c1) + ',' + fmt(c2) + ',' + fmt(tip) +
-          ' C' + fmt(c3) + ',' + fmt(c4) + ',' + fmt(base) + '" stroke-width="0.9"/>');
-        var vm = pt(0.55, curveBias * 0.08), ve = pt(0.88, curveBias * 0.12);
-        var v1s = pt(0.38, 0.02), v1e = pt(0.62, 0.44);
-        var v2s = pt(0.52, -0.02), v2e = pt(0.74, -0.38);
-        targetOut.push('<path d="M' + fmt(base) + ' Q' + fmt(vm) + ' ' + fmt(ve) +
-          ' M' + fmt(v1s) + ' L' + fmt(v1e) + ' M' + fmt(v2s) + ' L' + fmt(v2e) + '" stroke-width="0.52"/>');
-      } else if (species === 1) {
-        var baseW = pt(0.08, 0);
-        var tipW = pt(1.0, curveBias * 0.55);
-        var w1 = pt(0.30, 0.96 + curveBias * 0.22), w2 = pt(0.68, 0.52 + curveBias * 0.46);
-        var w3 = pt(0.68, -0.52 + curveBias * 0.34), w4 = pt(0.30, -0.96 + curveBias * 0.12);
-        targetOut.push('<path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) + ' L' + fmt(baseW) +
-          ' C' + fmt(w1) + ',' + fmt(w2) + ',' + fmt(tipW) +
-          ' C' + fmt(w3) + ',' + fmt(w4) + ',' + fmt(baseW) + '" stroke-width="0.88"/>');
-        var wvm = pt(0.52, curveBias * 0.28), wve = pt(0.88, curveBias * 0.48);
-        targetOut.push('<path d="M' + fmt(baseW) + ' Q' + fmt(wvm) + ' ' + fmt(wve) + '" stroke-width="0.5"/>');
-      } else {
-        var tipF = pt(1.0, curveBias * 0.22);
-        var f1 = pt(0.28, 0.96), f2 = pt(0.72, 0.68 + curveBias * 0.16);
-        var f3 = pt(0.72, -0.64 + curveBias * 0.14), f4 = pt(0.28, -0.92);
-        targetOut.push('<path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) +
-          ' C' + fmt(f1) + ',' + fmt(f2) + ',' + fmt(tipF) +
-          ' C' + fmt(f3) + ',' + fmt(f4) + ',' + x.toFixed(1) + ' ' + y.toFixed(1) + '" stroke-width="0.84"/>');
-        var fve = pt(0.82, curveBias * 0.18);
-        targetOut.push('<path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) + ' L' + fmt(fve) + '" stroke-width="0.48"/>');
-      }
+      if (species === 0) drawOliveLeaf(x, y, at, curveBias, targetOut);
+      else if (species === 1) drawWillowLeaf(x, y, at, curveBias, targetOut);
+      else drawFernPinna(x, y, at, curveBias, targetOut);
       return true;
     }
 
