@@ -573,7 +573,10 @@ func (c *Client) Stop(ctx context.Context, appID string, timeoutSec int) error {
 }
 
 // StopAll concurrently stops all active Ark app and job containers.
-func (c *Client) StopAll(ctx context.Context, timeoutSec int) (int, error) {
+// StopAll gracefully stops all running Ark-managed containers (labels, ark-* prefix,
+// and any extra tracked container IDs) in parallel, falling back to SIGKILL if a
+// container refuses to stop within timeoutSec.
+func (c *Client) StopAll(ctx context.Context, timeoutSec int, extraIDs ...string) (int, error) {
 	if c == nil || c.cli == nil {
 		return 0, nil
 	}
@@ -624,6 +627,26 @@ func (c *Client) StopAll(ctx context.Context, timeoutSec int) (int, error) {
 		}
 	}
 
+	// Include any extra tracked container IDs from app_states (e.g., custom images without ark-* prefix).
+	for _, rawID := range extraIDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" || seen[id] {
+			continue
+		}
+		info, err := c.cli.ContainerInspect(ctx, id)
+		if err != nil || info.State == nil {
+			continue
+		}
+		if !info.State.Running && !info.State.Restarting && !info.State.Paused {
+			continue
+		}
+		if skipSelfCore && (strings.TrimPrefix(info.Name, "/") == CoreContainerName || (info.Config != nil && info.Config.Labels[CoreLabelKey] == "true")) {
+			continue
+		}
+		seen[info.ID] = true
+		targets = append(targets, info.ID)
+	}
+
 	if len(targets) == 0 {
 		return 0, nil
 	}
@@ -639,12 +662,18 @@ func (c *Client) StopAll(ctx context.Context, timeoutSec int) (int, error) {
 			defer wg.Done()
 			t := timeoutSec
 			if err := c.cli.ContainerStop(ctx, containerID, container.StopOptions{Timeout: &t}); err != nil {
-				mu.Lock()
-				if firstErr == nil {
-					firstErr = err
+				// Fallback to SIGKILL with a short fresh context so stubborn containers never outlive Ark.
+				killCtx, killCancel := context.WithTimeout(context.Background(), 2*time.Second)
+				killErr := c.cli.ContainerKill(killCtx, containerID, "SIGKILL")
+				killCancel()
+				if killErr != nil && !strings.Contains(strings.ToLower(killErr.Error()), "is not running") && !strings.Contains(strings.ToLower(killErr.Error()), "no such container") {
+					mu.Lock()
+					if firstErr == nil {
+						firstErr = err
+					}
+					mu.Unlock()
+					return
 				}
-				mu.Unlock()
-				return
 			}
 			mu.Lock()
 			stopped++

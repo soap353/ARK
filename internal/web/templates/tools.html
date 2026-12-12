@@ -3,16 +3,20 @@
   <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
     <div>
       <h1 style="margin:0;">Field &amp; Reference Calculators</h1>
-      <p class="secondary-text" style="margin:0.3rem 0 0;">Instant calculators for graphing, medical dosing, solar/battery sizing, RF antennas, coordinates, unit conversions, and real-time celestial tracking.</p>
+      <p class="secondary-text" style="margin:0.3rem 0 0;">Instant calculators for graphing, battery runtime, Ohm's law &amp; wire gauge, fuel/generator, everyday math, medical dosing, solar sizing, RF, coordinates, 18-category unit conversions, and celestial tracking.</p>
     </div>
     <div id="calc-tabs" data-session-token="{{ .SessionToken }}" style="min-width:240px;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
       <select id="calc-select" class="form-control" aria-label="Select calculator" title="Select calculator tool" style="flex:1;min-width:200px;" onchange="showCalcTab(this.value)">
         <option value="graph" selected>Graphing Calculator</option>
+        <option value="battery">Battery Runtime</option>
+        <option value="ohms">Ohm's Law &amp; Wire Gauge</option>
+        <option value="fuel">Fuel &amp; Generator</option>
+        <option value="math">Everyday Math &amp; Date</option>
+        <option value="units">Unit Converter (18 Categories)</option>
         <option value="dosage">Dosage</option>
-        <option value="solar">Solar &amp; Battery</option>
+        <option value="solar">Solar &amp; Battery Sizing</option>
         <option value="radio">Radio &amp; Antenna</option>
         <option value="coords">Coordinates &amp; Bearing</option>
-        <option value="units">Unit Converter</option>
         <option value="celestial">Celestial &amp; Stars</option>
         <option value="morse">Morse, NATO &amp; Signals</option>
       </select>
@@ -308,16 +312,28 @@
 
 <!-- 5. Unit Converter -->
 <div id="tab-units" class="card calc-panel" style="display:none;">
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1rem;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:0.85rem;">
     <div class="form-group">
       <label class="form-label" for="unit-cat">Category</label>
       <select id="unit-cat" class="form-control" onchange="populateUnits()">
-        <option value="temp">Temperature</option>
-        <option value="weight">Weight / Mass</option>
+        <option value="length">Length / Distance</option>
+        <option value="weight">Mass / Weight</option>
         <option value="volume">Liquid Volume</option>
-        <option value="length">Distance / Length</option>
+        <option value="temp">Temperature</option>
+        <option value="area">Area</option>
         <option value="speed">Speed</option>
         <option value="pressure">Pressure</option>
+        <option value="energy">Energy</option>
+        <option value="power">Power</option>
+        <option value="data">Data Storage</option>
+        <option value="datarate">Data Transfer Rate</option>
+        <option value="time">Time</option>
+        <option value="freq">Frequency</option>
+        <option value="angle">Angle</option>
+        <option value="fuel">Fuel Economy</option>
+        <option value="force">Force</option>
+        <option value="torque">Torque</option>
+        <option value="cooking">Cooking</option>
       </select>
     </div>
     <div class="form-group">
@@ -328,8 +344,167 @@
       <label class="form-label" for="unit-from">From Unit</label>
       <select id="unit-from" class="form-control" onchange="calcUnits()"></select>
     </div>
+    <div class="form-group">
+      <label class="form-label" for="unit-filter">Filter Results</label>
+      <input id="unit-filter" type="search" placeholder="e.g. psi, kWh, GiB..." class="form-control" oninput="calcUnits()">
+    </div>
   </div>
   <div id="unit-out" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:0.75rem;"></div>
+</div>
+
+<!-- 5b. Battery Runtime Calculator -->
+<div id="tab-battery" class="card calc-panel" style="display:none;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+    <h3 style="margin:0;">Battery Runtime Estimator</h3>
+    <select id="bat-preset" class="form-control" style="width:auto;min-width:210px;min-height:34px;font-size:13px;" onchange="applyBatPreset(this.value)">
+      <option value="">Quick Battery Preset...</option>
+      <option value="20000,mAh,3.7,0.85,0.85">Powerbank (20,000 mAh @ 3.7V)</option>
+      <option value="3500,mAh,3.7,0.85,0.92">18650 Li-Ion Cell (3,500 mAh @ 3.7V)</option>
+      <option value="2500,mAh,4.8,0.80,0.95">4× AA NiMH Pack (2,500 mAh @ 4.8V)</option>
+      <option value="100,Ah,12.8,0.90,0.88">12V 100Ah LiFePO4</option>
+      <option value="100,Ah,12,0.50,0.85">12V 100Ah Lead-Acid / AGM</option>
+      <option value="1024,Wh,51.2,0.90,0.86">1 kWh Portable Power Station</option>
+    </select>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.85rem;">
+    <div class="form-group">
+      <label class="form-label" for="bat-cap">Capacity</label>
+      <div style="display:flex;gap:0.4rem;">
+        <input id="bat-cap" type="number" step="any" min="0" value="20000" class="form-control tabular" oninput="calcBattery()">
+        <select id="bat-unit" class="form-control" style="width:82px;flex-shrink:0;" onchange="calcBattery()">
+          <option value="mAh" selected>mAh</option>
+          <option value="Ah">Ah</option>
+          <option value="Wh">Wh</option>
+          <option value="kWh">kWh</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="bat-v">Battery Voltage (V)</label>
+      <input id="bat-v" type="number" step="any" min="0.1" value="3.7" class="form-control tabular" oninput="calcBattery()">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="bat-dod">Usable Depth (DoD)</label>
+      <select id="bat-dod" class="form-control" onchange="calcBattery()">
+        <option value="0.90">LiFePO4 (90%)</option>
+        <option value="0.85" selected>Li-Ion / Powerbank (85%)</option>
+        <option value="0.80">NiMH / Alkaline (80%)</option>
+        <option value="0.50">Lead-Acid / AGM (50%)</option>
+        <option value="1.00">100% (Rated Full)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="bat-eff">Efficiency (%)</label>
+      <input id="bat-eff" type="number" step="1" min="10" max="100" value="85" class="form-control tabular" title="DC-DC or AC inverter efficiency" oninput="calcBattery()">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="bat-load">Device Load</label>
+      <div style="display:flex;gap:0.4rem;">
+        <input id="bat-load" type="number" step="any" min="0" value="10" class="form-control tabular" oninput="calcBattery()">
+        <select id="bat-load-unit" class="form-control" style="width:72px;flex-shrink:0;" onchange="calcBattery()">
+          <option value="W" selected>W</option>
+          <option value="A">A</option>
+          <option value="mA">mA</option>
+        </select>
+      </div>
+    </div>
+  </div>
+  <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;margin-top:0.25rem;">
+    <span class="secondary-text" style="font-size:12px;">Add device load:</span>
+    <button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="addBatLoad(5)">+ Phone 5W</button>
+    <button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="addBatLoad(8)">+ LED 8W</button>
+    <button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="addBatLoad(12)">+ Router 12W</button>
+    <button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="addBatLoad(35)">+ CPAP 35W</button>
+    <button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="addBatLoad(45)">+ Laptop 45W</button>
+    <button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="document.getElementById('bat-load').value='0';calcBattery()">Clear</button>
+  </div>
+  <div id="bat-out" style="margin-top:0.85rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.75rem;"></div>
+</div>
+
+<!-- 5c. Ohm's Law & DC Wire Gauge -->
+<div id="tab-ohms" class="card calc-panel" style="display:none;">
+  <h3 style="margin:0 0 0.5rem;">Ohm's Law Solver <span class="secondary-text" style="font-size:12px;font-weight:400;">(fill any 2 fields, clear the other 2)</span></h3>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.85rem;">
+    <div class="form-group"><label class="form-label" for="ohm-v">Voltage (V)</label><input id="ohm-v" type="number" step="any" value="12" class="form-control tabular" oninput="calcOhms()"></div>
+    <div class="form-group"><label class="form-label" for="ohm-i">Current (A)</label><input id="ohm-i" type="number" step="any" value="5" class="form-control tabular" oninput="calcOhms()"></div>
+    <div class="form-group"><label class="form-label" for="ohm-r">Resistance (&Omega;)</label><input id="ohm-r" type="number" step="any" value="" placeholder="auto" class="form-control tabular" oninput="calcOhms()"></div>
+    <div class="form-group"><label class="form-label" for="ohm-p">Power (W)</label><input id="ohm-p" type="number" step="any" value="" placeholder="auto" class="form-control tabular" oninput="calcOhms()"></div>
+  </div>
+  <div id="ohm-out" style="margin:0.5rem 0 1.25rem;padding:0.9rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.75rem;"></div>
+
+  <h3 style="margin:0 0 0.5rem;">DC Copper Wire Gauge (AWG) &amp; Voltage Drop</h3>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:0.85rem;">
+    <div class="form-group"><label class="form-label" for="wg-v">System Voltage (V)</label><input id="wg-v" type="number" step="any" min="1" value="12" class="form-control tabular" oninput="calcWireGauge()"></div>
+    <div class="form-group"><label class="form-label" for="wg-a">Load Current (A)</label><input id="wg-a" type="number" step="any" min="0.1" value="15" class="form-control tabular" oninput="calcWireGauge()"></div>
+    <div class="form-group">
+      <label class="form-label" for="wg-len">One-Way Length</label>
+      <div style="display:flex;gap:0.4rem;">
+        <input id="wg-len" type="number" step="any" min="0.1" value="20" class="form-control tabular" oninput="calcWireGauge()">
+        <select id="wg-unit" class="form-control" style="width:64px;flex-shrink:0;" onchange="calcWireGauge()"><option value="ft">ft</option><option value="m">m</option></select>
+      </div>
+    </div>
+    <div class="form-group"><label class="form-label" for="wg-drop">Max Drop (%)</label><input id="wg-drop" type="number" step="0.5" min="0.5" max="15" value="3" class="form-control tabular" oninput="calcWireGauge()"></div>
+  </div>
+  <div id="wg-out" style="margin-top:0.5rem;padding:0.9rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:0.75rem;"></div>
+</div>
+
+<!-- 5d. Fuel & Generator Runtime -->
+<div id="tab-fuel" class="card calc-panel" style="display:none;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+    <h3 style="margin:0;">Fuel &amp; Generator Runtime</h3>
+    <select id="fuel-preset" class="form-control" style="width:auto;min-width:210px;min-height:34px;font-size:13px;" onchange="applyFuelPreset(this.value)">
+      <option value="">Generator Preset...</option>
+      <option value="1000,0.12">1000W Inverter (0.12 gal/hr @ 50%)</option>
+      <option value="2200,0.20">2200W Inverter (0.20 gal/hr @ 50%)</option>
+      <option value="3500,0.35">3500W Portable (0.35 gal/hr @ 50%)</option>
+      <option value="7500,0.68">7500W Dual-Fuel (0.68 gal/hr @ 50%)</option>
+    </select>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.85rem;">
+    <div class="form-group">
+      <label class="form-label" for="fuel-qty">Fuel On Hand</label>
+      <div style="display:flex;gap:0.4rem;">
+        <input id="fuel-qty" type="number" step="any" min="0" value="5" class="form-control tabular" oninput="calcFuel()">
+        <select id="fuel-unit" class="form-control" style="width:74px;flex-shrink:0;" onchange="calcFuel()"><option value="gal">gal</option><option value="L">L</option></select>
+      </div>
+    </div>
+    <div class="form-group"><label class="form-label" for="fuel-rated">Generator Rated (W)</label><input id="fuel-rated" type="number" step="100" min="100" value="2200" class="form-control tabular" oninput="calcFuel()"></div>
+    <div class="form-group"><label class="form-label" for="fuel-load">Average Load (W)</label><input id="fuel-load" type="number" step="50" min="0" value="800" class="form-control tabular" oninput="calcFuel()"></div>
+    <div class="form-group"><label class="form-label" for="fuel-rate">50%-Load Burn (gal/hr)</label><input id="fuel-rate" type="number" step="0.01" min="0.01" value="0.20" class="form-control tabular" oninput="calcFuel()"></div>
+    <div class="form-group"><label class="form-label" for="fuel-hrsday">Run Hours / Day</label><input id="fuel-hrsday" type="number" step="0.5" min="0.5" max="24" value="8" class="form-control tabular" oninput="calcFuel()"></div>
+  </div>
+  <div id="fuel-out" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.75rem;"></div>
+</div>
+
+<!-- 5e. Everyday Math, Tip & Date -->
+<div id="tab-math" class="card calc-panel" style="display:none;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;">
+    <div style="padding:0.85rem;border:1px solid var(--color-border);border-radius:8px;">
+      <h3 style="margin:0 0 0.55rem;font-size:15px;">Percentage &amp; Change</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+        <div class="form-group"><label class="form-label" for="math-a">Value A / %</label><input id="math-a" type="number" step="any" value="15" class="form-control tabular" oninput="calcMath()"></div>
+        <div class="form-group"><label class="form-label" for="math-b">Value B / Base</label><input id="math-b" type="number" step="any" value="240" class="form-control tabular" oninput="calcMath()"></div>
+      </div>
+      <div id="math-pct-out" style="font-size:13.5px;display:flex;flex-direction:column;gap:0.25rem;"></div>
+    </div>
+    <div style="padding:0.85rem;border:1px solid var(--color-border);border-radius:8px;">
+      <h3 style="margin:0 0 0.55rem;font-size:15px;">Tip &amp; Split</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.5rem;">
+        <div class="form-group"><label class="form-label" for="math-bill">Bill</label><input id="math-bill" type="number" step="any" min="0" value="64" class="form-control tabular" oninput="calcMath()"></div>
+        <div class="form-group"><label class="form-label" for="math-tip">Tip %</label><input id="math-tip" type="number" step="1" min="0" value="18" class="form-control tabular" oninput="calcMath()"></div>
+        <div class="form-group"><label class="form-label" for="math-ppl">People</label><input id="math-ppl" type="number" step="1" min="1" value="2" class="form-control tabular" oninput="calcMath()"></div>
+      </div>
+      <div id="math-tip-out" style="font-size:13.5px;display:flex;flex-direction:column;gap:0.25rem;"></div>
+    </div>
+    <div style="padding:0.85rem;border:1px solid var(--color-border);border-radius:8px;">
+      <h3 style="margin:0 0 0.55rem;font-size:15px;">Days Between Dates</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;">
+        <div class="form-group"><label class="form-label" for="math-d1">Start</label><input id="math-d1" type="date" class="form-control" oninput="calcMath()"></div>
+        <div class="form-group"><label class="form-label" for="math-d2">End</label><input id="math-d2" type="date" class="form-control" oninput="calcMath()"></div>
+      </div>
+      <div id="math-date-out" style="font-size:13.5px;display:flex;flex-direction:column;gap:0.25rem;"></div>
+    </div>
+  </div>
 </div>
 
 <!-- 6. Real-Time Celestial Body & Star Tracker -->
@@ -790,50 +965,101 @@ function calcCoords() {
   }
 }
 
+// Packed [id, label, factorToBase] tuples across 18 categories (~145 units) for minimal storage footprint.
 var UNIT_DEFS = {
-  temp: [
-    { id: 'C', name: 'Celsius (°C)' },
-    { id: 'F', name: 'Fahrenheit (°F)' },
-    { id: 'K', name: 'Kelvin (K)' }
+  length: [
+    ['km','Kilometers (km)',1000],['m','Meters (m)',1],['cm','Centimeters (cm)',0.01],['mm','Millimeters (mm)',0.001],
+    ['um','Micrometers (µm)',1e-6],['nm','Nanometers (nm)',1e-9],['mi','Statute Miles (mi)',1609.344],
+    ['nmi','Nautical Miles (nmi)',1852],['yd','Yards (yd)',0.9144],['ft','Feet (ft)',0.3048],['in','Inches (in)',0.0254],
+    ['mil','Thousandths (mil)',2.54e-5],['fath','Fathoms',1.8288],['au','Astronomical Units (AU)',149597870700]
   ],
   weight: [
-    { id: 'kg', name: 'Kilograms (kg)', f: 1000 },
-    { id: 'g', name: 'Grams (g)', f: 1 },
-    { id: 'mg', name: 'Milligrams (mg)', f: 0.001 },
-    { id: 'lb', name: 'Pounds (lb)', f: 453.59237 },
-    { id: 'oz', name: 'Ounces (oz)', f: 28.349523 }
+    ['t','Metric Tons (t)',1e6],['kg','Kilograms (kg)',1000],['g','Grams (g)',1],['mg','Milligrams (mg)',0.001],
+    ['ug','Micrograms (µg)',1e-6],['lb','Pounds (lb)',453.59237],['oz','Ounces (oz)',28.349523125],
+    ['st','Stone (st)',6350.29318],['ton_us','US Short Tons',907184.74],['ton_uk','UK Long Tons',1016046.9088],
+    ['gr','Grains (gr)',0.06479891],['ct','Carats (ct)',0.2],['ozt','Troy Ounces (ozt)',31.1034768]
   ],
   volume: [
-    { id: 'L', name: 'Liters (L)', f: 1000 },
-    { id: 'mL', name: 'Milliliters (mL)', f: 1 },
-    { id: 'gal', name: 'US Gallons (gal)', f: 3785.411784 },
-    { id: 'qt', name: 'US Quarts (qt)', f: 946.352946 },
-    { id: 'floz', name: 'US Fluid Oz (fl oz)', f: 29.57353 },
-    { id: 'tsp', name: 'Teaspoons (tsp)', f: 4.92892 }
+    ['m3','Cubic Meters (m³)',1e6],['L','Liters (L)',1000],['dL','Deciliters (dL)',100],['cL','Centiliters (cL)',10],
+    ['mL','Milliliters (mL)',1],['uL','Microliters (µL)',0.001],['gal','US Gallons (gal)',3785.411784],
+    ['gal_uk','Imperial Gallons',4546.09],['qt','US Quarts (qt)',946.352946],['pt','US Pints (pt)',473.176473],
+    ['cup','US Cups',236.5882365],['floz','US Fluid Oz (fl oz)',29.5735295625],['tbsp','Tablespoons (tbsp)',14.78676478],
+    ['tsp','Teaspoons (tsp)',4.92892159375],['bbl','Oil Barrels (bbl)',158987.294928],['ft3','Cubic Feet (ft³)',28316.846592],['in3','Cubic Inches (in³)',16.387064]
   ],
-  length: [
-    { id: 'km', name: 'Kilometers (km)', f: 1000 },
-    { id: 'm', name: 'Meters (m)', f: 1 },
-    { id: 'cm', name: 'Centimeters (cm)', f: 0.01 },
-    { id: 'mi', name: 'Statute Miles (mi)', f: 1609.344 },
-    { id: 'nmi', name: 'Nautical Miles (nmi)', f: 1852 },
-    { id: 'ft', name: 'Feet (ft)', f: 0.3048 },
-    { id: 'in', name: 'Inches (in)', f: 0.0254 }
+  temp: [
+    ['C','Celsius (°C)',1],['F','Fahrenheit (°F)',1],['K','Kelvin (K)',1],['R','Rankine (°R)',1]
+  ],
+  area: [
+    ['km2','Square km (km²)',1e6],['ha','Hectares (ha)',1e4],['m2','Square Meters (m²)',1],['cm2','Square cm (cm²)',1e-4],
+    ['mm2','Square mm (mm²)',1e-6],['mi2','Square Miles (mi²)',2589988.110336],['ac','Acres',4046.8564224],
+    ['yd2','Square Yards (yd²)',0.83612736],['ft2','Square Feet (ft²)',0.09290304],['in2','Square Inches (in²)',0.00064516]
   ],
   speed: [
-    { id: 'kmh', name: 'km/h', f: 1 / 3.6 },
-    { id: 'mph', name: 'mph', f: 0.44704 },
-    { id: 'kn', name: 'Knots (kt)', f: 0.514444 },
-    { id: 'ms', name: 'm/s', f: 1 }
+    ['ms','Meters/sec (m/s)',1],['kmh','km/h',1/3.6],['mph','Miles/hr (mph)',0.44704],
+    ['kn','Knots (kt)',0.514444444],['fts','Feet/sec (ft/s)',0.3048],['mach','Mach (sea level)',340.29]
   ],
   pressure: [
-    { id: 'kPa', name: 'Kilopascals (kPa)', f: 1 },
-    { id: 'bar', name: 'Bar', f: 100 },
-    { id: 'psi', name: 'PSI', f: 6.894757 },
-    { id: 'atm', name: 'Atmospheres (atm)', f: 101.325 },
-    { id: 'mmHg', name: 'mmHg / Torr', f: 0.133322 }
+    ['Pa','Pascals (Pa)',0.001],['hPa','Hectopascals / mbar',0.1],['kPa','Kilopascals (kPa)',1],['MPa','Megapascals (MPa)',1000],
+    ['bar','Bar',100],['psi','PSI (lbf/in²)',6.894757293],['atm','Atmospheres (atm)',101.325],
+    ['mmHg','mmHg / Torr',0.133322368],['inHg','Inches Hg (inHg)',3.386388667],['inH2O','Inches H₂O',0.2490889]
+  ],
+  energy: [
+    ['J','Joules (J)',1],['kJ','Kilojoules (kJ)',1e3],['MJ','Megajoules (MJ)',1e6],
+    ['Wh','Watt-hours (Wh)',3600],['kWh','Kilowatt-hours (kWh)',3.6e6],['MWh','Megawatt-hours (MWh)',3.6e9],
+    ['cal','Calories (cal)',4.184],['kcal','Food Calories (kcal)',4184],['BTU','BTU',1055.05585],
+    ['ftlbf','Foot-Pounds (ft·lbf)',1.35581795],['eV','Electronvolts (eV)',1.602176634e-19]
+  ],
+  power: [
+    ['mW','Milliwatts (mW)',0.001],['W','Watts (W)',1],['kW','Kilowatts (kW)',1000],['MW','Megawatts (MW)',1e6],
+    ['hp','Horsepower (mech)',745.699872],['ps','Metric HP (PS)',735.49875],['btuh','BTU / hour',0.29307107],['ftlbs','ft·lbf / sec',1.35581795]
+  ],
+  data: [
+    ['bit','Bits (b)',0.125],['B','Bytes (B)',1],['KB','Kilobytes (KB, 10³)',1e3],['MB','Megabytes (MB, 10⁶)',1e6],
+    ['GB','Gigabytes (GB, 10⁹)',1e9],['TB','Terabytes (TB, 10¹²)',1e12],['PB','Petabytes (PB, 10¹⁵)',1e15],
+    ['KiB','Kibibytes (KiB, 2¹⁰)',1024],['MiB','Mebibytes (MiB, 2²⁰)',1048576],['GiB','Gibibytes (GiB, 2³⁰)',1073741824],['TiB','Tebibytes (TiB, 2⁴⁰)',1099511627776]
+  ],
+  datarate: [
+    ['bps','Bits/sec (bps)',1],['kbps','Kilobits/sec (kbps)',1e3],['Mbps','Megabits/sec (Mbps)',1e6],['Gbps','Gigabits/sec (Gbps)',1e9],
+    ['Bs','Bytes/sec (B/s)',8],['KBs','KB/sec',8e3],['MBs','MB/sec',8e6],['GBs','GB/sec',8e9]
+  ],
+  time: [
+    ['ns','Nanoseconds (ns)',1e-9],['us','Microseconds (µs)',1e-6],['ms','Milliseconds (ms)',0.001],['s','Seconds (s)',1],
+    ['min','Minutes (min)',60],['hr','Hours (hr)',3600],['day','Days',86400],['wk','Weeks',604800],['mo','Months (avg)',2629746],['yr','Years (365.25d)',31557600]
+  ],
+  freq: [
+    ['Hz','Hertz (Hz)',1],['kHz','Kilohertz (kHz)',1e3],['MHz','Megahertz (MHz)',1e6],['GHz','Gigahertz (GHz)',1e9],['rpm','RPM',1/60]
+  ],
+  angle: [
+    ['deg','Degrees (°)',1],['rad','Radians (rad)',57.2957795131],['grad','Gradians (grad)',0.9],
+    ['arcmin','Arcminutes (′)',1/60],['arcsec','Arcseconds (″)',1/3600],['turn','Turns / Revolutions',360]
+  ],
+  fuel: [
+    ['mpg','MPG (US)',1],['mpg_uk','MPG (Imperial)',1],['kml','km / Liter',1],['l100','L / 100 km',1]
+  ],
+  force: [
+    ['N','Newtons (N)',1],['kN','Kilonewtons (kN)',1000],['dyn','Dynes (dyn)',1e-5],
+    ['lbf','Pound-force (lbf)',4.448221615],['kgf','Kilogram-force (kgf)',9.80665],['ozf','Ounce-force (ozf)',0.278013851]
+  ],
+  torque: [
+    ['Nm','Newton-meters (N·m)',1],['Ncm','Newton-cm (N·cm)',0.01],['lbft','Pound-feet (lbf·ft)',1.355817948],
+    ['lbin','Pound-inches (lbf·in)',0.112984829],['kgm','Kilogram-meters (kgf·m)',9.80665]
+  ],
+  cooking: [
+    ['tsp','Teaspoons (tsp)',4.92892159375],['tbsp','Tablespoons (tbsp)',14.78676478125],['floz','Fluid Ounces (fl oz)',29.5735295625],
+    ['cup','US Cups (237 mL)',236.5882365],['cup_m','Metric Cups (250 mL)',250],['pt','US Pints',473.176473],
+    ['qt','US Quarts',946.352946],['gal','US Gallons',3785.411784],['mL','Milliliters (mL)',1],['L','Liters (L)',1000],
+    ['dash','Dashes (~0.6 mL)',0.616115],['pinch','Pinches (~0.3 mL)',0.308058]
   ]
 };
+
+function fmtNum(n) {
+  if (!isFinite(n)) return '—';
+  if (n === 0) return '0';
+  var a = Math.abs(n);
+  if (a >= 1e9 || a < 1e-4) return n.toExponential(4);
+  if (a >= 1000) return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return parseFloat(n.toPrecision(6)).toString();
+}
 
 function populateUnits() {
   var cat = document.getElementById('unit-cat').value;
@@ -841,9 +1067,8 @@ function populateUnits() {
   sel.innerHTML = '';
   (UNIT_DEFS[cat] || []).forEach(function(u) {
     var opt = document.createElement('option');
-    opt.value = u.id;
-    opt.textContent = u.name;
-    opt.title = 'Convert from ' + u.name;
+    opt.value = u[0];
+    opt.textContent = u[1];
     sel.appendChild(opt);
   });
   calcUnits();
@@ -853,33 +1078,220 @@ function calcUnits() {
   var cat = document.getElementById('unit-cat').value;
   var val = parseFloat(document.getElementById('unit-val').value);
   var fromId = document.getElementById('unit-from').value;
+  var q = (document.getElementById('unit-filter') ? document.getElementById('unit-filter').value : '').trim().toLowerCase();
   var outEl = document.getElementById('unit-out');
   if (isNaN(val)) { outEl.innerHTML = ''; return; }
+  var list = UNIT_DEFS[cat] || [];
   var html = '';
   if (cat === 'temp') {
-    var c = fromId === 'C' ? val : (fromId === 'F' ? (val - 32) * 5 / 9 : val - 273.15);
-    var vals = { C: c, F: c * 9 / 5 + 32, K: c + 273.15 };
-    UNIT_DEFS.temp.forEach(function(u) {
-      html += statBox(u.name, vals[u.id].toFixed(2), '', 'Converted temperature in ' + u.name);
+    var c = fromId === 'C' ? val : (fromId === 'F' ? (val - 32) * 5 / 9 : (fromId === 'K' ? val - 273.15 : (val - 491.67) * 5 / 9));
+    var vals = { C: c, F: c * 9 / 5 + 32, K: c + 273.15, R: (c + 273.15) * 9 / 5 };
+    list.forEach(function(u) {
+      if (q && u[1].toLowerCase().indexOf(q) === -1 && u[0].toLowerCase().indexOf(q) === -1) return;
+      html += statBox(u[1], vals[u[0]].toFixed(2), '', 'Converted temperature in ' + u[1]);
+    });
+  } else if (cat === 'fuel') {
+    // Convert via km/L base (guard <=0)
+    var kml = val <= 0 ? 0 : (fromId === 'kml' ? val : (fromId === 'mpg' ? val * 0.425143707 : (fromId === 'mpg_uk' ? val * 0.35400619 : 100 / val)));
+    var fvals = { mpg: kml / 0.425143707, mpg_uk: kml / 0.35400619, kml: kml, l100: kml > 0 ? 100 / kml : 0 };
+    list.forEach(function(u) {
+      if (q && u[1].toLowerCase().indexOf(q) === -1 && u[0].toLowerCase().indexOf(q) === -1) return;
+      html += statBox(u[1], fmtNum(fvals[u[0]]), '', 'Converted fuel economy in ' + u[1]);
     });
   } else {
-    var list = UNIT_DEFS[cat] || [];
-    var fromObj = list.find(function(u) { return u.id === fromId; }) || list[0];
-    var base = val * fromObj.f;
+    var fromObj = list.find(function(u) { return u[0] === fromId; }) || list[0];
+    var base = val * fromObj[2];
     list.forEach(function(u) {
-      var res = base / u.f;
-      var formatted = Math.abs(res) >= 1000 ? res.toFixed(1) : (Math.abs(res) < 0.01 && res !== 0 ? res.toExponential(3) : res.toFixed(4).replace(/\.?0+$/, ''));
-      html += statBox(u.name, formatted, '', 'Converted equivalent in ' + u.name);
+      if (q && u[1].toLowerCase().indexOf(q) === -1 && u[0].toLowerCase().indexOf(q) === -1) return;
+      html += statBox(u[1], fmtNum(base / u[2]), '', 'Converted equivalent in ' + u[1]);
     });
   }
-  outEl.innerHTML = html;
+  outEl.innerHTML = html || '<div class="secondary-text">No matching units.</div>';
 }
+
+function fmtHours(h) {
+  if (!isFinite(h) || h <= 0) return '—';
+  if (h < 1) return Math.round(h * 60) + ' min';
+  var days = Math.floor(h / 24);
+  var hrs = Math.floor(h % 24);
+  var mins = Math.round((h - Math.floor(h)) * 60);
+  if (mins === 60) { hrs++; mins = 0; }
+  return (days > 0 ? days + 'd ' : '') + hrs + 'h ' + mins + 'm';
+}
+
+function applyBatPreset(v) {
+  if (!v) return;
+  var p = v.split(',');
+  document.getElementById('bat-cap').value = p[0];
+  document.getElementById('bat-unit').value = p[1];
+  document.getElementById('bat-v').value = p[2];
+  document.getElementById('bat-dod').value = p[3];
+  document.getElementById('bat-eff').value = Math.round(parseFloat(p[4]) * 100);
+  document.getElementById('bat-preset').value = '';
+  calcBattery();
+}
+
+function addBatLoad(w) {
+  var u = document.getElementById('bat-load-unit');
+  var el = document.getElementById('bat-load');
+  if (u.value !== 'W') { u.value = 'W'; el.value = w; }
+  else { el.value = ((parseFloat(el.value) || 0) + w); }
+  calcBattery();
+}
+
+function calcBattery() {
+  var cap = parseFloat(document.getElementById('bat-cap').value) || 0;
+  var unit = document.getElementById('bat-unit').value;
+  var v = parseFloat(document.getElementById('bat-v').value) || 3.7;
+  var dod = parseFloat(document.getElementById('bat-dod').value) || 0.85;
+  var eff = Math.min(100, Math.max(10, parseFloat(document.getElementById('bat-eff').value) || 85)) / 100;
+  var load = parseFloat(document.getElementById('bat-load').value) || 0;
+  var lUnit = document.getElementById('bat-load-unit').value;
+  var totalWh = unit === 'Wh' ? cap : (unit === 'kWh' ? cap * 1000 : (unit === 'Ah' ? cap * v : (cap / 1000) * v));
+  var usableWh = totalWh * dod * eff;
+  var loadW = lUnit === 'W' ? load : (lUnit === 'A' ? load * v : (load / 1000) * v);
+  var hrs = loadW > 0 ? usableWh / loadW : 0;
+  var amps = v > 0 ? (loadW / eff) / v : 0;
+  document.getElementById('bat-out').innerHTML =
+    statBox('Estimated Runtime', fmtHours(hrs), hrs >= 24 ? (hrs / 24).toFixed(1) + ' days' : (hrs > 0 ? hrs.toFixed(1) + ' hrs' : 'Enter a load'), 'Total runtime before hitting usable DoD') +
+    statBox('Usable Energy', usableWh.toFixed(1) + ' Wh', 'at ' + Math.round(dod * 100) + '% DoD & ' + Math.round(eff * 100) + '% eff', 'Usable watt-hours delivered to load') +
+    statBox('Battery Draw', loadW.toFixed(1) + ' W', amps.toFixed(2) + ' A @ ' + v + 'V', 'Effective load and battery current draw') +
+    statBox('Rated Capacity', totalWh.toFixed(1) + ' Wh', (v > 0 ? (totalWh / v).toFixed(1) : '0') + ' Ah', 'Nameplate energy stored in battery');
+}
+
+function calcOhms() {
+  var v = parseFloat(document.getElementById('ohm-v').value);
+  var i = parseFloat(document.getElementById('ohm-i').value);
+  var r = parseFloat(document.getElementById('ohm-r').value);
+  var p = parseFloat(document.getElementById('ohm-p').value);
+  var hv = !isNaN(v), hi = !isNaN(i), hr = !isNaN(r) && r > 0, hp = !isNaN(p);
+  var V = v, I = i, R = r, P = p;
+  if (hv && hi) { R = i !== 0 ? v / i : NaN; P = v * i; }
+  else if (hv && hr) { I = v / r; P = (v * v) / r; }
+  else if (hv && hp) { I = v !== 0 ? p / v : NaN; R = p !== 0 ? (v * v) / p : NaN; }
+  else if (hi && hr) { V = i * r; P = i * i * r; }
+  else if (hi && hp) { V = i !== 0 ? p / i : NaN; R = i !== 0 ? p / (i * i) : NaN; }
+  else if (hr && hp && p >= 0) { V = Math.sqrt(p * r); I = Math.sqrt(p / r); }
+  else {
+    document.getElementById('ohm-out').innerHTML = '<div class="secondary-text">Enter any 2 values to solve.</div>';
+    return;
+  }
+  document.getElementById('ohm-out').innerHTML =
+    statBox('Voltage', fmtNum(V) + ' V', '', 'Electrical potential') +
+    statBox('Current', fmtNum(I) + ' A', '', 'Electrical current') +
+    statBox('Resistance', fmtNum(R) + ' Ω', '', 'Electrical resistance') +
+    statBox('Power', fmtNum(P) + ' W', '', 'Electrical power');
+}
+
+// Copper wire resistance (Ω per 1000 ft at 20°C): [AWG, ohmPer1kFt, maxAmpsChassis]
+var AWG_TBL = [
+  ['18',6.385,10],['16',4.016,13],['14',2.525,20],['12',1.588,25],['10',0.9989,35],
+  ['8',0.6282,50],['6',0.3951,65],['4',0.2485,85],['2',0.1563,115],['1/0',0.0983,150],['2/0',0.0779,175],['4/0',0.0490,230]
+];
+
+function calcWireGauge() {
+  var v = parseFloat(document.getElementById('wg-v').value) || 12;
+  var a = parseFloat(document.getElementById('wg-a').value) || 0;
+  var len = parseFloat(document.getElementById('wg-len').value) || 0;
+  var unit = document.getElementById('wg-unit').value;
+  var maxPct = parseFloat(document.getElementById('wg-drop').value) || 3;
+  var ft = unit === 'm' ? len * 3.28084 : len;
+  var picked = AWG_TBL[AWG_TBL.length - 1];
+  for (var k = 0; k < AWG_TBL.length; k++) {
+    var vd = (2 * ft * a * AWG_TBL[k][1]) / 1000;
+    if ((vd / v) * 100 <= maxPct && a <= AWG_TBL[k][2]) { picked = AWG_TBL[k]; break; }
+  }
+  var dropV = (2 * ft * a * picked[1]) / 1000;
+  var dropPct = v > 0 ? (dropV / v) * 100 : 0;
+  document.getElementById('wg-out').innerHTML =
+    statBox('Recommended Gauge', picked[0] + ' AWG', 'Copper (' + picked[2] + 'A max)', 'Minimum copper AWG meeting drop & ampacity') +
+    statBox('Voltage Drop', dropV.toFixed(2) + ' V', dropPct.toFixed(2) + '% of ' + v + 'V', 'Round-trip DC voltage drop') +
+    statBox('Voltage at Load', Math.max(0, v - dropV).toFixed(2) + ' V', '', 'Delivered voltage at device') +
+    statBox('Wire Heat Loss', (dropV * a).toFixed(1) + ' W', '', 'Power dissipated in cable');
+}
+
+function applyFuelPreset(v) {
+  if (!v) return;
+  var p = v.split(',');
+  document.getElementById('fuel-rated').value = p[0];
+  document.getElementById('fuel-rate').value = p[1];
+  document.getElementById('fuel-preset').value = '';
+  calcFuel();
+}
+
+function calcFuel() {
+  var qty = parseFloat(document.getElementById('fuel-qty').value) || 0;
+  var unit = document.getElementById('fuel-unit').value;
+  var gal = unit === 'L' ? qty / 3.785411784 : qty;
+  var rated = Math.max(100, parseFloat(document.getElementById('fuel-rated').value) || 2000);
+  var load = Math.max(0, parseFloat(document.getElementById('fuel-load').value) || 0);
+  var rate50 = Math.max(0.01, parseFloat(document.getElementById('fuel-rate').value) || 0.2);
+  var hrsDay = Math.max(0.5, parseFloat(document.getElementById('fuel-hrsday').value) || 8);
+  var loadFrac = Math.min(1.2, load / rated);
+  // Generator burn scales ~linearly from ~38% idle to ~100% at 50% load and ~155% at full load
+  var burnGalHr = rate50 * (0.38 + 1.24 * loadFrac);
+  var totalHrs = burnGalHr > 0 ? gal / burnGalHr : 0;
+  var perDayGal = burnGalHr * hrsDay;
+  document.getElementById('fuel-out').innerHTML =
+    statBox('Continuous Runtime', fmtHours(totalHrs), totalHrs.toFixed(1) + ' hrs', 'Total continuous runtime on fuel on hand') +
+    statBox('Days at ' + hrsDay + 'h/day', (totalHrs / hrsDay).toFixed(1) + ' days', Math.round(loadFrac * 100) + '% load', 'How many days fuel lasts at daily schedule') +
+    statBox('Est. Burn Rate', burnGalHr.toFixed(2) + ' gal/hr', (burnGalHr * 3.7854).toFixed(2) + ' L/hr', 'Estimated fuel consumption at current load') +
+    statBox('Fuel / Day', perDayGal.toFixed(2) + ' gal', (perDayGal * 3.7854).toFixed(1) + ' L/day', 'Daily fuel required at schedule');
+}
+
+function calcMath() {
+  var a = parseFloat(document.getElementById('math-a').value);
+  var b = parseFloat(document.getElementById('math-b').value);
+  var pctEl = document.getElementById('math-pct-out');
+  if (!isNaN(a) && !isNaN(b)) {
+    var pctOf = (a / 100) * b;
+    var isPct = b !== 0 ? (a / b) * 100 : 0;
+    var chg = a !== 0 ? ((b - a) / a) * 100 : 0;
+    pctEl.innerHTML =
+      '<div><strong>' + a + '% of ' + b + ':</strong> <code>' + fmtNum(pctOf) + '</code></div>' +
+      '<div><strong>' + a + ' of ' + b + ':</strong> <code>' + isPct.toFixed(2) + '%</code></div>' +
+      '<div><strong>Change ' + a + ' &rarr; ' + b + ':</strong> <code>' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%</code></div>';
+  } else { pctEl.innerHTML = ''; }
+
+  var bill = parseFloat(document.getElementById('math-bill').value) || 0;
+  var tipPct = parseFloat(document.getElementById('math-tip').value) || 0;
+  var ppl = Math.max(1, parseInt(document.getElementById('math-ppl').value, 10) || 1);
+  var tip = bill * (tipPct / 100), tot = bill + tip;
+  document.getElementById('math-tip-out').innerHTML =
+    '<div><strong>Tip:</strong> <code>$' + tip.toFixed(2) + '</code> &nbsp; <strong>Total:</strong> <code>$' + tot.toFixed(2) + '</code></div>' +
+    '<div><strong>Per Person (' + ppl + '):</strong> <code>$' + (tot / ppl).toFixed(2) + '</code></div>';
+
+  var d1 = document.getElementById('math-d1').value;
+  var d2 = document.getElementById('math-d2').value;
+  var dOut = document.getElementById('math-date-out');
+  if (d1 && d2) {
+    var diffMs = Math.abs(new Date(d2 + 'T00:00:00') - new Date(d1 + 'T00:00:00'));
+    var days = Math.round(diffMs / 86400000);
+    dOut.innerHTML =
+      '<div><strong>Days:</strong> <code>' + days + '</code> (' + Math.floor(days / 7) + 'w ' + (days % 7) + 'd)</div>' +
+      '<div><strong>Approx:</strong> <code>' + (days / 30.4375).toFixed(1) + ' mo</code> &middot; <code>' + (days * 24).toLocaleString() + ' hrs</code></div>';
+  } else { dOut.innerHTML = '<div class="secondary-text">Pick two dates to compare.</div>'; }
+}
+
+(function initMathDates() {
+  var d1 = document.getElementById('math-d1'), d2 = document.getElementById('math-d2');
+  if (d1 && d2 && !d1.value && !d2.value) {
+    var now = new Date(), next = new Date(now.getTime() + 30 * 86400000);
+    d1.value = now.toISOString().slice(0, 10);
+    d2.value = next.toISOString().slice(0, 10);
+  }
+})();
 
 calcDosage();
 calcSolar();
 calcRadio();
 calcCoords();
 populateUnits();
+calcBattery();
+calcOhms();
+calcWireGauge();
+calcFuel();
+calcMath();
 
 fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) {
   var pins = (d && d.pins) || (Array.isArray(d) ? d : []);
@@ -2519,7 +2931,11 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     'dose-weight', 'dose-wt-unit', 'dose-mgkg', 'dose-freq', 'dose-conc', 'dose-conc-type',
     'sol-ah', 'sol-v', 'sol-dod', 'sol-eff', 'sol-load', 'sol-panel',
     'rf-freq', 'rf-vf', 'coord-dd', 'coord-b',
-    'unit-cat', 'unit-val', 'unit-from',
+    'unit-cat', 'unit-val', 'unit-from', 'unit-filter',
+    'bat-cap', 'bat-unit', 'bat-v', 'bat-dod', 'bat-eff', 'bat-load', 'bat-load-unit',
+    'ohm-v', 'ohm-i', 'ohm-r', 'ohm-p', 'wg-v', 'wg-a', 'wg-len', 'wg-unit', 'wg-drop',
+    'fuel-qty', 'fuel-unit', 'fuel-rated', 'fuel-load', 'fuel-rate', 'fuel-hrsday',
+    'math-a', 'math-b', 'math-bill', 'math-tip', 'math-ppl', 'math-d1', 'math-d2',
     'cel-lat', 'cel-lon', 'cel-heading',
     'gc-int-a', 'gc-int-b', 'gc-tbl-start', 'gc-tbl-step', 'gc-tbl-count'
   ];
@@ -2601,6 +3017,11 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
         calcRadio();
         calcCoords();
         calcUnits();
+        calcBattery();
+        calcOhms();
+        calcWireGauge();
+        calcFuel();
+        calcMath();
         if (window.celUpdate) window.celUpdate();
       } catch (e) {}
     }
@@ -2618,7 +3039,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     origShowCalcTab(name);
     saveToolsState();
   };
-  ['tab-dosage', 'tab-solar', 'tab-radio', 'tab-coords', 'tab-units', 'tab-celestial', 'gc-settings-pop', 'gc-table-pop', 'gc-calc-strip'].forEach(function(cid) {
+  ['tab-dosage', 'tab-solar', 'tab-radio', 'tab-coords', 'tab-units', 'tab-battery', 'tab-ohms', 'tab-fuel', 'tab-math', 'tab-celestial', 'gc-settings-pop', 'gc-table-pop', 'gc-calc-strip'].forEach(function(cid) {
     var el = document.getElementById(cid);
     if (el) {
       el.addEventListener('input', saveToolsState);

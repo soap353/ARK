@@ -670,7 +670,17 @@ func runServer(args []string) {
 			}
 		}
 		if dockerCli != nil && dockerCli.IsAvailable(shutdownCtx) {
-			stopped, err := dockerCli.StopAll(shutdownCtx, 2)
+			var extraIDs []string
+			if rows, qErr := db.Query(`SELECT container_id FROM app_states WHERE container_id IS NOT NULL AND container_id != ''`); qErr == nil {
+				for rows.Next() {
+					var cid string
+					if rows.Scan(&cid) == nil && cid != "" {
+						extraIDs = append(extraIDs, cid)
+					}
+				}
+				_ = rows.Close()
+			}
+			stopped, err := dockerCli.StopAll(shutdownCtx, 2, extraIDs...)
 			if err != nil {
 				log.Printf("[Ark] Warning: error stopping some Docker containers: %v", err)
 			} else {
