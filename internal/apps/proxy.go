@@ -168,9 +168,6 @@ func injectArkAppNavbar(appID string) func(*http.Response) error {
 		}
 
 		extraBtn := ""
-		if appID == "kiwix" {
-			extraBtn = `<button type="button" onclick="var b=this;b.disabled=true;b.textContent='Adding...';var c=document.body.cloneNode(true);var n=c.querySelector('#ark-proxy-nav');if(n)n.remove();var txt=(c.innerText||'').trim().slice(0,800000);fetch('/api/ai/index-article',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:location.pathname,title:document.title,text:txt})}).then(async r=>{if(r.ok){var d=await r.json().catch(()=>({}));b.textContent='Added to AI'+(d.indexed_chunks?' ('+d.indexed_chunks+')':'');}else{var t=await r.text();b.textContent='Error';b.title=t;b.disabled=false;}}).catch(e=>{b.textContent='Error';b.title=e.message;b.disabled=false;});" style="margin-left:auto;background:#C25E28;color:#FDFBF7;border:none;border-radius:6px;padding:4px 12px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0;">+ Add to AI</button>`
-		}
 
 		navbar := `<nav id="ark-proxy-nav" style="position:sticky;top:0;z-index:99999;background:#1B2E26;border-bottom:1px solid #2A4338;padding:8px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;gap:14px;overflow-x:auto;box-shadow:0 2px 6px rgba(27,46,38,.18);line-height:1.3;">` +
 			`<a href="/" style="color:#F5F2EB;font-weight:700;text-decoration:none;font-size:15px;white-space:nowrap;flex-shrink:0;">&#8592; Ark Home</a>` +

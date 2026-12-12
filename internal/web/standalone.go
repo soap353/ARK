@@ -222,9 +222,12 @@ body{margin:0;padding:1.25rem;background:var(--color-bg);color:var(--color-text)
 <div class="hub">
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
-      <div>
-        <h1 style="margin:0;font-size:22px;">Ark Offline Apps</h1>
-        <p class="secondary-text" style="margin:0.25rem 0 0;font-size:13.5px;">Run standalone tools on iPhone, Android, or desktop with zero internet and no Ark server.</p>
+      <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+        <a href="/" id="hub-back-btn" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" onclick="if(document.referrer&&document.referrer.indexOf(location.origin)===0&&history.length>1){event.preventDefault();history.back();}">&larr; Back</a>
+        <div>
+          <h1 style="margin:0;font-size:22px;">Ark Offline Apps</h1>
+          <p class="secondary-text" style="margin:0.25rem 0 0;font-size:13.5px;">Run standalone tools on iPhone, Android, or desktop with zero internet and no Ark server.</p>
+        </div>
       </div>
       <span id="pwa-status" class="badge">Checking offline cache...</span>
     </div>
@@ -271,6 +274,11 @@ body{margin:0;padding:1.25rem;background:var(--color-bg);color:var(--color-text)
 </div>
 <script>
 (function(){
+  // Hide Back button when launched as an installed offline Home Screen PWA
+  if (window.navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)) {
+    var b = document.getElementById('hub-back-btn');
+    if (b) b.style.display = 'none';
+  }
   var st = document.getElementById('pwa-status');
   if (!('serviceWorker' in navigator)) {
     st.textContent = 'Offline cache unavailable in this browser context';

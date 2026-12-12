@@ -618,15 +618,20 @@ func readExistingManifest(path string) map[string]ManifestFile {
 }
 
 func exportSanitizedDB(srcDB, dstDB string, includeSensitive bool) error {
-	d, err := sql.Open("sqlite", srcDB)
-	if err != nil {
-		return copyFileAtomic(srcDB, dstDB, 0600)
+	// Remove any prior export file so VACUUM INTO succeeds on repeat USB exports.
+	_ = os.Remove(dstDB)
+	copied := false
+	if d, err := sql.Open("sqlite", srcDB); err == nil {
+		escaped := strings.ReplaceAll(dstDB, "'", "''")
+		if _, vErr := d.Exec(fmt.Sprintf("VACUUM INTO '%s'", escaped)); vErr == nil {
+			copied = true
+		}
+		_ = d.Close()
 	}
-	defer d.Close()
-
-	escaped := strings.ReplaceAll(dstDB, "'", "''")
-	if _, err := d.Exec(fmt.Sprintf("VACUUM INTO '%s'", escaped)); err != nil {
-		return copyFileAtomic(srcDB, dstDB, 0600)
+	if !copied {
+		if err := copyFileAtomic(srcDB, dstDB, 0600); err != nil {
+			return err
+		}
 	}
 	if includeSensitive {
 		return nil
@@ -636,7 +641,7 @@ func exportSanitizedDB(srcDB, dstDB string, includeSensitive bool) error {
 		return err
 	}
 	defer outDB.Close()
-	// Strip credentials unless explicit opt-in was requested.
+	// Always strip credentials from exported DBs (even after copyFileAtomic fallback).
 	_, _ = outDB.Exec(`DELETE FROM settings WHERE key IN ('admin_password_hash', 'ai_api_key', 'lan_passcode_hash', 'lan_passcode_salt')`)
 	return nil
 }

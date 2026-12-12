@@ -136,6 +136,14 @@ func getZIMArchive(filePath, stem string) (*zimArchive, error) {
 	}
 
 	zimCacheMu.Lock()
+	if existing, ok := zimCache[filePath]; ok && existing.size == st.Size() && existing.modUnixNano == st.ModTime().UnixNano() {
+		zimCacheMu.Unlock()
+		arc.close()
+		return existing, nil
+	}
+	if old, ok := zimCache[filePath]; ok {
+		old.close()
+	}
 	zimCache[filePath] = arc
 	zimCacheMu.Unlock()
 	return arc, nil

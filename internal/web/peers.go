@@ -688,14 +688,18 @@ func (s *Server) handlePeerProxy(w http.ResponseWriter, r *http.Request) {
 		}
 		ct := strings.ToLower(resp.Header.Get("Content-Type"))
 		if strings.Contains(ct, "text/html") && resp.Body != nil {
-			body, err := io.ReadAll(resp.Body)
+			// Cap buffered HTML to 4 MB to avoid unbounded RAM growth from large peer pages.
+			const maxPeerHTML = 4 << 20
+			body, err := io.ReadAll(io.LimitReader(resp.Body, maxPeerHTML+1))
 			_ = resp.Body.Close()
 			if err != nil {
 				return err
 			}
-			for _, p := range []string{"/read/zim/", "/media/", "/api/zim/", "/api/library/", "/api/reader/"} {
-				body = bytes.ReplaceAll(body, []byte(`"`+p), []byte(`"`+prefix+p))
-				body = bytes.ReplaceAll(body, []byte(`'`+p), []byte(`'`+prefix+p))
+			if len(body) <= maxPeerHTML {
+				for _, p := range []string{"/read/zim/", "/media/", "/api/zim/", "/api/library/", "/api/reader/"} {
+					body = bytes.ReplaceAll(body, []byte(`"`+p), []byte(`"`+prefix+p))
+					body = bytes.ReplaceAll(body, []byte(`'`+p), []byte(`'`+prefix+p))
+				}
 			}
 			resp.Body = io.NopCloser(bytes.NewReader(body))
 			resp.ContentLength = int64(len(body))

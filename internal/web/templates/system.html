@@ -8,6 +8,10 @@
   <button type="button" id="install-runtime-btn" class="btn" style="min-height: 34px; padding: 0.25rem 0.75rem; font-size: 13px;" onclick="installPodmanRuntime(this)">Install Podman Runtime</button>
   {{ end }}
   {{ if .IsHost }}
+  <form action="/settings/restart" method="POST" style="margin: 0;" onsubmit="return confirm('Restart Ark now?');">
+    <input type="hidden" name="redirect" value="/system">
+    <button type="submit" class="btn" style="min-height: 34px; padding: 0.25rem 0.85rem; font-size: 13px;">Restart Ark</button>
+  </form>
   <form action="/settings/shutdown" method="POST" style="margin: 0;" onsubmit="return confirm('Shut down Ark and stop all running containers?');">
     <button type="submit" class="btn btn-danger" style="min-height: 34px; padding: 0.25rem 0.85rem; font-size: 13px;">Shut Down Ark</button>
   </form>

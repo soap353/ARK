@@ -266,8 +266,22 @@
   function renderBulletinMarkdown(raw) {
     var safe = escHtml(raw || '');
     if (window.marked && typeof window.marked.parse === 'function') {
-      var html = window.marked.parse(safe, { breaks: true, gfm: true });
-      return html.replace(/href="javascript:/gi, 'href="#');
+      var tpl = document.createElement('template');
+      tpl.innerHTML = window.marked.parse(safe, { breaks: true, gfm: true });
+      // Walk rendered DOM to strip dangerous tags, event handlers, and non-http(s)/mailto links.
+      var blocked = { SCRIPT: 1, IFRAME: 1, OBJECT: 1, EMBED: 1, STYLE: 1, FORM: 1 };
+      tpl.content.querySelectorAll('*').forEach(function(el) {
+        if (blocked[el.tagName]) { el.remove(); return; }
+        Array.prototype.slice.call(el.attributes).forEach(function(attr) {
+          var n = attr.name.toLowerCase();
+          var v = (attr.value || '').trim();
+          if (n.indexOf('on') === 0) { el.removeAttribute(attr.name); return; }
+          if ((n === 'href' || n === 'src') && !/^(https?:|mailto:|\/|#)/i.test(v)) {
+            el.setAttribute(attr.name, '#');
+          }
+        });
+      });
+      return tpl.innerHTML;
     }
     return safe.replace(/\n/g, '<br>');
   }
@@ -391,7 +405,7 @@
     var mkBtn = function(dev, labelHtml, titleText) {
       var cls = (selectedDevice === dev) ? 'btn btn-primary ld-dev-btn' : 'btn ld-dev-btn';
       var titleAttr = titleText ? (' title="' + escHtml(titleText) + '"') : '';
-      return '<button type="button" class="' + cls + '" data-dev="' + escHtml(dev) + '"' + titleAttr + ' onclick="setLANDropDevice(\'' + escHtml(dev) + '\')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;display:inline-flex;align-items:center;gap:5px;">' + labelHtml + '</button>';
+      return '<button type="button" class="' + cls + '" data-dev="' + escHtml(dev) + '"' + titleAttr + ' onclick="setLANDropDevice(this.dataset.dev)" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;display:inline-flex;align-items:center;gap:5px;">' + labelHtml + '</button>';
     };
     html += mkBtn('', 'All');
     html += mkBtn('remote', 'Remote LAN Only');
@@ -436,7 +450,7 @@
               '</div>' +
               '<div style="display:flex;align-items:center;gap:0.6rem;">' +
                 '<span class="secondary-text tabular ld-post-time" data-ts="' + escHtml(p.created_at_unix || 0) + '" style="font-size:12px;">' + escHtml(p.created_at) + ' &bull; <span class="ld-post-age">' + escHtml(age) + '</span></span>' +
-                (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" onclick="deleteLANDropPost(\'' + escHtml(p.id) + '\')">Delete</button>' : '') +
+                (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" data-del-id="' + escHtml(p.id) + '" onclick="deleteLANDropPost(this.dataset.delId)">Delete</button>' : '') +
               '</div>' +
             '</div>' +
             (p.message ? '<div class="ld-post-msg ld-markdown" style="word-break:break-word;margin:0.25rem 0 0.4rem;">' + renderBulletinMarkdown(p.message) + '</div>' : '') +

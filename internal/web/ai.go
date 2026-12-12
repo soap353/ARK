@@ -537,6 +537,9 @@ func parseAIChatRequest(r *http.Request) (*aiChatRequest, error) {
 		if err := r.ParseMultipartForm(16 << 20); err != nil {
 			return nil, fmt.Errorf("invalid upload payload: %w", err)
 		}
+		if r.MultipartForm != nil {
+			defer r.MultipartForm.RemoveAll()
+		}
 		req.Question = strings.TrimSpace(r.FormValue("question"))
 		req.SessionID = strings.TrimSpace(r.FormValue("session_id"))
 		if s := strings.ToLower(strings.TrimSpace(r.FormValue("scope"))); s != "" {
@@ -893,6 +896,8 @@ func (s *Server) handleAPIAIChat(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
+	// Cap total upload body to 32 MB to prevent memory/disk exhaustion from LAN clients.
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 	req, err := parseAIChatRequest(r)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())

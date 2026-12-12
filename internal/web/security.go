@@ -173,7 +173,6 @@ func (s *Server) isIPAllowlisted(ip string) bool {
 	if s.db == nil || ip == "" {
 		return false
 	}
-	s.ensureSecurityTables()
 	var exists int
 	err := s.db.QueryRow(`SELECT 1 FROM lan_allowlist WHERE ip = ? LIMIT 1`, ip).Scan(&exists)
 	return err == nil && exists == 1
@@ -256,23 +255,32 @@ func (s *Server) WrapWithSecurity(next http.Handler) http.Handler {
 		s.trackLANClient(r)
 		isLocal := isLocalRequest(r)
 
-		// 2. Local CSRF protection: reject cross-site Fetch metadata, non-loopback or opaque ("null") Origin,
-		// and when Origin is absent, reject non-loopback Referer on state-changing local requests.
-		// Trust Sec-Fetch-Site: same-origin even if an embedded webview sends Origin: null.
-		if isLocal && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete || r.Method == http.MethodPatch) {
+		// 2. CSRF protection for ALL state-changing requests (local host and remote LAN clients/admins):
+		// reject cross-site Fetch metadata, opaque ("null") Origin, or cross-origin Origin/Referer.
+		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete || r.Method == http.MethodPatch {
 			sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
 			if sfs == "cross-site" {
 				http.Error(w, "Forbidden: cross-site state change rejected.", http.StatusForbidden)
 				return
 			}
 			if sfs != "same-origin" {
+				sameOrigin := func(raw string) bool {
+					if isLocal {
+						return isLoopbackOriginOrHost(raw)
+					}
+					u, err := url.Parse(raw)
+					if err != nil || u.Host == "" {
+						return false
+					}
+					return strings.EqualFold(u.Host, strings.TrimSpace(r.Host))
+				}
 				if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
-					if origin == "null" || !isLoopbackOriginOrHost(origin) {
+					if origin == "null" || !sameOrigin(origin) {
 						http.Error(w, "Forbidden: cross-origin state change rejected.", http.StatusForbidden)
 						return
 					}
 				} else if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
-					if !isLoopbackOriginOrHost(ref) {
+					if !sameOrigin(ref) {
 						http.Error(w, "Forbidden: cross-origin state change rejected.", http.StatusForbidden)
 						return
 					}
@@ -354,9 +362,9 @@ func parseBlockedFeatures(csv string) map[string]bool {
 
 func featureKeyForPath(p string) string {
 	switch {
-	case p == "/library" || strings.HasPrefix(p, "/read/") || p == "/kiwix" || p == "/get-content" || p == "/opds" || strings.HasPrefix(p, "/opds/") || strings.HasPrefix(p, "/api/library/") || strings.HasPrefix(p, "/api/kiwix/"):
+	case p == "/library" || strings.HasPrefix(p, "/read/") || strings.HasPrefix(p, "/media/") || strings.HasPrefix(p, "/api/zim/") || p == "/kiwix" || p == "/get-content" || p == "/opds" || strings.HasPrefix(p, "/opds/") || strings.HasPrefix(p, "/api/library/") || strings.HasPrefix(p, "/api/kiwix/"):
 		return "library"
-	case p == "/maps" || strings.HasPrefix(p, "/tiles/") || strings.HasPrefix(p, "/api/maps/"):
+	case p == "/maps" || strings.HasPrefix(p, "/maps/tiles/") || strings.HasPrefix(p, "/maps/files/") || strings.HasPrefix(p, "/tiles/") || strings.HasPrefix(p, "/api/maps/"):
 		return "maps"
 	case p == "/ask" || strings.HasPrefix(p, "/api/ai/"):
 		return "ask"

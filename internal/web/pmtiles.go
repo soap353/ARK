@@ -261,6 +261,8 @@ var (
 )
 
 // zxyToTileID converts Z/X/Y slippy tile coordinates to a PMTiles v3 Hilbert TileID.
+// Zoom levels stack sequentially (acc = total tiles in zooms 0..z-1), and within zoom z
+// the loop rotates/flips quadrants along a 2D Hilbert curve so nearby map tiles share nearby IDs.
 func zxyToTileID(z uint8, x, y uint32) uint64 {
 	if z == 0 {
 		return 0
@@ -289,6 +291,10 @@ func zxyToTileID(z uint8, x, y uint32) uint64 {
 	return acc + d
 }
 
+// decodePMDirectory parses a PMTiles v3 directory block (optionally gzip-compressed).
+// Entries are stored in 4 columnar varint passes: delta-encoded tile IDs, run lengths,
+// byte lengths, and byte offsets (where offset == 0 means contiguous with the previous tile,
+// and offset > 0 means explicit byte offset = value - 1).
 func decodePMDirectory(raw []byte, internalComp byte) ([]pmDirEntry, error) {
 	data := raw
 	if internalComp == 2 || (len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b) {

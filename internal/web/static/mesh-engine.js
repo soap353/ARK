@@ -85,7 +85,7 @@
   function setConn(connected, text) {
     S.connected = connected;
     S.statusText = text || '';
-    if (!connected) { S.myNodeNum = connected ? S.myNodeNum : S.myNodeNum; }
+    if (!connected) { S.myNodeNum = 0; }
     updateNavDot();
     emit('status', { connected: connected, text: text || '' });
   }
@@ -288,6 +288,7 @@
     list.forEach(function (a) { out.set(a, off); off += a.length; });
     return out;
   }
+  // Minimal Protobuf decoder supporting wire types: 0 (varint), 1 (64-bit), 2 (length-delimited bytes/string), 5 (32-bit).
   function pbDecode(buf) {
     var fields = {}, i = 0;
     while (i < buf.length) {

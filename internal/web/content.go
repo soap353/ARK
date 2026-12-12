@@ -1388,6 +1388,9 @@ func (s *Server) handleAPILANDropPost(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
+		if r.MultipartForm != nil {
+			defer r.MultipartForm.RemoveAll()
+		}
 		author = r.FormValue("author")
 		category = r.FormValue("category")
 		message = r.FormValue("message")
@@ -1693,9 +1696,19 @@ func (s *Server) serveLANDropImagePreview(w http.ResponseWriter, r *http.Request
 	}
 	defer f.Close()
 
-	src, _, decErr := image.Decode(f)
+	// Check image dimensions before decoding to prevent decompression-bomb OOM (cap at 25 MP).
+	cfg, _, cfgErr := image.DecodeConfig(f)
+	_, _ = f.Seek(0, io.SeekStart)
+	var src image.Image
+	var decErr error
+	if cfgErr == nil && int64(cfg.Width)*int64(cfg.Height) <= 25_000_000 {
+		src, _, decErr = image.Decode(f)
+	} else {
+		decErr = fmt.Errorf("skip full decode")
+	}
 	if decErr != nil {
-		// Fallback for browser-native formats not decoded by Go stdlib (e.g. .webp/.avif).
+		// Sandboxed fallback for browser-native formats not decoded by Go stdlib (e.g. .webp/.avif).
+		w.Header().Set("Content-Security-Policy", "sandbox")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, strings.ReplaceAll(dispName, `"`, "")))
 		w.Header().Set("Cache-Control", "public, max-age=3600")
 		http.ServeFile(w, r, fullPath)

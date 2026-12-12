@@ -171,6 +171,12 @@ func extractTarGzSafe(r io.Reader, destDir string) error {
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
 			}
+			// Guard against tar-slip through a previously extracted symlinked parent directory.
+			if realParent, err := filepath.EvalSymlinks(filepath.Dir(target)); err == nil {
+				if !strings.HasPrefix(realParent, absDest+string(filepath.Separator)) && realParent != absDest {
+					continue
+				}
+			}
 			mode := os.FileMode(hdr.Mode) & 0o777
 			if mode == 0 {
 				mode = 0o644
@@ -185,6 +191,14 @@ func extractTarGzSafe(r io.Reader, destDir string) error {
 			}
 			_ = f.Close()
 		case tar.TypeSymlink:
+			// Only allow relative symlinks that stay inside absDest.
+			if filepath.IsAbs(hdr.Linkname) {
+				continue
+			}
+			resolved := filepath.Clean(filepath.Join(filepath.Dir(target), hdr.Linkname))
+			if !strings.HasPrefix(resolved, absDest+string(filepath.Separator)) && resolved != absDest {
+				continue
+			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err == nil {
 				_ = os.Remove(target)
 				_ = os.Symlink(hdr.Linkname, target)

@@ -101,7 +101,6 @@ func TestProxyManager_InjectsArkNavbar(t *testing.T) {
 	u, _ := url.Parse(htmlBackend.URL)
 	pm := NewProxyManager()
 	pm.Register("druglabels", u, true)
-	pm.Register("kiwix", u, false)
 
 	req := httptest.NewRequest("GET", "/a/druglabels/", nil)
 	rec := httptest.NewRecorder()
@@ -109,15 +108,5 @@ func TestProxyManager_InjectsArkNavbar(t *testing.T) {
 	body := rec.Body.String()
 	if !strings.Contains(body, `id="ark-proxy-nav"`) || !strings.Contains(body, `href="/"`) || !strings.Contains(body, `href="/apps"`) {
 		t.Fatalf("expected shared Ark navigation bar injected into HTML response, got %q", body)
-	}
-	if strings.Contains(body, "+ Add to AI") {
-		t.Fatalf("did not expect Kiwix Add to AI button in druglabels")
-	}
-
-	reqK := httptest.NewRequest("GET", "/a/kiwix/", nil)
-	recK := httptest.NewRecorder()
-	pm.ServeHTTP(recK, reqK)
-	if !strings.Contains(recK.Body.String(), "+ Add to AI") {
-		t.Fatalf("expected Kiwix Add to AI button injected for kiwix")
 	}
 }

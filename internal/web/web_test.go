@@ -4629,4 +4629,35 @@ func TestProceduralBackgroundSeedAndSidebarClientIP(t *testing.T) {
 			t.Errorf("expected /tools (status=%d) to contain %q", wTools.Code, want)
 		}
 	}
+
+	// 6. Standalone hub has Back button, /system has Restart Ark next to Shut Down Ark
+	wHub := httptest.NewRecorder()
+	mux1.ServeHTTP(wHub, httptest.NewRequest(http.MethodGet, "/standalone/offline.html", nil))
+	if wHub.Code != http.StatusOK || !strings.Contains(wHub.Body.String(), `id="hub-back-btn"`) {
+		t.Errorf("expected /standalone/offline.html to include Back button")
+	}
+
+	sysReq := httptest.NewRequest(http.MethodGet, "/system", nil)
+	sysReq.RemoteAddr = "127.0.0.1:12345"
+	wSys := httptest.NewRecorder()
+	mux1.ServeHTTP(wSys, sysReq)
+	if wSys.Code != http.StatusOK || !strings.Contains(wSys.Body.String(), `action="/settings/restart"`) || !strings.Contains(wSys.Body.String(), `Restart Ark`) {
+		t.Errorf("expected /system to include Restart Ark button next to Shut Down Ark")
+	}
+
+	// 7. Remote CSRF blocks cross-origin POST and featureKeyForPath covers /media/, /api/zim/, /maps/tiles/
+	secHandler := srv1.WrapWithSecurity(mux1)
+	csrfRem := httptest.NewRequest(http.MethodPost, "/api/lan-drop/post", strings.NewReader("message=hi"))
+	csrfRem.RemoteAddr = "192.168.1.77:51234"
+	csrfRem.Host = "192.168.1.10:8080"
+	csrfRem.Header.Set("Origin", "http://evil.example")
+	csrfRem.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	wCSRF := httptest.NewRecorder()
+	secHandler.ServeHTTP(wCSRF, csrfRem)
+	if wCSRF.Code != http.StatusForbidden {
+		t.Errorf("expected remote cross-origin POST to be rejected with 403, got %d", wCSRF.Code)
+	}
+	if featureKeyForPath("/media/a.pdf") != "library" || featureKeyForPath("/api/zim/suggest") != "library" || featureKeyForPath("/maps/tiles/0/0/0.mvt") != "maps" {
+		t.Errorf("expected featureKeyForPath to cover /media/, /api/zim/, and /maps/tiles/")
+	}
 }

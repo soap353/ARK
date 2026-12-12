@@ -488,10 +488,10 @@ func (r *Aria2cRunner) runAria2c(ctx context.Context, job *Job, meta JobMetadata
 	if meta.MaxRateKbps > 0 {
 		args = append(args, fmt.Sprintf("--max-download-limit=%dK", meta.MaxRateKbps))
 	}
-	if strings.HasPrefix(job.ID, "peer-") && strings.HasPrefix(job.Target, "https://") {
-		args = append(args, "--check-certificate=false")
+	if !strings.HasPrefix(job.Target, "http://") && !strings.HasPrefix(job.Target, "https://") {
+		return fmt.Errorf("invalid download URL scheme")
 	}
-	args = append(args, job.Target)
+	args = append(args, "--", job.Target)
 
 	cmd := exec.CommandContext(ctx, r.Aria2cBin, args...)
 	stdout, err := cmd.StdoutPipe()
@@ -1195,7 +1195,10 @@ func (r *YtDlpRunner) Run(ctx context.Context, job *Job, progress ProgressFunc) 
 		args = append(args, fmt.Sprintf("--limit-rate=%dK", meta.MaxRateKbps))
 	}
 
-	args = append(args, job.Target)
+	if !strings.HasPrefix(job.Target, "http://") && !strings.HasPrefix(job.Target, "https://") {
+		return fmt.Errorf("invalid media URL scheme")
+	}
+	args = append(args, "--", job.Target)
 
 	cmd := exec.CommandContext(ctx, r.YtDlpBin, args...)
 	stdout, err := cmd.StdoutPipe()

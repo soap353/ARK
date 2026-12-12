@@ -252,16 +252,7 @@ func (s *Server) populatePhase3Settings(ctx context.Context, data *PageData) {
 }
 
 func formatHumanBytes(b int64) string {
-	const unit = 1024
-	if b < unit {
-		return fmt.Sprintf("%d B", b)
-	}
-	div, exp := int64(unit), 0
-	for n := b / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(b)/float64(div), "KMGTPE"[exp])
+	return storage.FormatBytes(b)
 }
 
 func (s *Server) handleSettingsUSBProfile(w http.ResponseWriter, r *http.Request) {
@@ -552,8 +543,12 @@ func (s *Server) handleSettingsRestart(w http.ResponseWriter, r *http.Request) {
 	if pNum, err := strconv.Atoi(targetPort); err != nil || pNum < 1 || pNum > 65535 {
 		targetPort = "8080"
 	}
+	returnPath := sanitizeLocalRedirect(r.FormValue("redirect"))
+	if returnPath == "/" {
+		returnPath = "/settings"
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = fmt.Fprintf(w, "<!DOCTYPE html><html><body style='font-family:system-ui;padding:2rem;background:#F5F2EB;color:#1C1F1D'><h2>Restarting Ark...</h2><p id='st'>Stopping services and relaunching. This page will reload automatically.</p><p id='alt' style='display:none'></p><script>(function(){var targetScheme=%q;var targetPort=%q;var curPort=location.port||(location.protocol==='https:'?'443':'80');if(location.protocol!==targetScheme||curPort!==targetPort){var targetUrl=targetScheme+'//'+location.hostname+':'+targetPort+'/settings';var alt=document.getElementById('alt');alt.style.display='block';alt.innerHTML='Switching to <a href=\"'+targetUrl+'\">'+targetUrl+'</a>...';setTimeout(function(){location.href=targetUrl;},1800);return;}var tries=0;function poll(){tries++;fetch('/healthz',{cache:'no-store'}).then(function(r){if(r.ok&&tries>=2){location.href='/settings';}else{setTimeout(poll,600);}}).catch(function(){setTimeout(poll,600);});}setTimeout(poll,1200);})();</script></body></html>", targetScheme, targetPort)
+	_, _ = fmt.Fprintf(w, "<!DOCTYPE html><html><body style='font-family:system-ui;padding:2rem;background:#F5F2EB;color:#1C1F1D'><h2>Restarting Ark...</h2><p id='st'>Stopping services and relaunching. This page will reload automatically.</p><p id='alt' style='display:none'></p><script>(function(){var targetScheme=%q;var targetPort=%q;var returnPath=%q;var curPort=location.port||(location.protocol==='https:'?'443':'80');if(location.protocol!==targetScheme||curPort!==targetPort){var targetUrl=targetScheme+'//'+location.hostname+':'+targetPort+returnPath;var alt=document.getElementById('alt');alt.style.display='block';alt.textContent='Switching to ';var a=document.createElement('a');a.href=targetUrl;a.textContent=targetUrl;alt.appendChild(a);setTimeout(function(){location.href=targetUrl;},1800);return;}var tries=0;function poll(){tries++;fetch('/healthz',{cache:'no-store'}).then(function(r){if(r.ok&&tries>=2){location.href=returnPath;}else{setTimeout(poll,600);}}).catch(function(){setTimeout(poll,600);});}setTimeout(poll,1200);})();</script></body></html>", targetScheme, targetPort, returnPath)
 	if flusher, ok := w.(http.Flusher); ok {
 		flusher.Flush()
 	}

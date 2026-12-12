@@ -541,23 +541,24 @@ func DownloadAndApplyGitHubRelease(ctx context.Context, client *http.Client, rel
 		return "", fmt.Errorf("download release binary: %w", err)
 	}
 
-	verifiedVia := "unverified binary size check"
+	verifiedVia := ""
 	verified := false
 
-	// 1. Prefer signed update-manifest.json when present
+	// 1. Prefer signed update-manifest.json when present; fail closed if a signing key is configured.
 	if rel.ManifestURL != "" {
 		manPath := filepath.Join(stageDir, "update-manifest.json")
 		if err := downloadURLToFile(ctx, client, rel.ManifestURL, manPath); err == nil {
 			if pubKey, pkErr := DefaultPublicKey(); pkErr == nil {
-				if _, _, verErr := LoadUpdateFromDir(stageDir, pubKey); verErr == nil {
-					verified = true
-					verifiedVia = "Ed25519 signature + SHA-256"
+				if _, _, verErr := LoadUpdateFromDir(stageDir, pubKey); verErr != nil {
+					return "", fmt.Errorf("release signature verification failed: %w", verErr)
 				}
+				verified = true
+				verifiedVia = "Ed25519 signature + SHA-256"
 			}
 		}
 	}
 
-	// 2. Fallback to checksums.txt verification for standard GitHub Releases
+	// 2. Fallback to checksums.txt SHA-256 verification for standard GitHub Releases.
 	if !verified && rel.ChecksumsURL != "" {
 		csPath := filepath.Join(stageDir, "checksums.txt")
 		if err := downloadURLToFile(ctx, client, rel.ChecksumsURL, csPath); err != nil {
@@ -575,10 +576,7 @@ func DownloadAndApplyGitHubRelease(ctx context.Context, client *http.Client, rel
 	}
 
 	if !verified {
-		fi, err := os.Stat(binStagePath)
-		if err != nil || fi.Size() < 1024 {
-			return "", errors.New("downloaded binary is invalid or empty")
-		}
+		return "", errors.New("refusing to install unverified release (no signed manifest or checksums.txt found)")
 	}
 
 	if err := ApplyUpdate(exePath, binStagePath, dataDir, ArkVersion, rel.Version); err != nil {
