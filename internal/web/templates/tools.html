@@ -3,7 +3,7 @@
   <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
     <div>
       <h1 style="margin:0;">Field &amp; Reference Calculators</h1>
-      <p class="secondary-text" style="margin:0.3rem 0 0;">Instant calculators for graphing, battery runtime, Ohm's law &amp; wire gauge, fuel/generator, everyday math, medical dosing, solar sizing, RF, coordinates, 18-category unit conversions, and celestial tracking.</p>
+      <p class="secondary-text" style="margin:0.3rem 0 0;">Instant calculators for graphing, battery runtime, Ohm's law &amp; wire gauge, fuel/generator, everyday math, medical dosing, solar sizing, RF, coordinates, unit conversions, and celestial tracking.</p>
     </div>
     <div id="calc-tabs" data-session-token="{{ .SessionToken }}" style="min-width:240px;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
       <select id="calc-select" class="form-control" aria-label="Select calculator" title="Select calculator tool" style="flex:1;min-width:200px;" onchange="showCalcTab(this.value)">
@@ -12,7 +12,7 @@
         <option value="ohms">Ohm's Law &amp; Wire Gauge</option>
         <option value="fuel">Fuel &amp; Generator</option>
         <option value="math">Everyday Math &amp; Date</option>
-        <option value="units">Unit Converter (18 Categories)</option>
+        <option value="units">Unit Converter</option>
         <option value="dosage">Dosage</option>
         <option value="solar">Solar &amp; Battery Sizing</option>
         <option value="radio">Radio &amp; Antenna</option>
@@ -343,10 +343,6 @@
     <div class="form-group">
       <label class="form-label" for="unit-from">From Unit</label>
       <select id="unit-from" class="form-control" onchange="calcUnits()"></select>
-    </div>
-    <div class="form-group">
-      <label class="form-label" for="unit-filter">Filter Results</label>
-      <input id="unit-filter" type="search" placeholder="e.g. psi, kWh, GiB..." class="form-control" oninput="calcUnits()">
     </div>
   </div>
   <div id="unit-out" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:0.75rem;"></div>
@@ -1078,7 +1074,6 @@ function calcUnits() {
   var cat = document.getElementById('unit-cat').value;
   var val = parseFloat(document.getElementById('unit-val').value);
   var fromId = document.getElementById('unit-from').value;
-  var q = (document.getElementById('unit-filter') ? document.getElementById('unit-filter').value : '').trim().toLowerCase();
   var outEl = document.getElementById('unit-out');
   if (isNaN(val)) { outEl.innerHTML = ''; return; }
   var list = UNIT_DEFS[cat] || [];
@@ -1087,7 +1082,6 @@ function calcUnits() {
     var c = fromId === 'C' ? val : (fromId === 'F' ? (val - 32) * 5 / 9 : (fromId === 'K' ? val - 273.15 : (val - 491.67) * 5 / 9));
     var vals = { C: c, F: c * 9 / 5 + 32, K: c + 273.15, R: (c + 273.15) * 9 / 5 };
     list.forEach(function(u) {
-      if (q && u[1].toLowerCase().indexOf(q) === -1 && u[0].toLowerCase().indexOf(q) === -1) return;
       html += statBox(u[1], vals[u[0]].toFixed(2), '', 'Converted temperature in ' + u[1]);
     });
   } else if (cat === 'fuel') {
@@ -1095,18 +1089,16 @@ function calcUnits() {
     var kml = val <= 0 ? 0 : (fromId === 'kml' ? val : (fromId === 'mpg' ? val * 0.425143707 : (fromId === 'mpg_uk' ? val * 0.35400619 : 100 / val)));
     var fvals = { mpg: kml / 0.425143707, mpg_uk: kml / 0.35400619, kml: kml, l100: kml > 0 ? 100 / kml : 0 };
     list.forEach(function(u) {
-      if (q && u[1].toLowerCase().indexOf(q) === -1 && u[0].toLowerCase().indexOf(q) === -1) return;
       html += statBox(u[1], fmtNum(fvals[u[0]]), '', 'Converted fuel economy in ' + u[1]);
     });
   } else {
     var fromObj = list.find(function(u) { return u[0] === fromId; }) || list[0];
     var base = val * fromObj[2];
     list.forEach(function(u) {
-      if (q && u[1].toLowerCase().indexOf(q) === -1 && u[0].toLowerCase().indexOf(q) === -1) return;
       html += statBox(u[1], fmtNum(base / u[2]), '', 'Converted equivalent in ' + u[1]);
     });
   }
-  outEl.innerHTML = html || '<div class="secondary-text">No matching units.</div>';
+  outEl.innerHTML = html;
 }
 
 function fmtHours(h) {
@@ -2931,7 +2923,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     'dose-weight', 'dose-wt-unit', 'dose-mgkg', 'dose-freq', 'dose-conc', 'dose-conc-type',
     'sol-ah', 'sol-v', 'sol-dod', 'sol-eff', 'sol-load', 'sol-panel',
     'rf-freq', 'rf-vf', 'coord-dd', 'coord-b',
-    'unit-cat', 'unit-val', 'unit-from', 'unit-filter',
+    'unit-cat', 'unit-val', 'unit-from',
     'bat-cap', 'bat-unit', 'bat-v', 'bat-dod', 'bat-eff', 'bat-load', 'bat-load-unit',
     'ohm-v', 'ohm-i', 'ohm-r', 'ohm-p', 'wg-v', 'wg-a', 'wg-len', 'wg-unit', 'wg-drop',
     'fuel-qty', 'fuel-unit', 'fuel-rated', 'fuel-load', 'fuel-rate', 'fuel-hrsday',

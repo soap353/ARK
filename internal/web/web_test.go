@@ -4634,7 +4634,7 @@ func TestProceduralBackgroundSeedAndSidebarClientIP(t *testing.T) {
 	wTools := httptest.NewRecorder()
 	mux1.ServeHTTP(wTools, httptest.NewRequest(http.MethodGet, "/tools", nil))
 	toolsBody := wTools.Body.String()
-	for _, want := range []string{`id="tab-battery"`, `id="tab-ohms"`, `id="tab-fuel"`, `id="tab-math"`, `id="unit-filter"`, `value="datarate"`, `value="torque"`, `value="cooking"`, `function calcBattery()`, `function calcWireGauge()`} {
+	for _, want := range []string{`id="tab-battery"`, `id="tab-ohms"`, `id="tab-fuel"`, `id="tab-math"`, `value="datarate"`, `value="torque"`, `value="cooking"`, `function calcBattery()`, `function calcWireGauge()`} {
 		if wTools.Code != http.StatusOK || !strings.Contains(toolsBody, want) {
 			t.Errorf("expected /tools (status=%d) to contain %q", wTools.Code, want)
 		}
