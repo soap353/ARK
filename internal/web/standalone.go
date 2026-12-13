@@ -141,7 +141,8 @@ window.arkEscapeHTML = function(s){ return String(s==null?'':s).replace(/[&<>"']
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/standalone/manifest.json">
-<link rel="apple-touch-icon" href="/static/ark-logo.png">
+<link rel="icon" type="image/png" href="/static/ark-logo.png?v=3">
+<link rel="apple-touch-icon" href="/static/ark-logo.png?v=3">
 <title>%s</title>
 <style>%s
 body{margin:0;padding:1.25rem;background:var(--color-bg);color:var(--color-text);}
@@ -218,7 +219,8 @@ const standaloneOfflineHubHTML = `<!DOCTYPE html>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ark Offline">
 <link rel="manifest" href="/standalone/manifest.json">
-<link rel="apple-touch-icon" href="/static/ark-logo.png">
+<link rel="icon" type="image/png" href="/static/ark-logo.png?v=3">
+<link rel="apple-touch-icon" href="/static/ark-logo.png?v=3">
 <title>Ark Offline Apps (iPhone / PWA)</title>
 <style>%s
 body{margin:0;padding:1.25rem;background:var(--color-bg);color:var(--color-text);}

@@ -454,6 +454,16 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 		}
 		staticHandler.ServeHTTP(w, r)
 	})
+	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		data, err := fs.ReadFile(staticFS, "ark-logo.png")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(data)
+	})
 	if s.dataDir != "" {
 		mux.HandleFunc("/media/", s.handleMediaFiles)
 	}
