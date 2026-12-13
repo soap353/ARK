@@ -4671,7 +4671,7 @@ func TestProceduralBackgroundSeedAndSidebarClientIP(t *testing.T) {
 		t.Errorf("expected GET /a/convertx/ to return 404 containing App Not Active, got %d", wApp.Code)
 	}
 
-	// 9. /field-guide serves expanded medically-sourced emergency flow maps
+	// 9. /field-guide serves expanded medically-sourced emergency flow maps & risk disclaimers
 	wFG := httptest.NewRecorder()
 	mux1.ServeHTTP(wFG, httptest.NewRequest(http.MethodGet, "/field-guide", nil))
 	fgBody := wFG.Body.String()
@@ -4680,6 +4680,10 @@ func TestProceduralBackgroundSeedAndSidebarClientIP(t *testing.T) {
 		`choking:`, `anaphylaxis:`, `overdose:`, `drowning:`, `stroke:`,
 		`heart:`, `seizure:`, `diabetic:`, `poison:`, `fracture:`,
 		`concussion:`, `eye:`, `frostbite:`, `bites:`,
+		`Ribs may crack or break during effective CPR`,
+		`Tightening causes severe pain and prolonged use risks limb tissue or nerve damage`,
+		`avoid accidental self-injection`,
+		`water hotter than 108°F / 42°C can burn numb skin`,
 	} {
 		if wFG.Code != http.StatusOK || !strings.Contains(fgBody, want) {
 			t.Errorf("expected /field-guide (status=%d) to contain %q", wFG.Code, want)
