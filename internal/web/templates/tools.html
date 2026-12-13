@@ -583,6 +583,56 @@
 
 <!-- 7. Morse Code, NATO Phonetic & Signal Mirror / Whistle Trainer -->
 <div id="tab-morse" class="card calc-panel" style="display:none;">
+  <style>
+    .morse-hl-wrap {
+      position: relative;
+      background: var(--color-surface);
+      border-radius: var(--border-radius);
+    }
+    .morse-hl-back {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+      padding: 0.55rem 0.75rem;
+      border: 1px solid transparent;
+      border-radius: var(--border-radius);
+      font-family: var(--font-base);
+      font-size: 15px;
+      line-height: 1.45;
+      letter-spacing: normal;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      overflow: hidden;
+      pointer-events: none;
+      color: transparent;
+      box-sizing: border-box;
+    }
+    .morse-hl-back.tabular, .morse-hl-wrap textarea.form-control.tabular {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .morse-hl-back mark {
+      background: rgba(234, 179, 8, 0.36);
+      color: transparent;
+      border-radius: 3px;
+    }
+    .morse-hl-wrap textarea.form-control {
+      position: relative;
+      background: transparent !important;
+      font-family: var(--font-base);
+      font-size: 15px;
+      line-height: 1.45;
+      letter-spacing: normal;
+      padding: 0.55rem 0.75rem;
+      box-sizing: border-box;
+    }
+    .morse-nato-tok.hl {
+      background: rgba(234, 179, 8, 0.36);
+      border-radius: 4px;
+      padding: 0.05em 0.25em;
+    }
+  </style>
   <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;margin-bottom:0.9rem;">
     <button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.65rem;font-size:12.5px;" onclick="morsePreset('SOS')">SOS</button>
     <button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.65rem;font-size:12.5px;" onclick="morsePreset('MAYDAY')">MAYDAY</button>
@@ -602,11 +652,17 @@
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;">
     <div class="form-group" style="margin:0;">
       <label class="form-label" for="morse-text">Plain Text</label>
-      <textarea id="morse-text" class="form-control" rows="3" placeholder="Type message (e.g. SOS)..." oninput="morseFromText()">SOS</textarea>
+      <div class="morse-hl-wrap">
+        <div id="morse-text-hl" class="morse-hl-back" aria-hidden="true"></div>
+        <textarea id="morse-text" class="form-control" rows="3" placeholder="Type message (e.g. SOS)..." oninput="morseFromText()">SOS</textarea>
+      </div>
     </div>
     <div class="form-group" style="margin:0;">
       <label class="form-label" for="morse-code">Morse Code (<code>.</code> dot, <code>-</code> dash, <code>/</code> word gap)</label>
-      <textarea id="morse-code" class="form-control tabular" rows="3" placeholder="... --- ..." oninput="morseFromCode()">... --- ...</textarea>
+      <div class="morse-hl-wrap">
+        <div id="morse-code-hl" class="morse-hl-back tabular" aria-hidden="true"></div>
+        <textarea id="morse-code" class="form-control tabular" rows="3" placeholder="... --- ..." oninput="morseFromCode()">... --- ...</textarea>
+      </div>
     </div>
   </div>
 
@@ -657,13 +713,161 @@
   var REV = {};
   Object.keys(MORSE).forEach(function(k) { REV[MORSE[k]] = k; });
 
-  function renderNato(txt) {
+  function escMorseHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function renderNato(txt, activeIdxSet) {
     var out = document.getElementById('morse-nato');
     if (!out) return;
+    var tokIdx = 0;
     var words = txt.toUpperCase().split(/\s+/).filter(Boolean).map(function(w) {
-      return w.split('').map(function(ch) { return NATO[ch] || ch; }).join(' · ');
+      return w.split('').map(function(ch) {
+        if (!MORSE[ch]) return escMorseHtml(NATO[ch] || ch);
+        var idx = tokIdx++;
+        var cls = (activeIdxSet && activeIdxSet[idx]) ? 'morse-nato-tok hl' : 'morse-nato-tok';
+        return '<span class="' + cls + '" data-tok="' + idx + '">' + escMorseHtml(NATO[ch] || ch) + '</span>';
+      }).join(' &middot; ');
     });
-    out.textContent = words.length ? words.join('  /  ') : '—';
+    out.innerHTML = words.length ? words.join(' &nbsp;/&nbsp; ') : '&mdash;';
+  }
+  function buildMorsePairs(textVal, codeVal) {
+    var letterEntries = [];
+    var sepEntries = [];
+    var inWord = false;
+    var pendingSpace = null;
+    for (var i = 0; i < textVal.length; i++) {
+      var up = textVal[i].toUpperCase();
+      if (MORSE[up]) {
+        if (pendingSpace && inWord) {
+          sepEntries.push({ tStart: pendingSpace.start, tEnd: pendingSpace.end, cStart: -1, cEnd: -1 });
+        }
+        pendingSpace = null;
+        inWord = true;
+        letterEntries.push({ idx: letterEntries.length, tStart: i, tEnd: i + 1, cStart: -1, cEnd: -1 });
+      } else if (/\s/.test(textVal[i])) {
+        if (!pendingSpace) pendingSpace = { start: i, end: i + 1 };
+        else pendingSpace.end = i + 1;
+      }
+    }
+    var re = /[.\-]+|\//g, m;
+    var li = 0, si = 0;
+    while ((m = re.exec(codeVal)) !== null) {
+      if (m[0] === '/') {
+        if (si < sepEntries.length) {
+          sepEntries[si].cStart = m.index;
+          sepEntries[si].cEnd = m.index + 1;
+        }
+        si++;
+      } else {
+        if (li < letterEntries.length) {
+          letterEntries[li].cStart = m.index;
+          letterEntries[li].cEnd = m.index + m[0].length;
+        }
+        li++;
+      }
+    }
+    return { letters: letterEntries, seps: sepEntries };
+  }
+  function paintBackdrop(elId, val, ranges) {
+    var back = document.getElementById(elId);
+    if (!back) return;
+    if (!ranges || !ranges.length) {
+      back.innerHTML = '';
+      return;
+    }
+    ranges.sort(function(a, b) { return a[0] - b[0]; });
+    var merged = [ranges[0].slice()];
+    for (var i = 1; i < ranges.length; i++) {
+      var prev = merged[merged.length - 1];
+      if (ranges[i][0] <= prev[1]) {
+        prev[1] = Math.max(prev[1], ranges[i][1]);
+      } else {
+        merged.push(ranges[i].slice());
+      }
+    }
+    var html = '', pos = 0;
+    merged.forEach(function(rg) {
+      var s = Math.max(pos, Math.min(val.length, rg[0]));
+      var e = Math.max(s, Math.min(val.length, rg[1]));
+      if (s > pos) html += escMorseHtml(val.slice(pos, s));
+      if (e > s) html += '<mark>' + escMorseHtml(val.slice(s, e)) + '</mark>';
+      pos = e;
+    });
+    if (pos < val.length) html += escMorseHtml(val.slice(pos));
+    if (val.endsWith('\n')) html += ' ';
+    back.innerHTML = html;
+  }
+  function syncMorseScroll() {
+    var tEl = document.getElementById('morse-text');
+    var tHl = document.getElementById('morse-text-hl');
+    var cEl = document.getElementById('morse-code');
+    var cHl = document.getElementById('morse-code-hl');
+    if (tEl && tHl) { tHl.scrollTop = tEl.scrollTop; tHl.scrollLeft = tEl.scrollLeft; }
+    if (cEl && cHl) { cHl.scrollTop = cEl.scrollTop; cHl.scrollLeft = cEl.scrollLeft; }
+  }
+  function clearMorseHighlights() {
+    paintBackdrop('morse-text-hl', '', []);
+    paintBackdrop('morse-code-hl', '', []);
+    var natoEl = document.getElementById('morse-nato');
+    if (natoEl) {
+      natoEl.querySelectorAll('.morse-nato-tok.hl').forEach(function(sp) { sp.classList.remove('hl'); });
+    }
+  }
+  function updateMorseSelectionHighlight(source) {
+    var tEl = document.getElementById('morse-text');
+    var cEl = document.getElementById('morse-code');
+    if (!tEl || !cEl) return;
+    syncMorseScroll();
+    var activeEl = source === 'text' ? tEl : (source === 'code' ? cEl : document.activeElement);
+    if (activeEl !== tEl && activeEl !== cEl) {
+      clearMorseHighlights();
+      return;
+    }
+    var s = activeEl.selectionStart, e = activeEl.selectionEnd;
+    if (s == null || e == null || e <= s) {
+      clearMorseHighlights();
+      return;
+    }
+    var pairs = buildMorsePairs(tEl.value, cEl.value);
+    var activeIdx = {};
+    var targetRanges = [];
+    if (activeEl === tEl) {
+      pairs.letters.forEach(function(p) {
+        if (p.tEnd > s && p.tStart < e && p.cStart >= 0) {
+          activeIdx[p.idx] = true;
+          targetRanges.push([p.cStart, p.cEnd]);
+        }
+      });
+      pairs.seps.forEach(function(p) {
+        if (p.tEnd > s && p.tStart < e && p.cStart >= 0) {
+          targetRanges.push([p.cStart, p.cEnd]);
+        }
+      });
+      paintBackdrop('morse-text-hl', '', []);
+      paintBackdrop('morse-code-hl', cEl.value, targetRanges);
+    } else {
+      pairs.letters.forEach(function(p) {
+        if (p.cStart >= 0 && p.cEnd > s && p.cStart < e) {
+          activeIdx[p.idx] = true;
+          targetRanges.push([p.tStart, p.tEnd]);
+        }
+      });
+      pairs.seps.forEach(function(p) {
+        if (p.cStart >= 0 && p.cEnd > s && p.cStart < e) {
+          targetRanges.push([p.tStart, p.tEnd]);
+        }
+      });
+      paintBackdrop('morse-code-hl', '', []);
+      paintBackdrop('morse-text-hl', tEl.value, targetRanges);
+    }
+    var natoEl = document.getElementById('morse-nato');
+    if (natoEl) {
+      natoEl.querySelectorAll('.morse-nato-tok').forEach(function(sp) {
+        var idx = sp.getAttribute('data-tok');
+        if (activeIdx[idx]) sp.classList.add('hl');
+        else sp.classList.remove('hl');
+      });
+    }
   }
   window.morseFromText = function() {
     var tEl = document.getElementById('morse-text');
@@ -675,6 +879,7 @@
     }).join(' / ');
     cEl.value = encoded;
     renderNato(tEl.value);
+    clearMorseHighlights();
   };
   window.morseFromCode = function() {
     var tEl = document.getElementById('morse-text');
@@ -685,7 +890,32 @@
     });
     tEl.value = words.join(' ');
     renderNato(tEl.value);
+    clearMorseHighlights();
   };
+  (function bindMorseSelection() {
+    var tEl = document.getElementById('morse-text');
+    var cEl = document.getElementById('morse-code');
+    if (!tEl || !cEl) return;
+    ['select', 'keyup', 'mouseup', 'mousemove'].forEach(function(evName) {
+      tEl.addEventListener(evName, function(ev) {
+        if (evName === 'mousemove' && !(ev.buttons & 1)) return;
+        updateMorseSelectionHighlight('text');
+      });
+      cEl.addEventListener(evName, function(ev) {
+        if (evName === 'mousemove' && !(ev.buttons & 1)) return;
+        updateMorseSelectionHighlight('code');
+      });
+    });
+    tEl.addEventListener('scroll', syncMorseScroll);
+    cEl.addEventListener('scroll', syncMorseScroll);
+    tEl.addEventListener('blur', clearMorseHighlights);
+    cEl.addEventListener('blur', clearMorseHighlights);
+    document.addEventListener('selectionchange', function() {
+      if (document.activeElement === tEl) updateMorseSelectionHighlight('text');
+      else if (document.activeElement === cEl) updateMorseSelectionHighlight('code');
+    });
+    renderNato(tEl.value);
+  })();
   window.morsePreset = function(txt) {
     var tEl = document.getElementById('morse-text');
     if (tEl) { tEl.value = txt; window.morseFromText(); }
