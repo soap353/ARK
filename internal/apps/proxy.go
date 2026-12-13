@@ -145,7 +145,7 @@ func (pm *ProxyManager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"App Not Running — Ark",
 			"App Not Active",
 			fmt.Sprintf(`<p>The module <strong>%s</strong> is not currently running.</p>
-  <p><a href="/apps">Manage Apps in Settings</a> or return to <a href="/">Ark Home</a>.</p>`, html.EscapeString(appID)))
+  <p><a href="/apps">Manage Apps</a> or return to <a href="/">Ark Home</a>.</p>`, html.EscapeString(appID)))
 		return
 	}
 

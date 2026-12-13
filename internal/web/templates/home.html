@@ -185,11 +185,11 @@
         </div>
         <div>
           <label for="custom_vol" class="form-label">Container Data Mount (optional)</label>
-          <input type="text" id="custom_vol" name="volume_target" class="form-control" placeholder="/data or /config" title="Optional container directory path to mount persistent storage">
+          <input type="text" id="custom_vol" name="volume_target" class="form-control" placeholder="/data or /config" title="Folder path inside the container where its saved files live so Ark keeps your data across restarts">
         </div>
         <div>
           <label for="custom_env" class="form-label">Environment (KEY=VAL per line)</label>
-          <textarea id="custom_env" name="env" class="form-control" rows="2" placeholder="TZ=UTC" title="Environment variables in KEY=VAL format, one per line"></textarea>
+          <textarea id="custom_env" name="env" class="form-control" rows="2" placeholder="TZ=UTC" title="Startup settings passed into the container, one KEY=VALUE per line (for example TZ=America/New_York)"></textarea>
         </div>
         <div style="grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.25rem;">
           <button type="button" class="btn" onclick="closeCustomAppModal()">Cancel</button>

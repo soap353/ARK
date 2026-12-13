@@ -4660,4 +4660,29 @@ func TestProceduralBackgroundSeedAndSidebarClientIP(t *testing.T) {
 	if featureKeyForPath("/media/a.pdf") != "library" || featureKeyForPath("/api/zim/suggest") != "library" || featureKeyForPath("/maps/tiles/0/0/0.mvt") != "maps" {
 		t.Errorf("expected featureKeyForPath to cover /media/, /api/zim/, and /maps/tiles/")
 	}
+
+	// 8. Stopped port-proxied apps route to /a/<id>/ and render "App Not Active" (404)
+	if got := resolveAppOpenURL(&apps.AppManifest{ID: "convertx", Port: 3000, Proxy: "port"}, 3000, "stopped"); got != "/a/convertx/" {
+		t.Errorf("expected stopped port app open URL to be /a/convertx/, got %q", got)
+	}
+	wApp := httptest.NewRecorder()
+	mux1.ServeHTTP(wApp, httptest.NewRequest(http.MethodGet, "/a/convertx/", nil))
+	if wApp.Code != http.StatusNotFound || !strings.Contains(wApp.Body.String(), "App Not Active") {
+		t.Errorf("expected GET /a/convertx/ to return 404 containing App Not Active, got %d", wApp.Code)
+	}
+
+	// 9. /field-guide serves expanded medically-sourced emergency flow maps
+	wFG := httptest.NewRecorder()
+	mux1.ServeHTTP(wFG, httptest.NewRequest(http.MethodGet, "/field-guide", nil))
+	fgBody := wFG.Body.String()
+	for _, want := range []string{
+		`id="triage-select"`, `id="triage-source-note"`,
+		`choking:`, `anaphylaxis:`, `overdose:`, `drowning:`, `stroke:`,
+		`heart:`, `seizure:`, `diabetic:`, `poison:`, `fracture:`,
+		`concussion:`, `eye:`, `frostbite:`, `bites:`,
+	} {
+		if wFG.Code != http.StatusOK || !strings.Contains(fgBody, want) {
+			t.Errorf("expected /field-guide (status=%d) to contain %q", wFG.Code, want)
+		}
+	}
 }

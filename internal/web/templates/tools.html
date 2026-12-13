@@ -21,8 +21,8 @@
         <option value="morse">Morse, NATO &amp; Signals</option>
       </select>
       {{ if .StandaloneAllowed }}
-      <a href="/standalone/tools.html" download="ark-calculators.html" class="btn" style="min-height:38px;padding:0.25rem 0.75rem;font-size:13px;white-space:nowrap;" title="Download standalone offline Calculators &amp; Morse HTML app">&#8595; Standalone</a>
-      <a href="/standalone/offline.html" class="btn" style="min-height:38px;padding:0.25rem 0.75rem;font-size:13px;white-space:nowrap;" title="Install offline PWA web apps on iPhone / iPad via Safari Add to Home Screen">iPhone Offline</a>
+      <a href="/standalone/tools.html" download="ark-calculators.html" class="btn" style="min-height:38px;padding:0.25rem 0.75rem;font-size:13px;white-space:nowrap;" title="Save a single .html file that runs all calculators and Morse trainer offline without Ark">&#8595; Standalone</a>
+      <a href="/standalone/offline.html" class="btn" style="min-height:38px;padding:0.25rem 0.75rem;font-size:13px;white-space:nowrap;" title="Open the installable offline web app hub for iPhone/iPad via Safari -> Share -> Add to Home Screen">iPhone Offline</a>
       {{ end }}
     </div>
   </div>
@@ -33,7 +33,7 @@
   <!-- Top compact Desmos-style header bar -->
   <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;padding:0.55rem 0.9rem;background:#1B2E26;color:#F5F2EB;border-bottom:1px solid #2A4338;">
     <div style="display:flex;align-items:center;gap:0.65rem;">
-      <button type="button" id="gc-sidebar-toggle" class="btn" title="Show/Hide Expression List" style="min-height:30px;padding:0.2rem 0.6rem;font-size:13px;background:#2A4338;color:#F5F2EB;border-color:#436153;" onclick="gcToggleSidebar()">&laquo;</button>
+      <button type="button" id="gc-sidebar-toggle" class="btn" style="min-height:30px;padding:0.2rem 0.6rem;font-size:13px;background:#2A4338;color:#F5F2EB;border-color:#436153;" onclick="gcToggleSidebar()">&laquo;</button>
     </div>
     <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
       <select id="gc-preset-sel" style="min-height:30px;padding:0.2rem 0.55rem;font-size:12px;width:auto;border-radius:6px;border:1px solid #436153;background:#2A4338;color:#F5F2EB;cursor:pointer;" onchange="if(this.value){gcLoadPreset(this.value);this.value='';}">
@@ -70,16 +70,16 @@
       <div id="gc-calc-strip" style="flex:0 0 auto;padding:0.5rem 0.65rem;border-top:1px solid var(--color-border);background:var(--color-bg);color:var(--color-text);font-size:12px;">
         <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;margin-bottom:0.35rem;">
           <select id="gc-analyze-target" class="form-control" style="flex:1;min-width:95px;min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcRenderTable()"></select>
-          <button type="button" class="btn" title="Calculate roots, extrema, and intercepts" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;" onclick="gcAnalyzeSelected()">Key Pts</button>
-          <button type="button" class="btn" title="Find intersection points between curves" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;" onclick="gcFindIntersections()">Intersect</button>
-          <button type="button" class="btn" title="Toggle values table for active expression" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;" onclick="gcToggleTableModal()">Table</button>
+          <button type="button" class="btn" title="Find where the curve crosses the axes and its local high/low peaks" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;" onclick="gcAnalyzeSelected()">Key Pts</button>
+          <button type="button" class="btn" title="Find exact coordinates where two graphed curves cross each other" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;" onclick="gcFindIntersections()">Intersect</button>
+          <button type="button" class="btn" title="Show a table of x and y values for the selected equation" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;" onclick="gcToggleTableModal()">Table</button>
         </div>
         <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;">
           <span>&int;</span>
-          <input id="gc-int-a" type="number" step="any" value="0" class="form-control tabular" title="Integral lower limit (a)" style="width:54px;min-height:26px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcUpdateIntegral()">
+          <input id="gc-int-a" type="number" step="any" value="0" class="form-control tabular" title="Start of shaded area along the x-axis" style="width:54px;min-height:26px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcUpdateIntegral()">
           <span>..</span>
-          <input id="gc-int-b" type="number" step="any" value="3.14159" class="form-control tabular" title="Integral upper limit (b)" style="width:62px;min-height:26px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcUpdateIntegral()">
-          <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;"><input id="gc-int-show" type="checkbox" title="Shade definite integral area under curve" onchange="gcUpdateIntegral()"> Area</label>
+          <input id="gc-int-b" type="number" step="any" value="3.14159" class="form-control tabular" title="End of shaded area along the x-axis" style="width:62px;min-height:26px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcUpdateIntegral()">
+          <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;" title="Calculate and shade the area under the curve between the start and end x values"><input id="gc-int-show" type="checkbox" onchange="gcUpdateIntegral()"> Area</label>
         </div>
         <div id="gc-analysis-out" class="tabular" style="margin-top:0.3rem;color:var(--color-text);line-height:1.45;max-height:74px;overflow-y:auto;"></div>
       </div>
@@ -91,11 +91,11 @@
 
       <!-- Floating Top-Right Controls (Wrench + Zoom Stack) -->
       <div style="position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-end;z-index:5;">
-        <button type="button" id="gc-wrench-btn" title="Graph Settings" onclick="gcToggleSettings()" style="width:36px;height:36px;border-radius:6px;border:1px solid var(--color-border);background:var(--color-surface);box-shadow:0 2px 6px rgba(0,0,0,0.16);cursor:pointer;font-size:16px;color:var(--color-text);">&#9881;</button>
+        <button type="button" id="gc-wrench-btn" onclick="gcToggleSettings()" style="width:36px;height:36px;border-radius:6px;border:1px solid var(--color-border);background:var(--color-surface);box-shadow:0 2px 6px rgba(0,0,0,0.16);cursor:pointer;font-size:16px;color:var(--color-text);">&#9881;</button>
         <div style="display:flex;flex-direction:column;border-radius:6px;border:1px solid var(--color-border);background:var(--color-surface);box-shadow:0 2px 6px rgba(0,0,0,0.16);overflow:hidden;">
-          <button type="button" title="Zoom In" onclick="gcZoom(0.75)" style="width:36px;height:32px;border:none;border-bottom:1px solid var(--color-border);background:transparent;cursor:pointer;font-size:17px;font-weight:700;color:var(--color-text);">+</button>
-          <button type="button" title="Zoom Out" onclick="gcZoom(1.333)" style="width:36px;height:32px;border:none;border-bottom:1px solid var(--color-border);background:transparent;cursor:pointer;font-size:17px;font-weight:700;color:var(--color-text);">&minus;</button>
-          <button type="button" title="Default Viewport (Home)" onclick="gcResetView()" style="width:36px;height:30px;border:none;background:transparent;cursor:pointer;font-size:13px;color:var(--color-text);">&#8962;</button>
+          <button type="button" onclick="gcZoom(0.75)" style="width:36px;height:32px;border:none;border-bottom:1px solid var(--color-border);background:transparent;cursor:pointer;font-size:17px;font-weight:700;color:var(--color-text);">+</button>
+          <button type="button" onclick="gcZoom(1.333)" style="width:36px;height:32px;border:none;border-bottom:1px solid var(--color-border);background:transparent;cursor:pointer;font-size:17px;font-weight:700;color:var(--color-text);">&minus;</button>
+          <button type="button" onclick="gcResetView()" style="width:36px;height:30px;border:none;background:transparent;cursor:pointer;font-size:13px;color:var(--color-text);">&#8962;</button>
         </div>
       </div>
 
@@ -122,7 +122,7 @@
             <button type="button" id="gc-mode-rad" onclick="gcSetAngleMode('RAD')" style="border:none;padding:4px 10px;font-size:12px;cursor:pointer;background:var(--color-accent);color:#fff;font-weight:600;">Radians</button>
             <button type="button" id="gc-mode-deg" onclick="gcSetAngleMode('DEG')" style="border:none;padding:4px 10px;font-size:12px;cursor:pointer;background:var(--color-bg);color:var(--color-text);">Degrees</button>
           </div>
-          <button type="button" id="gc-trig-btn" class="btn" title="Toggle π multiples along X axis" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;" onclick="gcToggleTrigGrid()">&pi; Axis</button>
+          <button type="button" id="gc-trig-btn" class="btn" title="Label the horizontal axis in multiples of π (pi), useful for sine and cosine waves" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;" onclick="gcToggleTrigGrid()">&pi; Axis</button>
         </div>
       </div>
 
@@ -183,7 +183,7 @@
     <div class="form-group">
       <label class="form-label" for="dose-weight">Patient Weight</label>
       <div style="display:flex;gap:0.4rem;">
-        <input id="dose-weight" type="number" step="any" min="0" value="70" class="form-control tabular" title="Patient body mass in kilograms or pounds" oninput="calcDosage()">
+        <input id="dose-weight" type="number" step="any" min="0" value="70" class="form-control tabular" oninput="calcDosage()">
         <select id="dose-wt-unit" class="form-control" style="width:90px;" onchange="calcDosage()">
           <option value="kg">kg</option>
           <option value="lb">lb</option>
@@ -192,16 +192,16 @@
     </div>
     <div class="form-group">
       <label class="form-label" for="dose-mgkg">Target Dose (mg/kg)</label>
-      <input id="dose-mgkg" type="number" step="any" min="0" value="10" class="form-control tabular" title="Prescribed target dose in milligrams per kilogram of body weight (mg/kg)" oninput="calcDosage()">
+      <input id="dose-mgkg" type="number" step="any" min="0" value="10" class="form-control tabular" title="Milligrams of medicine per kilogram of body weight (check the medication label)" oninput="calcDosage()">
     </div>
     <div class="form-group">
       <label class="form-label" for="dose-freq">Doses per Day</label>
-      <input id="dose-freq" type="number" step="1" min="1" value="3" class="form-control tabular" title="Number of scheduled dose administrations per day" oninput="calcDosage()">
+      <input id="dose-freq" type="number" step="1" min="1" value="3" class="form-control tabular" oninput="calcDosage()">
     </div>
     <div class="form-group">
       <label class="form-label" for="dose-conc">Suspension / Tablet Strength</label>
       <div style="display:flex;gap:0.4rem;">
-        <input id="dose-conc" type="number" step="any" min="0" value="200" class="form-control tabular" title="Medication suspension or tablet strength" oninput="calcDosage()">
+        <input id="dose-conc" type="number" step="any" min="0" value="200" class="form-control tabular" title="Strength printed on the bottle or box (e.g. 200 mg per tablet or 100 mg per 5 mL)" oninput="calcDosage()">
         <select id="dose-conc-type" class="form-control" style="width:125px;" onchange="calcDosage()">
           <option value="tab">mg / tablet</option>
           <option value="ml">mg / mL</option>
@@ -218,34 +218,34 @@
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;">
     <div class="form-group">
       <label class="form-label" for="sol-ah">Battery Capacity (Ah)</label>
-      <input id="sol-ah" type="number" step="any" min="0" value="100" class="form-control tabular" title="Battery capacity in Ampere-hours (Ah)" oninput="calcSolar()">
+      <input id="sol-ah" type="number" step="any" min="0" value="100" class="form-control tabular" oninput="calcSolar()">
     </div>
     <div class="form-group">
       <label class="form-label" for="sol-v">System Voltage (V)</label>
       <select id="sol-v" class="form-control tabular" onchange="calcSolar()">
-        <option value="12.8" title="12.8V Lithium Iron Phosphate (LiFePO4)" selected>12.8V (LiFePO4 12V)</option>
-        <option value="12" title="12.0V Lead-Acid / AGM / Gel">12.0V (Lead-Acid)</option>
+        <option value="12.8" selected>12.8V (LiFePO4 12V)</option>
+        <option value="12">12.0V (Lead-Acid)</option>
         <option value="24">24.0V</option>
         <option value="48">48.0V</option>
-        <option value="3.7" title="3.7V Single Lithium-ion Cell">3.7V (Single Li-ion)</option>
+        <option value="3.7">3.7V (Single Li-ion)</option>
         <option value="5">5.0V (USB Powerbank)</option>
       </select>
     </div>
     <div class="form-group">
       <label class="form-label" for="sol-dod">Usable Depth of Discharge (%)</label>
-      <input id="sol-dod" type="number" step="1" min="10" max="100" value="80" class="form-control tabular" title="Safe usable depth of discharge percentage (~80% LiFePO4, ~50% Lead-Acid)" oninput="calcSolar()">
+      <input id="sol-dod" type="number" step="1" min="10" max="100" value="80" class="form-control tabular" title="How much of the battery you can safely drain without damaging it (~80–90% for lithium, ~50% for lead-acid)" oninput="calcSolar()">
     </div>
     <div class="form-group">
       <label class="form-label" for="sol-eff">Inverter / System Efficiency (%)</label>
-      <input id="sol-eff" type="number" step="1" min="10" max="100" value="88" class="form-control tabular" title="Total electrical efficiency percentage accounting for inverter and wiring losses" oninput="calcSolar()">
+      <input id="sol-eff" type="number" step="1" min="10" max="100" value="88" class="form-control tabular" title="Share of power that actually reaches your devices after inverter and wire heat losses (~85% is typical)" oninput="calcSolar()">
     </div>
     <div class="form-group">
       <label class="form-label" for="sol-load">Continuous Load (Watts)</label>
-      <input id="sol-load" type="number" step="any" min="0" value="45" class="form-control tabular" title="Continuous electrical power draw in Watts" oninput="calcSolar()">
+      <input id="sol-load" type="number" step="any" min="0" value="45" class="form-control tabular" oninput="calcSolar()">
     </div>
     <div class="form-group">
       <label class="form-label" for="sol-panel">Solar Panel Input (Watts)</label>
-      <input id="sol-panel" type="number" step="any" min="0" value="200" class="form-control tabular" title="Total solar photovoltaic array peak rated input in Watts" oninput="calcSolar()">
+      <input id="sol-panel" type="number" step="any" min="0" value="200" class="form-control tabular" oninput="calcSolar()">
     </div>
   </div>
   <div id="sol-out" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.75rem;"></div>
@@ -267,11 +267,11 @@
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;">
     <div class="form-group">
       <label class="form-label" for="rf-freq">Frequency (MHz)</label>
-      <input id="rf-freq" type="number" step="any" min="0.001" value="146.52" class="form-control tabular" title="Radio operating center frequency in Megahertz (MHz)" oninput="calcRadio()">
+      <input id="rf-freq" type="number" step="any" min="0.001" value="146.52" class="form-control tabular" oninput="calcRadio()">
     </div>
     <div class="form-group">
       <label class="form-label" for="rf-vf">End-Effect / Velocity Factor</label>
-      <input id="rf-vf" type="number" step="0.01" min="0.5" max="1" value="0.95" class="form-control tabular" title="Velocity factor / end-effect ratio (0.95 typical for wire in air, 1.0 in vacuum)" oninput="calcRadio()">
+      <input id="rf-vf" type="number" step="0.01" min="0.5" max="1" value="0.95" class="form-control tabular" title="Adjustment factor because radio waves travel slightly slower in wire than open air (keep 0.95 for wire antennas)" oninput="calcRadio()">
     </div>
   </div>
   <div id="rf-out" style="margin-top:0.75rem;padding:1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:0.75rem;"></div>
@@ -338,7 +338,7 @@
     </div>
     <div class="form-group">
       <label class="form-label" for="unit-val">Value</label>
-      <input id="unit-val" type="number" step="any" value="100" class="form-control tabular" title="Numeric quantity to convert" oninput="calcUnits()">
+      <input id="unit-val" type="number" step="any" value="100" class="form-control tabular" oninput="calcUnits()">
     </div>
     <div class="form-group">
       <label class="form-label" for="unit-from">From Unit</label>
@@ -391,7 +391,7 @@
     </div>
     <div class="form-group">
       <label class="form-label" for="bat-eff">Efficiency (%)</label>
-      <input id="bat-eff" type="number" step="1" min="10" max="100" value="85" class="form-control tabular" title="DC-DC or AC inverter efficiency" oninput="calcBattery()">
+      <input id="bat-eff" type="number" step="1" min="10" max="100" value="85" class="form-control tabular" title="Share of battery energy that reaches your device after voltage conversion or inverter losses (85% is typical)" oninput="calcBattery()">
     </div>
     <div class="form-group">
       <label class="form-label" for="bat-load">Device Load</label>
@@ -525,11 +525,11 @@
     </div>
     <div class="form-group" style="margin:0;">
       <label class="form-label" for="cel-heading">Compass Facing: <span id="cel-heading-lbl" class="tabular">0&deg; N</span></label>
-      <input id="cel-heading" type="range" min="0" max="359" step="1" value="0" title="Rotate compass heading view (0° North, 90° East, 180° South, 270° West)" style="width:100%;margin-top:0.55rem;" oninput="if(window.celSetHeading)celSetHeading(this.value);else celUpdate();">
+      <input id="cel-heading" type="range" min="0" max="359" step="1" value="0" style="width:100%;margin-top:0.55rem;" oninput="if(window.celSetHeading)celSetHeading(this.value);else celUpdate();">
     </div>
     <div class="form-group" style="margin:0;">
-      <label class="form-label" for="cel-datetime">Time (<label style="font-weight:500;cursor:pointer;"><input type="checkbox" id="cel-live" title="Lock to current system time and update continuously" checked onchange="celToggleLive()"> Live</label>)</label>
-      <input id="cel-datetime" type="datetime-local" class="form-control tabular" title="Observer date and local time for astronomical calculations" disabled onchange="celUpdate()">
+      <label class="form-label" for="cel-datetime">Time (<label style="font-weight:500;cursor:pointer;"><input type="checkbox" id="cel-live" title="Automatically track the current clock time" checked onchange="celToggleLive()"> Live</label>)</label>
+      <input id="cel-datetime" type="datetime-local" class="form-control tabular" disabled onchange="celUpdate()">
     </div>
   </div>
 
@@ -539,7 +539,7 @@
   <!-- Hero Sky Dome -->
   <div style="display:flex;flex-direction:column;align-items:center;gap:0.65rem;">
     <div style="position:relative;width:100%;max-width:740px;aspect-ratio:1/1;">
-      <canvas id="cel-canvas" width="760" height="760" title="Interactive sky dome view: drag horizontally to rotate compass, click or hover objects to view celestial coordinates" style="width:100%;height:100%;display:block;border-radius:14px;background:#070C14;box-shadow:0 6px 24px rgba(0,0,0,0.28);cursor:grab;touch-action:none;"></canvas>
+      <canvas id="cel-canvas" width="760" height="760" title="Drag sideways to spin the compass direction; hover or tap any star, planet, or constellation to see its sky position" style="width:100%;height:100%;display:block;border-radius:14px;background:#070C14;box-shadow:0 6px 24px rgba(0,0,0,0.28);cursor:grab;touch-action:none;"></canvas>
     </div>
     <div style="display:flex;gap:0.85rem;flex-wrap:wrap;justify-content:center;font-size:13px;">
       <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-const" checked onchange="celUpdate()"> Constellations</label>
@@ -584,7 +584,7 @@
         <input id="morse-wpm" type="range" min="5" max="25" value="12" style="width:90px;vertical-align:middle;" oninput="document.getElementById('morse-wpm-lbl').textContent=this.value">
       </label>
       <button type="button" id="morse-play-btn" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.85rem;font-size:13px;" onclick="morseTogglePlay()">Play Audio + Flash</button>
-      <button type="button" id="morse-key-btn" class="btn" style="min-height:34px;padding:0.2rem 0.85rem;font-size:13px;user-select:none;" title="Hold short (&lt;200ms) for dot, longer for dash" onpointerdown="morseKeyDown(event)" onpointerup="morseKeyUp(event)" onpointerleave="morseKeyUp(event)">Tap Keyer</button>
+      <button type="button" id="morse-key-btn" class="btn" style="min-height:34px;padding:0.2rem 0.85rem;font-size:13px;user-select:none;" title="Press briefly (under 0.2s) for a dot (·), or hold longer for a dash (—)" onpointerdown="morseKeyDown(event)" onpointerup="morseKeyUp(event)" onpointerleave="morseKeyUp(event)">Tap Keyer</button>
     </div>
   </div>
 
@@ -2295,25 +2295,25 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
         // Left numbered gutter + colored curve circle
         '<div style="width:42px;flex:0 0 auto;background:var(--color-bg);border-right:1px solid var(--color-border);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 2px;">' +
           '<span style="font-size:10px;color:var(--color-text-secondary);font-weight:600;">' + (idx + 1) + '</span>' +
-          '<button type="button" title="Toggle curve visibility" onclick="gcToggleVis(' + item.id + ')" style="width:20px;height:20px;border-radius:50%;border:2px solid ' + dotBorder + ';background:' + dotBg + ';cursor:pointer;padding:0;"></button>' +
+          '<button type="button" title="Show or hide this curve on the graph" onclick="gcToggleVis(' + item.id + ')" style="width:20px;height:20px;border-radius:50%;border:2px solid ' + dotBorder + ';background:' + dotBg + ';cursor:pointer;padding:0;"></button>' +
         '</div>' +
         // Main expression body
         '<div style="flex:1;min-width:0;padding:6px 8px;">' +
           '<div style="display:flex;align-items:center;gap:4px;">' +
-            '<input type="color" value="' + item.color + '" title="Change curve color" style="width:16px;height:18px;border:none;padding:0;background:none;cursor:pointer;flex:0 0 auto;" onchange="gcSetColor(' + item.id + ',this.value)">' +
-            '<input id="gc-expr-input-' + item.id + '" type="text" class="tabular" title="Enter mathematical expression or equation (e.g. y = x^2, sin(x), or r = cos(3*theta))" value="' + item.text.replace(/"/g, '&quot;') + '" placeholder="Enter expression (e.g. y = x^2)" style="flex:1;min-width:0;border:none;outline:none;background:transparent;font-size:14px;padding:3px 2px;color:var(--color-text);" onfocus="gcSetActive(' + item.id + ')" oninput="gcUpdateText(' + item.id + ',this.value)" onkeydown="gcExprKeyDown(event,' + item.id + ')">' +
-            (item.inlineVal !== null && item.inlineVal !== undefined ? '<span id="gc-val-' + item.id + '" class="tabular" title="Evaluated result" style="font-size:12px;font-weight:700;color:var(--color-text);background:var(--color-bg);border:1px solid var(--color-border);padding:2px 6px;border-radius:4px;">= ' + item.inlineVal + '</span>' : '<span id="gc-val-' + item.id + '"></span>') +
-            (!item.isSlider ? '<button type="button" title="Plot first derivative f\'(x)" onclick="gcToggleDeriv(' + item.id + ')" style="border:1px solid var(--color-border);border-radius:4px;background:' + (item.showDeriv ? 'var(--color-accent)' : 'var(--color-bg)') + ';color:' + (item.showDeriv ? '#fff' : 'var(--color-text)') + ';font-size:11px;padding:1px 5px;cursor:pointer;">f&prime;</button>' : '') +
+            '<input type="color" value="' + item.color + '" style="width:16px;height:18px;border:none;padding:0;background:none;cursor:pointer;flex:0 0 auto;" onchange="gcSetColor(' + item.id + ',this.value)">' +
+            '<input id="gc-expr-input-' + item.id + '" type="text" class="tabular" title="Type an equation like y = x^2, sin(x), or a polar curve like r = cos(3*theta)" value="' + item.text.replace(/"/g, '&quot;') + '" placeholder="Enter expression (e.g. y = x^2)" style="flex:1;min-width:0;border:none;outline:none;background:transparent;font-size:14px;padding:3px 2px;color:var(--color-text);" onfocus="gcSetActive(' + item.id + ')" oninput="gcUpdateText(' + item.id + ',this.value)" onkeydown="gcExprKeyDown(event,' + item.id + ')">' +
+            (item.inlineVal !== null && item.inlineVal !== undefined ? '<span id="gc-val-' + item.id + '" class="tabular" style="font-size:12px;font-weight:700;color:var(--color-text);background:var(--color-bg);border:1px solid var(--color-border);padding:2px 6px;border-radius:4px;">= ' + item.inlineVal + '</span>' : '<span id="gc-val-' + item.id + '"></span>') +
+            (!item.isSlider ? '<button type="button" title="Also draw the slope / rate-of-change curve f\'(x)" onclick="gcToggleDeriv(' + item.id + ')" style="border:1px solid var(--color-border);border-radius:4px;background:' + (item.showDeriv ? 'var(--color-accent)' : 'var(--color-bg)') + ';color:' + (item.showDeriv ? '#fff' : 'var(--color-text)') + ';font-size:11px;padding:1px 5px;cursor:pointer;">f&prime;</button>' : '') +
             '<button type="button" onclick="gcRemoveExpr(' + item.id + ')" style="border:none;background:none;color:var(--color-text-secondary);font-size:17px;line-height:1;cursor:pointer;padding:0 3px;">&times;</button>' +
           '</div>';
 
       // Inline Slider control when row is `a = 2`
       if (item.isSlider) {
         html += '<div style="display:flex;align-items:center;gap:6px;margin-top:5px;">' +
-          '<button id="gc-play-btn-' + item.id + '" type="button" title="Play or pause slider animation" onclick="gcTogglePlayRow(' + item.id + ')" style="border:1px solid var(--color-border);border-radius:999px;width:24px;height:24px;background:var(--color-surface);color:var(--color-text);cursor:pointer;font-size:10px;padding:0;">' + (item.playing ? '&#9646;&#9646;' : '&#9654;') + '</button>' +
-          '<input type="number" step="any" value="' + item.min + '" title="Slider minimum limit" style="width:42px;border:none;border-bottom:1px solid var(--color-border);font-size:11px;text-align:center;background:transparent;color:var(--color-text);" onchange="gcSetSliderBound(' + item.id + ',\'min\',this.value)">' +
+          '<button id="gc-play-btn-' + item.id + '" type="button" title="Animate this slider value back and forth" onclick="gcTogglePlayRow(' + item.id + ')" style="border:1px solid var(--color-border);border-radius:999px;width:24px;height:24px;background:var(--color-surface);color:var(--color-text);cursor:pointer;font-size:10px;padding:0;">' + (item.playing ? '&#9646;&#9646;' : '&#9654;') + '</button>' +
+          '<input type="number" step="any" value="' + item.min + '" style="width:42px;border:none;border-bottom:1px solid var(--color-border);font-size:11px;text-align:center;background:transparent;color:var(--color-text);" onchange="gcSetSliderBound(' + item.id + ',\'min\',this.value)">' +
           '<input id="gc-slider-range-' + item.id + '" type="range" min="' + item.min + '" max="' + item.max + '" step="' + item.step + '" value="' + item.sliderVal + '" style="flex:1;cursor:pointer;" oninput="gcSetSliderRow(' + item.id + ',this.value)">' +
-          '<input type="number" step="any" value="' + item.max + '" title="Slider maximum limit" style="width:42px;border:none;border-bottom:1px solid var(--color-border);font-size:11px;text-align:center;background:transparent;color:var(--color-text);" onchange="gcSetSliderBound(' + item.id + ',\'max\',this.value)">' +
+          '<input type="number" step="any" value="' + item.max + '" style="width:42px;border:none;border-bottom:1px solid var(--color-border);font-size:11px;text-align:center;background:transparent;color:var(--color-text);" onchange="gcSetSliderBound(' + item.id + ',\'max\',this.value)">' +
         '</div>';
       }
 

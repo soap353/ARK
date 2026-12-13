@@ -1,8 +1,8 @@
 {{ define "content" }}
 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; margin-bottom: 1rem;">
   {{ if .StandaloneAllowed }}
-  <a href="/standalone/library.html" download="ark-zim-reader.html" class="btn" title="Download standalone offline ZIM &amp; document reader HTML app">&#8595; Standalone Reader</a>
-  <a href="/standalone/offline.html" class="btn" title="Install offline PWA web apps on iPhone / iPad via Safari Add to Home Screen">iPhone Offline</a>
+  <a href="/standalone/library.html" download="ark-zim-reader.html" class="btn" title="Save a single .html file that opens local ZIMs, PDFs, and notes offline in any browser without Ark running">&#8595; Standalone Reader</a>
+  <a href="/standalone/offline.html" class="btn" title="Open the installable offline web app hub for iPhone/iPad via Safari -> Share -> Add to Home Screen">iPhone Offline</a>
   {{ end }}
   <button type="button" class="btn" onclick="checkZimUpdates()">Check ZIM Updates</button>
   <a href="/kiwix" class="btn">Browse Kiwix Catalog</a>
@@ -82,7 +82,7 @@
 <div id="lib-context-menu" class="context-menu" role="menu" aria-label="Library item actions">
   <a id="ctx-open" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">Open</a>
   {{ if .IsLocal }}
-  <button type="button" id="ctx-add-ai" title="Index this document for AI search" role="menuitem">Add to AI</button>
+  <button type="button" id="ctx-add-ai" title="Scan this file's text so Ask AI can search and cite it" role="menuitem">Add to AI</button>
   <button type="button" id="ctx-delete" class="ctx-danger" role="menuitem">Delete</button>
   {{ end }}
 </div>

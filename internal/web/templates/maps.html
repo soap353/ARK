@@ -229,8 +229,8 @@
       </div>
 
       <div class="map-toolbar-group">
-        <button type="button" id="btn-fit-all" class="btn" style="min-height: 36px; padding: 0.25rem 0.75rem; font-size: 13px;" title="Zoom out to show all installed regions" {{ if not .MapArchives }}disabled{{ end }}>All Regions</button>
-        <button type="button" id="btn-drop-pin" class="btn btn-primary" style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 13px;" title="Click anywhere on the map to place a waypoint">+ Drop Pin</button>
+        <button type="button" id="btn-fit-all" class="btn" style="min-height: 36px; padding: 0.25rem 0.75rem; font-size: 13px;" title="Reset the map view to fit every offline map region currently on this device" {{ if not .MapArchives }}disabled{{ end }}>All Regions</button>
+        <button type="button" id="btn-drop-pin" class="btn btn-primary" style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 13px;" title="Click anywhere on the map to save a labeled marker (water, shelter, medical, cache)">+ Drop Pin</button>
         <a href="/get-content" class="btn" style="min-height: 36px; padding: 0.25rem 0.75rem; font-size: 13px;">+ Get Maps</a>
       </div>
     </div>
@@ -273,11 +273,11 @@
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
           <div>
             <label for="pin_lat" class="form-label" style="font-size: 13px;">Latitude</label>
-            <input type="number" step="any" id="pin_lat" name="lat" class="form-control tabular" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="40.0731" title="Latitude coordinate (-90 to 90)" required>
+            <input type="number" step="any" id="pin_lat" name="lat" class="form-control tabular" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="40.0731" required>
           </div>
           <div>
             <label for="pin_lng" class="form-label" style="font-size: 13px;">Longitude</label>
-            <input type="number" step="any" id="pin_lng" name="lng" class="form-control tabular" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="-74.7243" title="Longitude coordinate (-180 to 180)" required>
+            <input type="number" step="any" id="pin_lng" name="lng" class="form-control tabular" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="-74.7243" required>
           </div>
         </div>
         <div>

@@ -40,7 +40,7 @@
           {{- else if and .AIStatus.ServerOnline (ne .AIStatus.ConfiguredModel "") -}}{{ .AIStatus.ConfiguredModel }}
           {{- else -}}No Model Available{{- end -}}
         </span>
-        <span id="ark-ctx-gauge" title="Context window used / available" style="display:{{ if .AIStatus.ModelLoaded }}inline-flex{{ else }}none{{ end }};align-items:center;gap:5px;padding:2px 8px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);font-size:12px;color:var(--color-text-secondary);">
+        <span id="ark-ctx-gauge" title="Conversation memory used out of this AI model's maximum word/token limit (older messages trim automatically when full)" style="display:{{ if .AIStatus.ModelLoaded }}inline-flex{{ else }}none{{ end }};align-items:center;gap:5px;padding:2px 8px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);font-size:12px;color:var(--color-text-secondary);">
           <svg viewBox="0 0 24 24" width="18" height="18" style="transform:rotate(-90deg);flex-shrink:0;" aria-hidden="true">
             <circle cx="12" cy="12" r="9" fill="none" stroke="var(--color-border)" stroke-width="3"></circle>
             <circle id="ark-ctx-arc" cx="12" cy="12" r="9" fill="none" stroke="var(--color-accent)" stroke-width="3" stroke-linecap="round" stroke-dasharray="56.55" stroke-dashoffset="56.55" style="transition:stroke-dashoffset 0.45s ease,stroke 0.3s ease;"></circle>
@@ -69,32 +69,32 @@
 
     <!-- #11 Collapsible Symptom / Pill Triage mini-bar (hidden until toggled) -->
     <div id="ask-triage-bar" style="display:none;gap:0.45rem;flex-wrap:wrap;align-items:center;padding:0.45rem 0.6rem;margin-bottom:0.45rem;border:1px solid var(--color-border);border-radius:var(--border-radius);background:var(--color-bg);">
-      <select id="triage-kind" class="form-control" title="Choose Symptom Check (red-flag warnings + remedy/drug guidance) or Pill ID (lookup by imprint, color, shape)" style="width:auto;min-height:32px;padding:0.2rem 0.5rem;font-size:12px;">
+      <select id="triage-kind" class="form-control" title="Symptom Check gives red-flag warnings and care steps; Pill ID identifies tablets by printed code, color, and shape" style="width:auto;min-height:32px;padding:0.2rem 0.5rem;font-size:12px;">
         <option value="symptom">Symptom Check</option>
         <option value="pill">Pill ID / Imprint</option>
       </select>
       <input type="text" id="triage-input" class="form-control" style="flex:1;min-width:180px;min-height:32px;padding:0.2rem 0.6rem;font-size:13px;" placeholder="e.g. fever + stiff neck, or imprint L484 white oval...">
-      <button type="button" class="btn btn-primary" title="Run structured local triage lookup against Drug Labels and Remedy archives" style="min-height:32px;padding:0.2rem 0.7rem;font-size:12px;" onclick="runTriageQuery()">Run Triage</button>
+      <button type="button" class="btn btn-primary" style="min-height:32px;padding:0.2rem 0.7rem;font-size:12px;" onclick="runTriageQuery()">Run Triage</button>
     </div>
 
     <!-- #13 Scope filter pills + #8 Sources Only + #9 Protocol Mode + #11 Triage trigger -->
     <div id="ask-mode-bar" style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.45rem;font-size:12px;">
-      <button type="button" class="btn btn-primary ask-scope-pill" data-scope="all" title="Search across all installed local sources (ZIMs, Remedy, Drug Labels, Notes, and attachments)" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('all',this)">All</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="zim" title="Limit AI retrieval to local ZIM encyclopedias and books" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('zim',this)">ZIMs</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="remedy" title="Limit AI retrieval to the offline Remedy &amp; Field Guide reference" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('remedy',this)">Remedy</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="druglabels" title="Limit AI retrieval to the local Drug Labels database" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('druglabels',this)">Drug Labels</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="notes" title="Limit AI retrieval to your local notes and indexed documents" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('notes',this)">My Notes</button>
-      <button type="button" class="btn ask-scope-pill" data-scope="attached" title="Answer using only the files attached to this message" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('attached',this)">Attachment Only</button>
+      <button type="button" class="btn btn-primary ask-scope-pill" data-scope="all" title="Search every offline source on Ark (encyclopedias, remedies, drug labels, your notes, and attached files)" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('all',this)">All</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="zim" title="Search only your downloaded offline books and Wikipedia archives (.zim files)" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('zim',this)">ZIMs</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="remedy" title="Search only Ark's built-in home and natural remedies guide" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('remedy',this)">Remedy</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="druglabels" title="Search only the offline FDA medication and dosage label database" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('druglabels',this)">Drug Labels</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="notes" title="Search only personal notes and documents you manually indexed for AI" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('notes',this)">My Notes</button>
+      <button type="button" class="btn ask-scope-pill" data-scope="attached" title="Answer using only the image or document attached to this message" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('attached',this)">Attachment Only</button>
       <span style="flex:1;"></span>
-      <label title="Restrict AI strictly to retrieved local sources — refuses to answer from outside memory if no local match is found" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 7px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
-        <input type="checkbox" id="ask-sources-only" title="Restrict AI strictly to retrieved local sources — refuses to answer from outside memory if no local match is found" style="margin:0;">
+      <label title="Forces the AI to answer strictly from files found on Ark—if nothing local matches, it refuses to guess from memory" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 7px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
+        <input type="checkbox" id="ask-sources-only" style="margin:0;">
         <span>Sources Only</span>
       </label>
-      <label title="Zero-hallucination emergency checklist grounded strictly in verified local sources; refuses to guess dosages or medical steps without citations" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 7px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
-        <input type="checkbox" id="ask-protocol-mode" title="Zero-hallucination emergency checklist grounded strictly in verified local sources" style="margin:0;">
+      <label title="Outputs a step-by-step medical/emergency checklist backed strictly by verified local sources, refusing to guess dosages" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 7px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
+        <input type="checkbox" id="ask-protocol-mode" style="margin:0;">
         <span>Emergency Protocol</span>
       </label>
-      <button type="button" id="ask-triage-toggle" class="btn" title="Open guided Symptom Check or Pill Imprint lookup bar" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="toggleTriageBar()">Triage</button>
+      <button type="button" id="ask-triage-toggle" class="btn" title="Open quick lookup for medical symptoms or identifying unknown pills by their printed code" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="toggleTriageBar()">Triage</button>
     </div>
 
     <form id="ask-form" onsubmit="return sendAsk(event)" style="display: flex; gap: 0.55rem; align-items: center;">

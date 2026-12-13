@@ -32,11 +32,11 @@
   <form action="/settings/general" method="POST" style="max-width: 600px;">
     <div class="form-group">
       <label for="device_name" class="form-label">Device Name</label>
-      <input type="text" id="device_name" name="device_name" class="form-control" value="{{ index .Settings "device_name" }}" title="Device name displayed to peer Ark instances and network clients">
+      <input type="text" id="device_name" name="device_name" class="form-control" value="{{ index .Settings "device_name" }}">
     </div>
     <div class="form-group">
       <label for="port" class="form-label">Port</label>
-      <input type="number" id="port" name="port" class="form-control" value="{{ index .Settings "port" }}" title="HTTP web server port (default: 8080)">
+      <input type="number" id="port" name="port" class="form-control" value="{{ index .Settings "port" }}" title="Network port Ark listens on (8080 by default; changing this updates the URL port)">
     </div>
     <div class="form-group">
       <label for="ui_theme" class="form-label">Color Palette</label>
@@ -55,11 +55,11 @@
     <div class="form-group">
       <label class="form-label">LAN Access &amp; Security</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px;">
-        <input type="checkbox" id="lan_enabled" name="lan_enabled" {{ if ne (index .Settings "lan_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Allow other devices on local network to browse Ark">
+        <input type="checkbox" id="lan_enabled" name="lan_enabled" {{ if ne (index .Settings "lan_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;">
         <label for="lan_enabled">Allow read-only browsing from local network (LAN)</label>
       </div>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px;">
-        <input type="checkbox" id="lan_passcode_enabled" name="lan_passcode_enabled" {{ if eq (index .Settings "lan_passcode_enabled") "true" }}checked{{ end }} style="width: 24px; height: 24px;" title="Require entering a passcode before granting LAN access">
+        <input type="checkbox" id="lan_passcode_enabled" name="lan_passcode_enabled" {{ if eq (index .Settings "lan_passcode_enabled") "true" }}checked{{ end }} style="width: 24px; height: 24px;">
         <label for="lan_passcode_enabled">Require LAN Passcode for new remote devices (auto-allowlists verified IPs)</label>
       </div>
       <div style="margin-top: 0.35rem;">
@@ -70,28 +70,28 @@
     <div class="form-group">
       <label class="form-label">Local Bulletin Board &amp; LAN Drop (#41)</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 48px;">
-        <input type="checkbox" id="lan_drop_enabled" name="lan_drop_enabled" {{ if ne (index .Settings "lan_drop_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Enable local network file drop and bulletin board">
+        <input type="checkbox" id="lan_drop_enabled" name="lan_drop_enabled" {{ if ne (index .Settings "lan_drop_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;">
         <label for="lan_drop_enabled">Enable shared message board &amp; file drop at <a href="/lan-drop">/lan-drop</a></label>
       </div>
     </div>
     <div class="form-group">
       <label class="form-label">OPDS E-Reader Catalog Feed (#42)</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 48px;">
-        <input type="checkbox" id="opds_enabled" name="opds_enabled" {{ if ne (index .Settings "opds_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Enable OPDS 1.2 catalog feed for e-readers">
+        <input type="checkbox" id="opds_enabled" name="opds_enabled" {{ if ne (index .Settings "opds_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Standard library catalog feed that lets e-reader apps (KOReader, Calibre, ReadEra) browse and download your books over Wi-Fi">
         <label for="opds_enabled">Enable OPDS 1.2 XML feed at <a href="/opds" target="_blank">/opds</a> (for KOReader, ReadEra, Calibre)</label>
       </div>
     </div>
     <div class="form-group">
       <label class="form-label">Standalone Offline Web Apps</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 44px;">
-        <input type="checkbox" id="allow_standalone_downloads" name="allow_standalone_downloads" {{ if ne (index .Settings "allow_standalone_downloads") "false" }}checked{{ end }} style="width: 24px; height: 24px; flex-shrink: 0;" title="Allow connected devices to download standalone offline HTML web apps">
+        <input type="checkbox" id="allow_standalone_downloads" name="allow_standalone_downloads" {{ if ne (index .Settings "allow_standalone_downloads") "false" }}checked{{ end }} style="width: 24px; height: 24px; flex-shrink: 0;" title="Lets phones and laptops save single-file HTML copies of Ark's calculators, reader, and radio tools to run completely without Ark">
         <label for="allow_standalone_downloads">Allow devices to download standalone offline web apps (Library ZIM Reader, LoRa Radio, Calculators, Remedy/Triage, Morse Trainer)</label>
       </div>
     </div>
     <div class="form-group">
       <label class="form-label">Host Battery &amp; UPS Protection</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; min-height: 44px;">
-        <input type="checkbox" id="battery_autostop_enabled" name="battery_autostop_enabled" {{ if eq (index .Settings "battery_autostop_enabled") "true" }}checked{{ end }} style="width: 24px; height: 24px; flex-shrink: 0;" title="Automatically stop optional containers when host battery discharges below threshold">
+        <input type="checkbox" id="battery_autostop_enabled" name="battery_autostop_enabled" {{ if eq (index .Settings "battery_autostop_enabled") "true" }}checked{{ end }} style="width: 24px; height: 24px; flex-shrink: 0;" title="Saves power during outages by turning off optional Docker/Podman apps when the computer's battery drops below this percentage">
         <label for="battery_autostop_enabled">Auto-stop optional containers when discharging below</label>
         <input type="number" id="battery_autostop_pct" name="battery_autostop_pct" min="5" max="95" value="{{ if index .Settings "battery_autostop_pct" }}{{ index .Settings "battery_autostop_pct" }}{{ else }}15{{ end }}" class="form-control tabular" style="width: 76px; min-height: 36px; padding: 0.2rem 0.5rem;">
         <span>%</span>
@@ -100,16 +100,16 @@
     <div class="form-group">
       <label class="form-label">Ark Network Discovery</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px;">
-        <input type="checkbox" id="peer_discoverable" name="peer_discoverable" {{ if ne (index .Settings "peer_discoverable") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Broadcast presence to other Ark instances on this network">
+        <input type="checkbox" id="peer_discoverable" name="peer_discoverable" {{ if ne (index .Settings "peer_discoverable") "false" }}checked{{ end }} style="width: 24px; height: 24px;">
         <label for="peer_discoverable">Make this computer discoverable to other Ark instances on the same network</label>
       </div>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px;">
-        <input type="checkbox" id="peer_allow_downloads" name="peer_allow_downloads" {{ if ne (index .Settings "peer_allow_downloads") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Allow peer Ark nodes to download content from this library">
+        <input type="checkbox" id="peer_allow_downloads" name="peer_allow_downloads" {{ if ne (index .Settings "peer_allow_downloads") "false" }}checked{{ end }} style="width: 24px; height: 24px;">
         <label for="peer_allow_downloads">Allow other Ark instances to download library items from this computer</label>
       </div>
       <div style="margin-top: 0.5rem;">
         <label for="peer_manual_hosts" class="secondary-text" style="display: block; font-size: 13px; margin-bottom: 0.25rem;">Manual Peer Addresses (optional, comma-separated, for networks blocking UDP broadcast)</label>
-        <input type="text" id="peer_manual_hosts" name="peer_manual_hosts" class="form-control" value="{{ index .Settings "peer_manual_hosts" }}" placeholder="e.g. 192.168.1.50:8080, 10.0.0.12:8080" title="Comma-separated peer IP:port addresses">
+        <input type="text" id="peer_manual_hosts" name="peer_manual_hosts" class="form-control" value="{{ index .Settings "peer_manual_hosts" }}" placeholder="e.g. 192.168.1.50:8080, 10.0.0.12:8080">
       </div>
     </div>
     <button type="submit" class="btn btn-primary">Save General Settings</button>
@@ -164,7 +164,7 @@
       <label for="ai_server_url" class="form-label">Server Address</label>
       <div style="display: flex; gap: 0.5rem;">
         <input type="text" id="ai_server_url" name="ai_server_url" class="form-control" value="{{ index .Settings "ai_server_url" }}" placeholder="http://127.0.0.1:11434">
-        <button type="button" class="btn" onclick="detectAI()" style="white-space: nowrap;" title="Scan common local ports for running AI servers">Detect</button>
+        <button type="button" class="btn" onclick="detectAI()" style="white-space: nowrap;" title="Check common local ports (like Ollama on 11434 or LM Studio on 1234) to auto-fill your AI server address">Detect</button>
       </div>
     </div>
     <div class="form-group">
@@ -204,7 +204,7 @@
     </div>
     <div class="form-group">
       <label for="ai_embed_model" class="form-label">Embedding Model</label>
-      <input type="text" id="ai_embed_model" name="ai_embed_model" list="ai-models-list" class="form-control" value="{{ index .Settings "ai_embed_model" }}" placeholder="nomic-embed-text" title="Model used for semantic embeddings and offline search">
+      <input type="text" id="ai_embed_model" name="ai_embed_model" list="ai-models-list" class="form-control" value="{{ index .Settings "ai_embed_model" }}" placeholder="nomic-embed-text" title="Small helper model that converts your notes into searchable meaning vectors so Ask AI finds relevant passages even with different wording">
     </div>
     <datalist id="ai-models-list"></datalist>
 
@@ -222,7 +222,7 @@
   <form action="/settings/downloads" method="POST" style="max-width: 600px;">
     <div class="form-group">
       <label for="max_concurrent_jobs" class="form-label">Max Concurrent Jobs</label>
-      <input type="number" id="max_concurrent_jobs" name="max_concurrent_jobs" class="form-control" value="{{ index .Settings "max_concurrent_jobs" }}" title="Maximum number of simultaneous download and processing jobs">
+      <input type="number" id="max_concurrent_jobs" name="max_concurrent_jobs" class="form-control" value="{{ index .Settings "max_concurrent_jobs" }}">
     </div>
     <div class="form-group">
       <label for="video_quality" class="form-label">Default Video Quality</label>
@@ -293,7 +293,7 @@
       <span class="form-label" style="display:block; margin-bottom:0.5rem;">Bundle Options</span>
       <div style="display:flex; flex-direction:column; gap:0.45rem;">
         <label style="display:flex; align-items:center; gap:0.5rem;">
-          <input type="checkbox" id="usb_include_config" name="include_config" value="1" checked style="width:20px; height:20px;" title="Include settings database and catalog metadata">
+          <input type="checkbox" id="usb_include_config" name="include_config" value="1" checked style="width:20px; height:20px;">
           <span>Include Ark catalog &amp; settings database (credentials stripped)</span>
         </label>
         <label style="display:flex; align-items:center; gap:0.5rem;">
@@ -348,7 +348,7 @@
     {{ end }}
     <div class="form-group">
       <label for="update_source" class="form-label">Offline Update Bundle Directory or USB Path</label>
-      <input type="text" id="update_source" name="update_source" class="form-control" placeholder="/mnt/usb/ark-update or D:\ArkUpdate" title="Directory containing offline Ark update files">
+      <input type="text" id="update_source" name="update_source" class="form-control" placeholder="/mnt/usb/ark-update or D:\ArkUpdate">
     </div>
     <button type="submit" class="btn">Verify Signature &amp; Stage Offline Update</button>
   </form>

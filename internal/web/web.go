@@ -1609,7 +1609,7 @@ func (s *Server) fetchApps() ([]AppView, []AppView) {
 			Port:        m.Port,
 			Status:      "not_installed",
 			ProxyMode:   m.Proxy,
-			OpenURL:     resolveAppOpenURL(m, effectivePort),
+			OpenURL:     resolveAppOpenURL(m, effectivePort, effectiveStatus),
 			IsCustom:    customSet[m.ID],
 		}
 
@@ -1630,7 +1630,10 @@ func (s *Server) fetchApps() ([]AppView, []AppView) {
 	return installed, available
 }
 
-func resolveAppOpenURL(m *apps.AppManifest, hostPort int) string {
+// resolveAppOpenURL returns the URL to open an app.
+// Stopped or uninstalled container apps always route through /a/<id>/ so Ark shows its
+// "App Not Active" status page instead of the browser's connection-refused / 404 error.
+func resolveAppOpenURL(m *apps.AppManifest, hostPort int, status string) string {
 	if m.OpenURL != "" {
 		return m.OpenURL
 	}
@@ -1640,6 +1643,9 @@ func resolveAppOpenURL(m *apps.AppManifest, hostPort int) string {
 	}
 	if !strings.HasPrefix(suffix, "/") {
 		suffix = "/" + suffix
+	}
+	if status != "running" {
+		return fmt.Sprintf("/a/%s/", m.ID)
 	}
 	if m.Proxy == "port" {
 		p := hostPort
