@@ -34,14 +34,82 @@
   }
   .triage-node {
     border: 2px solid var(--color-border);
-    border-radius: 10px;
-    padding: 0.9rem 1.05rem;
+    border-radius: 12px;
+    padding: 1.15rem 1.3rem;
     background: var(--color-surface);
     position: relative;
+    line-height: 1.55;
+    transition: opacity 0.15s ease;
   }
-  .triage-node.active { border-color: var(--color-accent); box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
-  .triage-node.danger { border-color: var(--color-error); background: rgba(180,45,35,0.05); }
-  .triage-arrow { text-align: center; font-size: 18px; color: var(--color-accent); line-height: 1.2; margin: 0.2rem 0; font-weight: 700; }
+  .triage-node:not(.active) { opacity: 0.88; }
+  .triage-node.active { border-color: var(--color-accent); box-shadow: 0 4px 16px rgba(0,0,0,0.1); }
+  .triage-node.danger { border-color: var(--color-error); background: rgba(180,45,35,0.06); }
+  .triage-step-label {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-text-secondary);
+    margin-bottom: 0.35rem;
+  }
+  .triage-action {
+    font-size: 16.5px;
+    font-weight: 600;
+    line-height: 1.55;
+    margin-bottom: 0.6rem;
+  }
+  .triage-disclaimer {
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+    border-left: 3px solid var(--color-border);
+    padding: 0.25rem 0 0.25rem 0.7rem;
+    margin: 0.45rem 0 0.75rem;
+  }
+  .triage-node.danger .triage-disclaimer { border-left-color: var(--color-error); }
+  .triage-question {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.5;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--color-border);
+    margin-bottom: 0.8rem;
+  }
+  .triage-tutorial {
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-bg);
+    padding: 0.45rem 0.75rem;
+    margin: 0.5rem 0 0.75rem;
+    font-size: 14.5px;
+  }
+  .triage-tutorial > summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--color-accent);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .triage-tutorial > summary::-webkit-details-marker { display: none; }
+  .triage-tutorial > summary::after { content: "+"; font-size: 17px; font-weight: 700; }
+  .triage-tutorial[open] > summary::after { content: "\2212"; }
+  .triage-tutorial > ul {
+    margin: 0.5rem 0 0.2rem;
+    padding-left: 1.2rem;
+    line-height: 1.5;
+  }
+  .triage-tutorial > ul li { margin-bottom: 0.25rem; }
+  .triage-choice-btn {
+    min-height: 48px;
+    min-width: 120px;
+    padding: 0.65rem 1.4rem;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .triage-arrow { text-align: center; font-size: 19px; color: var(--color-accent); line-height: 1.25; margin: 0.25rem 0; font-weight: 700; }
 </style>
 
 {{ if .FlashErr }}
@@ -100,7 +168,7 @@
     </div>
   </div>
   <div id="triage-tree-btns" style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.85rem;"></div>
-  <div id="triage-flow-canvas" style="display:flex;flex-direction:column;gap:0.25rem;max-width:720px;margin:0 auto;"></div>
+  <div id="triage-flow-canvas" style="display:flex;flex-direction:column;gap:0.35rem;max-width:780px;margin:0 auto;"></div>
   <div style="text-align:center;margin-top:0.85rem;">
     <button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;" onclick="resetTriageFlow()">Restart Flow Map</button>
   </div>
@@ -203,6 +271,213 @@
 
 <script>
 (function() {
+  var TUTORIALS = {
+    tourniquet: {
+      title: 'How to Apply a Tourniquet',
+      steps: [
+        'Place the band 2–3 inches (5–7 cm) above the wound, between the wound and the heart—never over a knee, elbow, or pocket contents.',
+        'Pull the strap tight through the buckle until slack is completely gone before twisting.',
+        'Twist the windlass rod until bright-red bleeding stops and the pulse below disappears (usually 2–4 turns).',
+        'Lock the windlass in the clip, secure the time strap, and write the exact application time on the strap or forehead.'
+      ]
+    },
+    woundpack: {
+      title: 'How to Pack a Wound & Hold Direct Pressure',
+      steps: [
+        'Expose the wound and locate the deepest bleeding vessel or cavity.',
+        'Push rolled gauze or clean cloth firmly down into the cavity with your fingers while maintaining constant downward pressure.',
+        'Keep stuffing gauze layer by layer until the cavity is tightly filled and mounded slightly above skin level.',
+        'Press down hard with both hands (body weight straight down) for at least 3 minutes without peeking, then wrap snugly.'
+      ]
+    },
+    shock_pos: {
+      title: 'How to Position for Shock',
+      steps: [
+        'Lay the person flat on their back on an insulated pad, jacket, or cardboard off the cold ground.',
+        'Keep their head flat; only slightly raise the legs (6–12 in) if there is NO leg, pelvic, head, or spinal injury.',
+        'Cover the body with a blanket or tarp to preserve core heat without overheating.'
+      ]
+    },
+    airway_open: {
+      title: 'How to Open the Airway (Head-Tilt vs Jaw-Thrust)',
+      steps: [
+        'Head-tilt chin-lift (no spinal injury): place one hand on the forehead to tilt the head gently back, and two fingers under the bony chin to lift it upward.',
+        'Jaw-thrust (suspected neck/spine injury): kneel above the head, rest thumbs on cheekbones, and hook fingers behind the jaw angles to lift the lower jaw straight upward without tilting the neck.',
+        'Look at the chest, listen at the mouth, and feel for air for no more than 10 seconds.'
+      ]
+    },
+    recovery: {
+      title: 'How to Place Someone in the Recovery Position',
+      steps: [
+        'Kneel beside the person and place the arm nearest you at a right angle to their body, palm up.',
+        'Bring their far hand across their chest and hold the back of that hand against the cheek nearest you.',
+        'Pull their far knee up until the foot is flat on the ground, then gently roll them toward you by pulling that bent knee.',
+        'Tilt the head slightly back and downward so saliva or vomit drains out of the mouth instead of into the airway.'
+      ]
+    },
+    cpr: {
+      title: 'How to Perform CPR & Use an AED',
+      steps: [
+        'Kneel beside the chest on a firm flat surface. Place the heel of one hand on the center of the breastbone (lower half), put your other hand on top, and interlock fingers.',
+        'Lock your elbows and use your upper body weight to push straight down at least 2 inches (5 cm) at 100–120 beats/min (tap CPR 110 BPM above). Let the chest rise all the way back up after every push.',
+        'If trained and willing for breaths: after 30 compressions, tilt head/lift chin, pinch the nose, seal your mouth over theirs, and give 2 breaths (1 second each, just enough to see the chest rise).',
+        'AED: turn it on immediately, peel and stick pads onto bare dry skin (upper right chest + lower left side), and follow the voice prompts—stand clear when analyzing or shocking.'
+      ]
+    },
+    choking_adult: {
+      title: 'How to Give Back Blows & Abdominal/Chest Thrusts',
+      steps: [
+        'Back blows: stand slightly behind and to the side, support their chest with one hand, lean them forward at the waist, and strike firmly 5 times between the shoulder blades with the heel of your other hand.',
+        'Abdominal thrusts: stand behind them, wrap arms around waist, make a thumb-side-in fist just above the belly button (below the ribcage), grab the fist with your other hand, and pull sharply inward and upward 5 times.',
+        'Chest thrusts (if pregnant or you cannot reach around the waist): place your fist on the center of the breastbone and pull straight back 5 times.'
+      ]
+    },
+    choking_infant: {
+      title: 'How to Help a Choking Infant (< 1 Year)',
+      steps: [
+        'Sit or kneel and rest the infant face-down along your forearm on your thigh, holding the jaw/cheekbone with your hand (never squeeze the throat) so the head is lower than the chest.',
+        'Give 5 firm back blows between the shoulder blades with the heel of your free hand.',
+        'Sandwich the infant between your forearms, flip face-up supporting the head/neck, and give 5 chest compressions (2 fingers in the center of the chest just below the nipple line, ~1.5 inches deep).'
+      ]
+    },
+    epipen: {
+      title: 'How to Use an Epinephrine Auto-Injector',
+      steps: [
+        'Hold the injector in your fist with the orange/needle tip pointing down—never put your thumb over either end.',
+        'Pull off the blue/safety cap straight off.',
+        'Swing and press the orange tip firmly against the outer mid-thigh (through pants if needed) until it clicks, and hold steadily for 3–10 seconds per device label.',
+        'Remove straight out and gently massage the spot for 10 seconds if advised by the device instructions.'
+      ]
+    },
+    narcan: {
+      title: 'How to Give Nasal Naloxone (Narcan)',
+      steps: [
+        'Peel back the package tab and hold the nasal spray with your thumb on the bottom plunger and two fingers straddling the nozzle.',
+        'Do NOT prime or test-spray (each device holds a single dose).',
+        'Tilt the head slightly back, insert the nozzle tip gently into one nostril until your fingers touch the bottom of the nose, and press the plunger firmly.'
+      ]
+    },
+    water_rescue: {
+      title: 'How to Do a Safe Reach/Throw Water Rescue',
+      steps: [
+        'Stay on shore/deck—never swim out to a panicking person without rescue training and flotation, as they can pull you under.',
+        'Reach: lie flat on your stomach to avoid being pulled in and extend a pole, oar, branch, or jacket.',
+        'Throw: toss a buoyant cooler, life ring, or rope/jug tied to a line just past the person so they can grab it.'
+      ]
+    },
+    befast: {
+      title: 'How to Check BE-FAST for Stroke',
+      steps: [
+        'B — Balance: sudden loss of balance, coordination, or dizziness.',
+        'E — Eyes: sudden blurred, double, or lost vision in one or both eyes.',
+        'F — Face: ask them to smile; check if one side of the face droops.',
+        'A — Arms: ask them to raise both arms; check if one arm drifts downward.',
+        'S — Speech: ask them to repeat a simple phrase; listen for slurred or strange words.',
+        'T — Time: note the exact time they were last completely normal and call 911 immediately.'
+      ]
+    },
+    seizure_aid: {
+      title: 'How to Protect Someone During a Seizure',
+      steps: [
+        'Check the clock/phone right away to time how long convulsions last.',
+        'Slide furniture, rocks, or sharp objects out of reach and slip a folded jacket or pillow under their head.',
+        'Unbutton tight collars or loosen neckwear; remove eyeglasses.',
+        'Never restrain their limbs and never force anything between their teeth.'
+      ]
+    },
+    glucose15: {
+      title: 'How to Use the 15-15 Rule for Low Blood Sugar',
+      steps: [
+        'Confirm the person is awake and able to swallow safely.',
+        'Give 15 g of fast-acting carbs (no fat/protein, which slow absorption): 4 oz (1/2 cup) fruit juice or regular soda, 3–4 glucose tablets, or 1 tbsp honey/sugar.',
+        'Wait 15 minutes and recheck blood sugar/symptoms; repeat 15 g once if still < 70 mg/dL.',
+        'Once normal, give a small carb + protein snack (e.g., crackers with peanut butter) if the next meal is over an hour away.'
+      ]
+    },
+    burn_cool: {
+      title: 'How to Cool & Cover a Burn',
+      steps: [
+        'Run cool (not ice-cold) tap or clean water over the burn for 10–20 minutes (20+ minutes for chemical burns).',
+        'Before swelling sets in, gently remove rings, watches, belts, and loose clothing—leave fabric that is melted/stuck to skin.',
+        'Cover loosely with clean plastic cling wrap (laid flat, not wrapped tight) or sterile non-stick gauze; never apply ice, butter, ointments, or toothpaste.'
+      ]
+    },
+    spinal_hold: {
+      title: 'How to Stabilize Head & Neck (Manual In-Line)',
+      steps: [
+        'Kneel behind or beside the head and place your hands gently on both sides of the head/ears, resting your elbows on the ground or your knees.',
+        'Hold the head still in the exact alignment you found it—do not pull or twist the neck.',
+        'Tell the person not to nod or turn their head when answering questions.'
+      ]
+    },
+    splint: {
+      title: 'How to Splint an Injured Limb',
+      steps: [
+        'Immobilize the limb in the exact position found—pad hollow gaps with rolled cloth or towels so it does not shift.',
+        'Use rigid support (boards, trekking poles, rolled magazine/cardboard) long enough to immobilize the joints BOTH above and below the break.',
+        'Tie snug bandages above and below the injury (never directly over an open wound or break), and check fingers/toes after tying for warmth, color, and feeling.'
+      ]
+    },
+    eye_flush: {
+      title: 'How to Flush a Chemical or Speck from the Eye',
+      steps: [
+        'Tilt the head so the injured eye is lower than the uninjured eye (prevents chemical runoff from washing into the good eye).',
+        'Hold the upper and lower eyelids gently open with clean fingers and pour a steady stream of lukewarm clean water or saline from the inner corner toward the outer corner.',
+        'Continue flushing for a full 15–20 minutes for chemical splashes while arranging emergency transport.'
+      ]
+    },
+    eye_shield: {
+      title: 'How to Shield an Embedded Eye Object',
+      steps: [
+        'Take a rigid paper/foam cup or cut the bottom off a clean cup to fit over the eye socket.',
+        'Rest the rim strictly on the bony brow and cheekbone around the eye—never touch the eyeball or press on the object.',
+        'Tape the cup lightly in place across the forehead and cheek, and cover the uninjured eye if needed to reduce eye movement.'
+      ]
+    },
+    hypo_wrap: {
+      title: 'How to Build a Hypothermia Wrap ("Burrito Wrap")',
+      steps: [
+        'Lay a waterproof tarp or plastic sheet down over an insulated sleeping pad or thick blankets.',
+        'Layer dry wool/fleece blankets or an open sleeping bag on top, then gently place the person horizontally inside.',
+        'Place warm (test on your wrist first—never hot) water bottles or heat packs wrapped in cloth ONLY at armpits, chest, neck, and groin.',
+        'Fold the blankets and outer tarp snugly around the body and head (leaving the face open) to trap heat and block wind/moisture.'
+      ]
+    },
+    frostbite_thaw: {
+      title: 'How to Safely Rewarm Frostbite',
+      steps: [
+        'Only start thawing if you can guarantee the area will NOT freeze again.',
+        'Fill a basin with warm water tested at 100°F–108°F (38°C–42°C)—comfortably warm to an uninjured wrist or elbow, never hot.',
+        'Submerge the frostbitten part for 20–30 minutes, adding warm water as it cools, until skin turns soft and pink/red.',
+        'Pat dry gently without rubbing, tuck sterile dry gauze between thawed fingers/toes, and elevate.'
+      ]
+    },
+    heat_cool: {
+      title: 'How to Rapidly Cool Heatstroke & Mix ORS',
+      steps: [
+        'Heatstroke cooling: strip outer layers, place in cold water tub up to the neck if available, OR continuously pour cold water over the body while fanning hard and placing ice/cold wet towels on neck, armpits, and groin.',
+        'Stop aggressive cold immersion once shivering starts or alertness returns.',
+        'WHO Oral Rehydration Solution (for alert heat exhaustion): stir 6 level teaspoons of sugar + 1/2 level teaspoon of salt into 1 liter (about 4.2 cups) of clean drinking water until dissolved.'
+      ]
+    },
+    tick_remove: {
+      title: 'How to Remove an Embedded Tick',
+      steps: [
+        'Use fine-tipped tweezers to grasp the tick right against the skin surface (by the head/mouthparts, not the swollen belly).',
+        'Pull straight upward with slow, steady, even pressure—do not twist, jerk, or crush it.',
+        'Never apply petroleum jelly, nail polish, or a hot match (these make the tick regurgitate into the bite).',
+        'Clean the bite and your hands with rubbing alcohol or soap and water.'
+      ]
+    },
+    stinger_scrape: {
+      title: 'How to Remove a Bee Stinger',
+      steps: [
+        'Do NOT squeeze the stinger with tweezers or fingers—squeezing the venom sac pushes more venom in.',
+        'Press the flat edge of a credit card, ID, or fingernail against the skin and scrape sideways across the stinger to flick it out.',
+        'Wash with soap and water and apply a cloth-wrapped cold pack for 10–15 minutes.'
+      ]
+    }
+  };
   var QUICK_KEYS = ['bleeding', 'airway', 'choking', 'anaphylaxis', 'overdose'];
   var TREES = {
     bleeding: {
@@ -212,11 +487,11 @@
       nodes: {
         b1: { q: 'Is blood spurting, pooling on the ground, or soaking through clothing?', yes: 'b2', no: 'b5', danger: true },
         b2: { q: 'Is the bleeding on an arm or leg?', yes: 'b3', no: 'b4', action: 'Expose the wound directly so you can see the exact bleeding point.' },
-        b3: { action: 'Place a tourniquet 2–3 inches above the wound (never over a joint). Tighten until bright-red bleeding stops completely. Press Tourniquet Timer above and write the exact time on skin or tape. Do not loosen it. (Disclaimer: Tightening causes severe pain and prolonged use risks limb tissue or nerve damage, but stopping fatal bleeding comes first.)', next: 'b6', danger: true },
-        b4: { action: 'Torso, neck, shoulder, or groin wound (cannot use a tourniquet): pack gauze or clean cloth tightly into the wound cavity and hold steady, firm direct pressure with both hands for at least 3 minutes. Wrap tightly with a pressure bandage. (Disclaimer: Wound packing is very painful; wear gloves or a barrier if available to reduce bloodborne exposure.)', next: 'b6', danger: true },
-        b5: { action: 'Press firmly directly over the wound with clean gauze or cloth for 5–10 continuous minutes. Wrap with a snug bandage. If blood soaks through, add more gauze on top—do not remove the first layer.', next: 'b6' },
+        b3: { action: 'Place a tourniquet 2–3 inches above the wound (never over a joint). Tighten until bright-red bleeding stops completely. Press Tourniquet Timer above and write the exact time on skin or tape. Do not loosen it. (Disclaimer: Tightening causes severe pain and prolonged use risks limb tissue or nerve damage, but stopping fatal bleeding comes first.)', next: 'b6', danger: true, tut: ['tourniquet'] },
+        b4: { action: 'Torso, neck, shoulder, or groin wound (cannot use a tourniquet): pack gauze or clean cloth tightly into the wound cavity and hold steady, firm direct pressure with both hands for at least 3 minutes. Wrap tightly with a pressure bandage. (Disclaimer: Wound packing is very painful; wear gloves or a barrier if available to reduce bloodborne exposure.)', next: 'b6', danger: true, tut: ['woundpack'] },
+        b5: { action: 'Press firmly directly over the wound with clean gauze or cloth for 5–10 continuous minutes. Wrap with a snug bandage. If blood soaks through, add more gauze on top—do not remove the first layer.', next: 'b6', tut: ['woundpack'] },
         b6: { q: 'Are there signs of shock (pale/cool clammy skin, rapid breathing, weakness, confusion, shivering)?', yes: 'b7', no: 'b8' },
-        b7: { action: 'Lay the person flat, place insulation under them off the cold ground, and cover them with a blanket. Do NOT give food or water by mouth. Call 911 / evacuate immediately.', danger: true },
+        b7: { action: 'Lay the person flat, place insulation under them off the cold ground, and cover them with a blanket. Do NOT give food or water by mouth. Call 911 / evacuate immediately.', danger: true, tut: ['shock_pos'] },
         b8: { action: 'Recheck bleeding site, breathing, and alertness every 5 minutes. Keep the person warm and still until medical care takes over.' }
       }
     },
@@ -227,9 +502,9 @@
       nodes: {
         a1: { q: 'Is the scene safe? Tap both shoulders firmly and shout—does the person respond?', yes: 'a2', no: 'a3' },
         a2: { action: 'Responsive: ask what hurts, check for bleeding or breathing trouble, keep them in a comfortable position, and stay with them.' },
-        a3: { action: 'Call 911 and send someone for an AED immediately. (Disclaimer: If spinal injury is suspected, moving the neck risks worsening paralysis—only move or tilt if needed to save their life.)', q: 'Tilt head back and lift chin (use jaw-thrust without tilting neck if spinal injury is suspected). Are they breathing normally within 10 seconds? (Occasional gasping is NOT normal breathing.)', yes: 'a4', no: 'a5', danger: true },
-        a4: { action: 'Roll onto their side into the Recovery Position (top knee bent forward for stability, head tilted slightly down so fluid drains). Check breathing every minute.' },
-        a5: { action: 'Place the person flat on a firm surface. Push hard and fast in the center of the chest: at least 2 inches deep at 100–120 compressions/min (use CPR 110 BPM above), letting the chest fully recoil between pushes. Give 30 compressions then 2 breaths—or continuous Hands-Only CPR if untrained. Apply an AED the moment one arrives. (Disclaimer: Ribs or cartilage may crack or break during effective CPR—do not stop compressions.)', next: 'a6', danger: true },
+        a3: { action: 'Call 911 and send someone for an AED immediately. (Disclaimer: If spinal injury is suspected, moving the neck risks worsening paralysis—only move or tilt if needed to save their life.)', q: 'Tilt head back and lift chin (use jaw-thrust without tilting neck if spinal injury is suspected). Are they breathing normally within 10 seconds? (Occasional gasping is NOT normal breathing.)', yes: 'a4', no: 'a5', danger: true, tut: ['airway_open'] },
+        a4: { action: 'Roll onto their side into the Recovery Position (top knee bent forward for stability, head tilted slightly down so fluid drains). Check breathing every minute.', tut: ['recovery'] },
+        a5: { action: 'Place the person flat on a firm surface. Push hard and fast in the center of the chest: at least 2 inches deep at 100–120 compressions/min (use CPR 110 BPM above), letting the chest fully recoil between pushes. Give 30 compressions then 2 breaths—or continuous Hands-Only CPR if untrained. Apply an AED the moment one arrives. (Disclaimer: Ribs or cartilage may crack or break during effective CPR—do not stop compressions.)', next: 'a6', danger: true, tut: ['cpr'] },
         a6: { q: 'Has normal breathing returned, or has EMS taken over?', yes: 'a4', no: 'a5' }
       }
     },
@@ -242,10 +517,10 @@
         c2: { q: 'Can the adult or child speak, cry, or cough forcefully?', yes: 'c3', no: 'c4' },
         c3: { action: 'Partial blockage: stay beside them and tell them to keep coughing forcefully. Do NOT hit their back or do abdominal thrusts while they can still cough.' },
         c4: { q: 'Are they still conscious and standing/sitting?', yes: 'c5', no: 'c8', danger: true },
-        c5: { action: 'Alternate 5 back blows and 5 thrusts: (1) Lean them forward and deliver 5 firm blows between the shoulder blades with the heel of your hand. (2) Stand behind them, place a fist just above the belly button, grasp it, and give 5 quick inward-and-upward thrusts. (If visibly pregnant or arms cannot reach around waist, do 5 chest thrusts on the center of the breastbone instead.) (Disclaimer: Forceful thrusts can bruise or injure ribs and internal organs—continue until cleared and seek medical evaluation afterward.)', q: 'Did the object clear and can they breathe now?', yes: 'c9', no: 'c4', danger: true },
+        c5: { action: 'Alternate 5 back blows and 5 thrusts: (1) Lean them forward and deliver 5 firm blows between the shoulder blades with the heel of your hand. (2) Stand behind them, place a fist just above the belly button, grasp it, and give 5 quick inward-and-upward thrusts. (If visibly pregnant or arms cannot reach around waist, do 5 chest thrusts on the center of the breastbone instead.) (Disclaimer: Forceful thrusts can bruise or injure ribs and internal organs—continue until cleared and seek medical evaluation afterward.)', q: 'Did the object clear and can they breathe now?', yes: 'c9', no: 'c4', danger: true, tut: ['choking_adult'] },
         c6: { q: 'Is the infant still conscious (silent cry, cannot cough/breathe)?', yes: 'c7', no: 'c8', danger: true },
-        c7: { action: 'Hold the infant face-down along your forearm with head lower than chest, supporting the jaw (not the throat). Give 5 firm back blows between shoulder blades. Flip face-up supporting the head and give 5 chest compressions (2 fingers just below the nipple line, 1.5 inches deep). Never do abdominal thrusts on an infant. (Disclaimer: Chest compressions can bruise or crack ribs—continue until the airway clears.)', q: 'Did the object clear?', yes: 'c9', no: 'c6', danger: true },
-        c8: { action: 'Lower gently onto a firm flat surface, call 911, and start CPR immediately (30 compressions : 2 breaths). Before giving breaths, look inside the mouth and remove the object ONLY if you clearly see it—never do blind finger sweeps. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true },
+        c7: { action: 'Hold the infant face-down along your forearm with head lower than chest, supporting the jaw (not the throat). Give 5 firm back blows between shoulder blades. Flip face-up supporting the head and give 5 chest compressions (2 fingers just below the nipple line, 1.5 inches deep). Never do abdominal thrusts on an infant. (Disclaimer: Chest compressions can bruise or crack ribs—continue until the airway clears.)', q: 'Did the object clear?', yes: 'c9', no: 'c6', danger: true, tut: ['choking_infant'] },
+        c8: { action: 'Lower gently onto a firm flat surface, call 911, and start CPR immediately (30 compressions : 2 breaths). Before giving breaths, look inside the mouth and remove the object ONLY if you clearly see it—never do blind finger sweeps. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true, tut: ['cpr'] },
         c9: { action: 'Have them rest and seek medical evaluation—abdominal/chest thrusts can cause internal injury and persistent throat irritation.' }
       }
     },
@@ -255,9 +530,9 @@
       start: 'an1',
       nodes: {
         an1: { q: 'Are there severe symptoms: throat/tongue/lip swelling, wheezing or trouble breathing, hives across the body, dizziness/fainting, or vomiting after exposure?', yes: 'an2', no: 'an5', danger: true },
-        an2: { action: 'Call 911 immediately. Inject epinephrine (auto-injector) firmly into the outer mid-thigh (through clothing if needed) and hold for the device count (3–10 sec). Note the exact time given. (Disclaimer: Keep fingers away from the needle tip to avoid accidental self-injection into your thumb or hand; temporary rapid heartbeat or shaking is normal.)', next: 'an3', danger: true },
+        an2: { action: 'Call 911 immediately. Inject epinephrine (auto-injector) firmly into the outer mid-thigh (through clothing if needed) and hold for the device count (3–10 sec). Note the exact time given. (Disclaimer: Keep fingers away from the needle tip to avoid accidental self-injection into your thumb or hand; temporary rapid heartbeat or shaking is normal.)', next: 'an3', danger: true, tut: ['epipen'] },
         an3: { action: 'Have the person lie flat with legs elevated—UNLESS they are vomiting or struggling to breathe (then let them sit upright or lie on their side). Never let them suddenly stand or walk.', q: 'Are severe symptoms still present or worsening after 5–15 minutes?', yes: 'an4', no: 'an6', danger: true },
-        an4: { action: 'Give a second epinephrine dose in the opposite outer thigh if available (keep fingers off the needle tip to avoid self-injection). If unresponsive and not breathing normally, start CPR immediately. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true },
+        an4: { action: 'Give a second epinephrine dose in the opposite outer thigh if available (keep fingers off the needle tip to avoid self-injection). If unresponsive and not breathing normally, start CPR immediately. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true, tut: ['epipen', 'cpr'] },
         an5: { action: 'Mild localized reaction (minor itching or small rash with normal breathing/voice): remove trigger, wash skin, apply cool compress. Monitor closely for 2+ hours—escalate immediately if breathing, voice, or swallowing changes.' },
         an6: { action: 'Go to the emergency department even if symptoms fully resolve—a second rebound wave (biphasic anaphylaxis) can happen hours later.' }
       }
@@ -268,11 +543,11 @@
       start: 'od1',
       nodes: {
         od1: { q: 'Is the person unresponsive (does not wake to shouting + firm knuckle rub on center of chest) with slow/stopped breathing, gurgling, pinpoint pupils, or blue/gray lips?', yes: 'od2', no: 'od6', danger: true },
-        od2: { action: 'Call 911 immediately. Give naloxone (Narcan) right away: insert nozzle into one nostril and press plunger firmly (or inject IM into outer thigh/upper arm).', next: 'od3', danger: true },
+        od2: { action: 'Call 911 immediately. Give naloxone (Narcan) right away: insert nozzle into one nostril and press plunger firmly (or inject IM into outer thigh/upper arm).', next: 'od3', danger: true, tut: ['narcan'] },
         od3: { q: 'Are they breathing normally right now?', yes: 'od5', no: 'od4', danger: true },
-        od4: { action: 'Tilt head back, lift chin, and begin CPR (30 compressions : 2 rescue breaths; rescue breaths are critical in opioid overdose because the brain lacks oxygen). (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', q: 'Did they wake up or resume normal breathing after 2–3 minutes?', yes: 'od5', no: 'od7', danger: true },
-        od7: { action: 'Give a SECOND dose of naloxone in the other nostril and continue CPR/rescue breathing every 2–3 minutes until they breathe normally or EMS arrives. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true },
-        od5: { action: 'Place in the Recovery Position (on their side). Stay with them until EMS arrives—naloxone wears off in 30–90 minutes and overdose breathing arrest can return.', danger: true },
+        od4: { action: 'Tilt head back, lift chin, and begin CPR (30 compressions : 2 rescue breaths; rescue breaths are critical in opioid overdose because the brain lacks oxygen). (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', q: 'Did they wake up or resume normal breathing after 2–3 minutes?', yes: 'od5', no: 'od7', danger: true, tut: ['airway_open', 'cpr'] },
+        od7: { action: 'Give a SECOND dose of naloxone in the other nostril and continue CPR/rescue breathing every 2–3 minutes until they breathe normally or EMS arrives. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true, tut: ['narcan', 'cpr'] },
+        od5: { action: 'Place in the Recovery Position (on their side). Stay with them until EMS arrives—naloxone wears off in 30–90 minutes and overdose breathing arrest can return.', danger: true, tut: ['recovery'] },
         od6: { action: 'Stay with the person, keep them awake and upright, monitor breathing closely, and call 911 immediately if drowsiness or slowed breathing develops.' }
       }
     },
@@ -281,9 +556,9 @@
       source: 'American Red Cross; American Heart Association (AHA)',
       start: 'dr1',
       nodes: {
-        dr1: { action: 'Do NOT enter dangerous water without flotation/training—Reach or Throw a buoyant object first. Once safely out of the water, lay the person flat on a firm surface and call 911.', q: 'Are they breathing normally?', yes: 'dr2', no: 'dr3', danger: true },
-        dr2: { action: 'Place in the Recovery Position (on their side) in case they vomit water. Remove wet clothes, wrap in dry blankets to prevent hypothermia, and get hospital evaluation—delayed lung injury can appear hours later.' },
-        dr3: { action: 'Start full CPR with rescue breaths immediately (30 chest compressions : 2 breaths, 100–120 BPM). Rescue breaths are essential for drowning victims. Do NOT try to push water out of the stomach—if they vomit, roll to side, clear mouth, and resume CPR. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', next: 'dr4', danger: true },
+        dr1: { action: 'Do NOT enter dangerous water without flotation/training—Reach or Throw a buoyant object first. Once safely out of the water, lay the person flat on a firm surface and call 911.', q: 'Are they breathing normally?', yes: 'dr2', no: 'dr3', danger: true, tut: ['water_rescue'] },
+        dr2: { action: 'Place in the Recovery Position (on their side) in case they vomit water. Remove wet clothes, wrap in dry blankets to prevent hypothermia, and get hospital evaluation—delayed lung injury can appear hours later.', tut: ['recovery'] },
+        dr3: { action: 'Start full CPR with rescue breaths immediately (30 chest compressions : 2 breaths, 100–120 BPM). Rescue breaths are essential for drowning victims. Do NOT try to push water out of the stomach—if they vomit, roll to side, clear mouth, and resume CPR. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', next: 'dr4', danger: true, tut: ['cpr'] },
         dr4: { q: 'Did normal breathing return?', yes: 'dr2', no: 'dr3' }
       }
     },
@@ -292,7 +567,7 @@
       source: 'American Heart Association / American Stroke Association; Mayo Clinic',
       start: 'st1',
       nodes: {
-        st1: { q: 'Check BE-FAST: sudden Balance loss, Eye vision change, Face droop on one side, Arm drift/weakness, or Slurred/confused Speech?', yes: 'st2', no: 'st4', danger: true },
+        st1: { q: 'Check BE-FAST: sudden Balance loss, Eye vision change, Face droop on one side, Arm drift/weakness, or Slurred/confused Speech?', yes: 'st2', no: 'st4', danger: true, tut: ['befast'] },
         st2: { action: 'Call 911 immediately—do NOT wait to see if symptoms fade and do NOT let the person drive. Write down the EXACT time they were last seen completely normal (clot-busting treatment depends on this timestamp).', next: 'st3', danger: true },
         st3: { action: 'Have them lie down with head and shoulders slightly propped up (or on their side if vomiting/drowsy). Do NOT give aspirin, food, or water (a bleeding stroke worsens with aspirin, and swallowing may be impaired). Monitor breathing until EMS arrives.', danger: true },
         st4: { action: 'If there is a sudden severe "thunderclap" headache, numbness on one side, or confusion, still call 911 immediately. Otherwise monitor closely and seek prompt medical evaluation.' }
@@ -307,7 +582,7 @@
         ha2: { action: 'Call 911 immediately—never drive yourself. Have the person stop all exertion, sit or lie comfortably, and loosen tight clothing.', q: 'Are they awake, alert, NOT allergic to aspirin, and with no active bleeding or stroke symptoms?', yes: 'ha3', no: 'ha4', danger: true },
         ha3: { action: 'If recommended by 911 dispatch or a clinician (or in off-grid isolation with no allergy/bleeding risk), have them chew 1 regular (325 mg) or 4 baby (81 mg) non-coated aspirin. If they carry prescribed nitroglycerin, help them take it as directed.', next: 'ha4' },
         ha4: { q: 'Has the person collapsed and stopped breathing normally?', yes: 'ha6', no: 'ha7', danger: true },
-        ha6: { action: 'Start Hands-Only CPR immediately (hard and fast center of chest, 100–120 BPM) and use an AED as soon as available. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true },
+        ha6: { action: 'Start Hands-Only CPR immediately (hard and fast center of chest, 100–120 BPM) and use an AED as soon as available. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true, tut: ['cpr'] },
         ha7: { action: 'Keep the person calm, seated, and still until EMS arrives. Do not leave them alone.' },
         ha5: { action: 'Have them rest and monitor closely. If pain persists beyond a few minutes, worsens with exertion, or causes dizziness/sweating, call 911.' }
       }
@@ -317,8 +592,8 @@
       source: 'CDC; Mayo Clinic',
       start: 'sz1',
       nodes: {
-        sz1: { action: 'Start timing the seizure. Clear hard or sharp objects away and place a folded jacket or soft pad under their head. Loosen tight neckwear. Do NOT hold them down and NEVER put anything in their mouth.', next: 'sz2' },
-        sz2: { action: 'As soon as safe, gently roll them onto their side (Recovery Position) to keep saliva/vomit from blocking the airway.', q: 'Did the seizure last over 5 minutes, repeat back-to-back, cause injury/breathing trouble, or is it their first seizure / pregnancy / diabetes?', yes: 'sz3', no: 'sz4', danger: true },
+        sz1: { action: 'Start timing the seizure. Clear hard or sharp objects away and place a folded jacket or soft pad under their head. Loosen tight neckwear. Do NOT hold them down and NEVER put anything in their mouth.', next: 'sz2', tut: ['seizure_aid'] },
+        sz2: { action: 'As soon as safe, gently roll them onto their side (Recovery Position) to keep saliva/vomit from blocking the airway.', q: 'Did the seizure last over 5 minutes, repeat back-to-back, cause injury/breathing trouble, or is it their first seizure / pregnancy / diabetes?', yes: 'sz3', no: 'sz4', danger: true, tut: ['recovery'] },
         sz3: { action: 'Call 911 immediately. Keep the airway clear on their side and be ready to start CPR if they stop breathing after convulsions end.', danger: true },
         sz4: { action: 'Stay calmly with them until fully awake and oriented (confusion for 10–20 minutes afterward is common). Do not offer food, water, or pills until fully alert.' }
       }
@@ -329,9 +604,9 @@
       start: 'db1',
       nodes: {
         db1: { q: 'Is the person unconscious, having a seizure, or unable to safely swallow?', yes: 'db2', no: 'db3', danger: true },
-        db2: { action: 'Call 911 immediately. Do NOT put food, drink, or glucose gel into an unconscious person\'s mouth. If prescribed emergency glucagon (nasal or injection) is available, give it per instructions and place them in the Recovery Position.', danger: true },
+        db2: { action: 'Call 911 immediately. Do NOT put food, drink, or glucose gel into an unconscious person\'s mouth. If prescribed emergency glucagon (nasal or injection) is available, give it per instructions and place them in the Recovery Position.', danger: true, tut: ['recovery'] },
         db3: { q: 'Are there signs of LOW blood sugar (shakiness, sweating, pale/clammy skin, sudden confusion, irritability, or meter < 70 mg/dL)?', yes: 'db4', no: 'db5' },
-        db4: { action: 'Follow the 15-15 Rule: give 15 grams of fast-acting sugar (4 oz fruit juice or regular soda, 3–4 glucose tablets, or 1 tbsp sugar/honey). Wait 15 minutes and recheck. Repeat once if still low or symptomatic; once recovered, give a protein/carb snack.', q: 'Did symptoms fail to improve after 15–30 minutes?', yes: 'db2', no: 'db6' },
+        db4: { action: 'Follow the 15-15 Rule: give 15 grams of fast-acting sugar (4 oz fruit juice or regular soda, 3–4 glucose tablets, or 1 tbsp sugar/honey). Wait 15 minutes and recheck. Repeat once if still low or symptomatic; once recovered, give a protein/carb snack.', q: 'Did symptoms fail to improve after 15–30 minutes?', yes: 'db2', no: 'db6', tut: ['glucose15'] },
         db5: { action: 'Possible HIGH blood sugar (extreme thirst, frequent urination, nausea/vomiting, fruity breath, rapid deep breathing, meter > 250 mg/dL): give plain water if able to keep fluids down, do NOT give extra insulin without their medical plan, and seek urgent medical care (DKA risk).', danger: true },
         db6: { action: 'Rest and monitor blood sugar over the next few hours so a repeat drop is caught early.' }
       }
@@ -344,7 +619,7 @@
         ps1: { q: 'Was the exposure inhaled gas/fumes (generator exhaust, indoor heater, carbon monoxide, chlorine/bleach fumes)?', yes: 'ps2', no: 'ps3', danger: true },
         ps2: { action: 'Move everyone to fresh outdoor air immediately (do not enter an enclosed space with fumes without rescue gear). Call 911—carbon monoxide victims require medical pure oxygen even if headache/dizziness improves outside.', danger: true },
         ps3: { q: 'Is the person unconscious, seizing, struggling to breathe, or showing chemical burns around the mouth?', yes: 'ps4', no: 'ps5', danger: true },
-        ps4: { action: 'Call 911 immediately. Place on their side if unconscious and breathing; start CPR if not breathing. Bring the chemical container/pill bottle to EMS. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true },
+        ps4: { action: 'Call 911 immediately. Place on their side if unconscious and breathing; start CPR if not breathing. Bring the chemical container/pill bottle to EMS. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true, tut: ['recovery', 'cpr'] },
         ps5: { action: 'Swallowed poison (alert person): call Poison Control (1-800-222-1222 in the US) or medical care with the exact container label. Do NOT induce vomiting and do NOT give milk, water, or activated charcoal unless specifically instructed by Poison Control. Rinse skin/eyes for 15–20 minutes if splashed.' }
       }
     },
@@ -354,10 +629,10 @@
       start: 'bn1',
       nodes: {
         bn1: { q: 'Is it a chemical burn (acid, lye/alkali, bleach, battery acid, fuel)?', yes: 'bn2', no: 'bn3' },
-        bn2: { action: 'Brush off any dry powder with a gloved hand or cloth first. Remove contaminated clothing and jewelry, then flush continuously with clean cool running water for at least 20 minutes. (Disclaimer: Protect your own skin and eyes from dry chemical powder or contaminated splash water.)', next: 'bn5', danger: true },
-        bn3: { action: 'Hold the burn under cool (not ice-cold) running water for 10–20 minutes. Remove rings, watches, and tight clothing before swelling starts—never peel clothing stuck to burned skin.', next: 'bn4' },
+        bn2: { action: 'Brush off any dry powder with a gloved hand or cloth first. Remove contaminated clothing and jewelry, then flush continuously with clean cool running water for at least 20 minutes. (Disclaimer: Protect your own skin and eyes from dry chemical powder or contaminated splash water.)', next: 'bn5', danger: true, tut: ['burn_cool'] },
+        bn3: { action: 'Hold the burn under cool (not ice-cold) running water for 10–20 minutes. Remove rings, watches, and tight clothing before swelling starts—never peel clothing stuck to burned skin.', next: 'bn4', tut: ['burn_cool'] },
         bn4: { q: 'Is the burn electrical, on the face/airway/hands/feet/groin, circling a limb/chest, charred/white, or larger than 3 inches / 10% body area?', yes: 'bn5', no: 'bn6', danger: true },
-        bn5: { action: 'Emergency burn: cover loosely with clean cling wrap or sterile non-stick gauze (never wrap tightly around a limb). Keep the rest of the body warm to prevent hypothermia and seek immediate emergency care.', danger: true },
+        bn5: { action: 'Emergency burn: cover loosely with clean cling wrap or sterile non-stick gauze (never wrap tightly around a limb). Keep the rest of the body warm to prevent hypothermia and seek immediate emergency care.', danger: true, tut: ['burn_cool'] },
         bn6: { action: 'Minor burn: do NOT pop blisters and never apply ice, butter, oil, or toothpaste. Cover loosely with clean dry non-stick gauze and watch for spreading redness, pus, or fever.' }
       }
     },
@@ -367,10 +642,10 @@
       start: 'fr1',
       nodes: {
         fr1: { q: 'Was there a high fall, car crash, diving impact, head blow, neck/back pain, or tingling/weakness in limbs (possible spinal injury)?', yes: 'fr2', no: 'fr3', danger: true },
-        fr2: { action: 'Call 911. Do NOT move the person\'s head, neck, or back unless they face immediate danger (fire, drowning, or need CPR). Hold their head steady in the exact position found until EMS arrives. (Disclaimer: Moving an injured spine risks worsening paralysis—only move them if staying put is immediately life-threatening.)', danger: true },
+        fr2: { action: 'Call 911. Do NOT move the person\'s head, neck, or back unless they face immediate danger (fire, drowning, or need CPR). Hold their head steady in the exact position found until EMS arrives. (Disclaimer: Moving an injured spine risks worsening paralysis—only move them if staying put is immediately life-threatening.)', danger: true, tut: ['spinal_hold'] },
         fr3: { q: 'Is bone poking through skin, the limb visibly deformed/angled, or the hand/foot below the injury cold, pale, or numb?', yes: 'fr4', no: 'fr5', danger: true },
-        fr4: { action: 'Call 911 / evacuate urgently. Do NOT try to push bone back in or straighten a deformed limb. Cover any open wound with sterile gauze, immobilize the limb in the position found using padded splints above and below the injury, and check fingers/toes for warmth.', danger: true },
-        fr5: { action: 'Suspected sprain or simple fracture: rest the injured area, immobilize with a padded splint or sling if moving is unavoidable, apply a cloth-wrapped cold pack for 15–20 minutes at a time, and elevate above heart level if comfortable. Seek an X-ray if unable to bear weight.' }
+        fr4: { action: 'Call 911 / evacuate urgently. Do NOT try to push bone back in or straighten a deformed limb. Cover any open wound with sterile gauze, immobilize the limb in the position found using padded splints above and below the injury, and check fingers/toes for warmth.', danger: true, tut: ['splint'] },
+        fr5: { action: 'Suspected sprain or simple fracture: rest the injured area, immobilize with a padded splint or sling if moving is unavoidable, apply a cloth-wrapped cold pack for 15–20 minutes at a time, and elevate above heart level if comfortable. Seek an X-ray if unable to bear weight.', tut: ['splint'] }
       }
     },
     concussion: {
@@ -389,10 +664,10 @@
       start: 'ey1',
       nodes: {
         ey1: { q: 'Did a chemical splash into the eye (cleaner, bleach, battery acid, cement, solvent)?', yes: 'ey2', no: 'ey3', danger: true },
-        ey2: { action: 'Flush the eye IMMEDIATELY with large volumes of clean lukewarm water or sterile saline for 15–20 continuous minutes. Tilt the head with the injured eye lower so runoff does not enter the good eye. Hold eyelids open; remove contacts if easy without delaying flush. Never use neutralizing drops. Go to the ER immediately. (Disclaimer: Wear gloves if available and avoid splashing chemical runoff onto your own skin or eyes.)', danger: true },
+        ey2: { action: 'Flush the eye IMMEDIATELY with large volumes of clean lukewarm water or sterile saline for 15–20 continuous minutes. Tilt the head with the injured eye lower so runoff does not enter the good eye. Hold eyelids open; remove contacts if easy without delaying flush. Never use neutralizing drops. Go to the ER immediately. (Disclaimer: Wear gloves if available and avoid splashing chemical runoff onto your own skin or eyes.)', danger: true, tut: ['eye_flush'] },
         ey3: { q: 'Is an object embedded/impaled in the eye, is there a cut to the eyeball, or sudden vision loss/blood inside the eye?', yes: 'ey4', no: 'ey5', danger: true },
-        ey4: { action: 'Do NOT pull out an embedded object, do NOT rub or press on the eye, and do NOT flush a cut eyeball. Tape a rigid paper cup or eye shield lightly over the bone around the eye without touching it and go to the ER immediately.', danger: true },
-        ey5: { action: 'Small surface speck (dust, eyelash): do NOT rub. Wash hands, blink repeatedly, or gently flush with sterile saline or clean water. If pain, redness, or scratchy feeling persists, see an eye doctor.' }
+        ey4: { action: 'Do NOT pull out an embedded object, do NOT rub or press on the eye, and do NOT flush a cut eyeball. Tape a rigid paper cup or eye shield lightly over the bone around the eye without touching it and go to the ER immediately.', danger: true, tut: ['eye_shield'] },
+        ey5: { action: 'Small surface speck (dust, eyelash): do NOT rub. Wash hands, blink repeatedly, or gently flush with sterile saline or clean water. If pain, redness, or scratchy feeling persists, see an eye doctor.', tut: ['eye_flush'] }
       }
     },
     hypothermia: {
@@ -403,7 +678,7 @@
         h1: { q: 'Is the person alert, coherent, and shivering vigorously?', yes: 'h2', no: 'h3' },
         h2: { action: 'Mild hypothermia: get out of wind and rain, replace wet clothing with dry layers, insulate off the cold ground, cover head/neck, and give warm (not scalding) sweet drinks and high-calorie food.' },
         h3: { q: 'Is the person confused, slurring speech, drowsy, stumbling, or has shivering STOPPED?', yes: 'h4', no: 'h2', danger: true },
-        h4: { action: 'Moderate/Severe hypothermia—call 911. Handle VERY GENTLY (rough jostling can trigger fatal heart rhythm arrest). Keep flat/horizontal, insulate off the ground, wrap in a vapor barrier plus dry sleeping bag/blankets, and place warm (not hot) packs ONLY on armpits, chest, neck, and groin. Never rub limbs, never use a hot bath, and never give alcohol. If no breathing/pulse after a full 60-second check, start CPR. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true }
+        h4: { action: 'Moderate/Severe hypothermia—call 911. Handle VERY GENTLY (rough jostling can trigger fatal heart rhythm arrest). Keep flat/horizontal, insulate off the ground, wrap in a vapor barrier plus dry sleeping bag/blankets, and place warm (not hot) packs ONLY on armpits, chest, neck, and groin. Never rub limbs, never use a hot bath, and never give alcohol. If no breathing/pulse after a full 60-second check, start CPR. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true, tut: ['hypo_wrap', 'cpr'] }
       }
     },
     frostbite: {
@@ -414,7 +689,7 @@
         fb1: { q: 'Are fingers, toes, ears, or nose numb, pale/white/grayish-yellow, or hard/waxy to the touch?', yes: 'fb2', no: 'fb5' },
         fb2: { action: 'Move into warm shelter and remove wet clothing and rings/tight boots before swelling begins.', q: 'Is there ANY risk the thawed skin could freeze again before reaching medical care?', yes: 'fb3', no: 'fb4', danger: true },
         fb3: { action: 'Do NOT thaw yet—refreezing thawed tissue causes far worse permanent damage. Protect and pad the area, keep the core body warm, avoid walking on frostbitten feet if possible, and evacuate to definitive care.', danger: true },
-        fb4: { action: 'Rapidly rewarm in circulating WARM (not hot) water at 100°F–108°F (38°C–42°C) for 20–30 minutes until skin turns soft and pink/red. Never rub with snow/hands and never use dry heat (fire, stove, heater) on numb skin. Do NOT pop blisters; place clean dry gauze between thawed fingers/toes and seek medical care. (Disclaimer: Thawing causes intense throbbing pain as circulation returns, and water hotter than 108°F / 42°C can burn numb skin.)' },
+        fb4: { action: 'Rapidly rewarm in circulating WARM (not hot) water at 100°F–108°F (38°C–42°C) for 20–30 minutes until skin turns soft and pink/red. Never rub with snow/hands and never use dry heat (fire, stove, heater) on numb skin. Do NOT pop blisters; place clean dry gauze between thawed fingers/toes and seek medical care. (Disclaimer: Thawing causes intense throbbing pain as circulation returns, and water hotter than 108°F / 42°C can burn numb skin.)', tut: ['frostbite_thaw'] },
         fb5: { action: 'Frostnip (mild redness/tingling without numbness or hardness): warm gently with skin-to-skin contact (tuck hands in armpits) and dry warm layers.' }
       }
     },
@@ -424,8 +699,8 @@
       start: 'ht1',
       nodes: {
         ht1: { q: 'Is there confusion, slurred speech, fainting, seizure, or very hot skin (body temp ≥ 104°F / 40°C)?', yes: 'ht2', no: 'ht3', danger: true },
-        ht2: { action: 'HEATSTROKE EMERGENCY—call 911 and cool FIRST, fast! Move to shade, remove excess clothing, immerse in cold water if available or continuously douse with cold water + fan aggressively, and pack ice/cold wet cloths on neck, armpits, and groin. Do NOT force fluids into a confused or drowsy person.', danger: true },
-        ht3: { action: 'Heat exhaustion / dehydration: move to shade/AC, loosen clothing, apply cool wet cloths + fan, and sip Oral Rehydration Solution (WHO ratio: 1 L clean water + 6 level tsp sugar + 1/2 level tsp salt). Escalate to 911 if vomiting prevents drinking or symptoms worsen after 1 hour.' }
+        ht2: { action: 'HEATSTROKE EMERGENCY—call 911 and cool FIRST, fast! Move to shade, remove excess clothing, immerse in cold water if available or continuously douse with cold water + fan aggressively, and pack ice/cold wet cloths on neck, armpits, and groin. Do NOT force fluids into a confused or drowsy person.', danger: true, tut: ['heat_cool'] },
+        ht3: { action: 'Heat exhaustion / dehydration: move to shade/AC, loosen clothing, apply cool wet cloths + fan, and sip Oral Rehydration Solution (WHO ratio: 1 L clean water + 6 level tsp sugar + 1/2 level tsp salt). Escalate to 911 if vomiting prevents drinking or symptoms worsen after 1 hour.', tut: ['heat_cool'] }
       }
     },
     bites: {
@@ -436,10 +711,10 @@
         bt1: { q: 'Is this a snakebite?', yes: 'bt2', no: 'bt3', danger: true },
         bt2: { action: 'Call 911 immediately—do not wait for swelling. Move safely away from the snake, keep the person calm and still, remove rings/watches/tight clothes before swelling starts, wash gently with soap and water, cover with a clean dry dressing, and keep the limb resting at or near heart level. NEVER cut the wound, suck venom, apply ice, apply a tourniquet, or give aspirin/NSAIDs/alcohol.', danger: true },
         bt3: { q: 'Is it an embedded tick?', yes: 'bt4', no: 'bt5' },
-        bt4: { action: 'Grasp the tick with fine-tipped tweezers as close to the skin as possible and pull straight upward with steady, even pressure—do not twist or burn it. Wash bite and hands with soap/water or alcohol. Save/photograph the tick and see a doctor if a rash, fever, or body aches appear within 30 days.' },
+        bt4: { action: 'Grasp the tick with fine-tipped tweezers as close to the skin as possible and pull straight upward with steady, even pressure—do not twist or burn it. Wash bite and hands with soap/water or alcohol. Save/photograph the tick and see a doctor if a rash, fever, or body aches appear within 30 days.', tut: ['tick_remove'] },
         bt5: { action: 'Insect sting (bee/wasp/ant/scorpion): are there ANY signs of throat swelling, wheezing, widespread hives, or dizziness?', yes: 'bt6', no: 'bt7', danger: true },
-        bt6: { action: 'Switch to the Anaphylaxis protocol immediately—call 911 and give epinephrine.', danger: true },
-        bt7: { action: 'Scrape out a bee stinger quickly with a flat edge (card/fingernail), wash with soap and water, and apply a cloth-wrapped cold pack for 10–15 minutes to reduce pain and swelling.' }
+        bt6: { action: 'Switch to the Anaphylaxis protocol immediately—call 911 and give epinephrine.', danger: true, tut: ['epipen'] },
+        bt7: { action: 'Scrape out a bee stinger quickly with a flat edge (card/fingernail), wash with soap and water, and apply a cloth-wrapped cold pack for 10–15 minutes to reduce pain and swelling.', tut: ['stinger_scrape'] }
       }
     }
   };
@@ -498,22 +773,40 @@
       var nd = tree.nodes[step.id];
       if (!nd) return;
       if (idx > 0) {
-        html += '<div class="triage-arrow">&darr; <span style="font-size:12px;font-weight:600;color:var(--color-text-secondary);">' + (path[idx - 1].choice || 'Next') + '</span></div>';
+        html += '<div class="triage-arrow">&darr; <span style="font-size:13px;font-weight:700;color:var(--color-text-secondary);">' + (path[idx - 1].choice || 'Next') + '</span></div>';
       }
       var isLast = idx === path.length - 1;
       var cls = 'triage-node' + (isLast ? ' active' : '') + (nd.danger ? ' danger' : '');
       html += '<div class="' + cls + '">';
+      html += '<div class="triage-step-label">Step ' + (idx + 1) + (nd.danger ? ' &bull; Urgent' : '') + '</div>';
       if (nd.action) {
-        html += '<div style="font-size:14.5px;font-weight:600;margin-bottom:' + (nd.q || nd.next ? '0.55rem' : '0') + ';">' + nd.action + '</div>';
+        var splitIdx = nd.action.indexOf(' (Disclaimer: ');
+        if (splitIdx !== -1) {
+          var mainAction = nd.action.slice(0, splitIdx);
+          var disc = nd.action.slice(splitIdx + 2).replace(/\)$/, '');
+          html += '<div class="triage-action">' + mainAction + '</div>';
+          html += '<div class="triage-disclaimer">' + disc + '</div>';
+        } else {
+          html += '<div class="triage-action">' + nd.action + '</div>';
+        }
+      }
+      if (nd.tut && nd.tut.length) {
+        nd.tut.forEach(function(tk) {
+          var t = TUTORIALS[tk];
+          if (!t) return;
+          html += '<details class="triage-tutorial"><summary>' + t.title + '</summary><ul>';
+          t.steps.forEach(function(s) { html += '<li>' + s + '</li>'; });
+          html += '</ul></details>';
+        });
       }
       if (nd.q) {
-        html += '<div style="font-size:14.5px;margin-bottom:0.65rem;">' + nd.q + '</div>';
-        html += '<div style="display:flex;gap:0.5rem;flex-wrap:wrap;">';
-        html += '<button type="button" class="btn ' + (step.choice === 'YES' ? 'btn-primary' : '') + '" style="min-height:34px;padding:0.2rem 0.9rem;font-size:13px;" onclick="window._fgChoose(' + idx + ',\'YES\',\'' + nd.yes + '\')">YES</button>';
-        html += '<button type="button" class="btn ' + (step.choice === 'NO' ? 'btn-primary' : '') + '" style="min-height:34px;padding:0.2rem 0.9rem;font-size:13px;" onclick="window._fgChoose(' + idx + ',\'NO\',\'' + nd.no + '\')">NO</button>';
+        html += '<div class="triage-question">' + nd.q + '</div>';
+        html += '<div style="display:flex;gap:0.75rem;flex-wrap:wrap;">';
+        html += '<button type="button" class="btn triage-choice-btn ' + (step.choice === 'YES' ? 'btn-primary' : '') + '" onclick="window._fgChoose(' + idx + ',\'YES\',\'' + nd.yes + '\')">YES</button>';
+        html += '<button type="button" class="btn triage-choice-btn ' + (step.choice === 'NO' ? 'btn-primary' : '') + '" onclick="window._fgChoose(' + idx + ',\'NO\',\'' + nd.no + '\')">NO</button>';
         html += '</div>';
       } else if (nd.next && isLast) {
-        html += '<button type="button" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.9rem;font-size:13px;" onclick="window._fgChoose(' + idx + ',\'Continue\',\'' + nd.next + '\')">Next Step &rarr;</button>';
+        html += '<button type="button" class="btn btn-primary triage-choice-btn" onclick="window._fgChoose(' + idx + ',\'Continue\',\'' + nd.next + '\')">Next Step &rarr;</button>';
       }
       html += '</div>';
     });

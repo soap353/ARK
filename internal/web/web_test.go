@@ -4684,6 +4684,10 @@ func TestProceduralBackgroundSeedAndSidebarClientIP(t *testing.T) {
 		`Tightening causes severe pain and prolonged use risks limb tissue or nerve damage`,
 		`avoid accidental self-injection`,
 		`water hotter than 108°F / 42°C can burn numb skin`,
+		`triage-choice-btn`,
+		`triage-tutorial`,
+		`How to Apply a Tourniquet`,
+		`How to Perform CPR & Use an AED`,
 	} {
 		if wFG.Code != http.StatusOK || !strings.Contains(fgBody, want) {
 			t.Errorf("expected /field-guide (status=%d) to contain %q", wFG.Code, want)
