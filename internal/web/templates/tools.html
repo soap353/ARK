@@ -21,8 +21,17 @@
         <option value="morse">Morse, NATO &amp; Signals</option>
       </select>
       {{ if .StandaloneAllowed }}
-      <a href="/standalone/tools.html" download="ark-calculators.html" class="btn" style="min-height:38px;padding:0.25rem 0.75rem;font-size:13px;white-space:nowrap;" title="Save a single .html file that runs all calculators and Morse trainer offline without Ark">&#8595; Standalone</a>
-      <a href="/standalone/offline.html" class="btn" style="min-height:38px;padding:0.25rem 0.75rem;font-size:13px;white-space:nowrap;" title="Open the installable offline web app hub for iPhone/iPad via Safari -> Share -> Add to Home Screen">iPhone Offline</a>
+      <a id="tools-standalone-btn" href="/standalone/tools.html" download="ark-calculators.html" class="btn" style="min-height:38px;padding:0.25rem 0.75rem;font-size:13px;white-space:nowrap;" title="Download standalone offline calculators (.html on desktop/Android, or open the Offline App Hub on iPhone/iPad)">Standalone</a>
+      <script>
+        (function(){
+          var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+          var btn = document.getElementById('tools-standalone-btn');
+          if (isIOS && btn) {
+            btn.href = '/standalone/offline.html';
+            btn.removeAttribute('download');
+          }
+        })();
+      </script>
       {{ end }}
     </div>
   </div>
