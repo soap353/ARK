@@ -32,7 +32,7 @@
   <div class="mobile-bar">
     <a href="/" style="display:flex;align-items:center;gap:0.5rem;text-decoration:none;color:var(--color-sidebar-text);">
       <span class="brand-title" style="font-size:18px;">Ark</span>
-      <img src="/static/ark-logo.png" alt="Ark" style="width:26px;height:26px;border-radius:6px;object-fit:cover;">
+      <img src="/static/ark-logo.png" alt="Ark" style="width:26px;height:26px;object-fit:contain;">
     </a>
     <button type="button" class="btn" style="min-height:36px;padding:0.25rem 0.75rem;background:var(--color-sidebar-surface);color:var(--color-sidebar-text);border-color:var(--color-sidebar-border);" onclick="toggleSidebar()" aria-label="Toggle navigation menu">Menu</button>
   </div>
@@ -47,7 +47,7 @@
           <div class="brand-title">Ark</div>
           <div class="brand-sub">{{ if .ClientIP }}{{ .ClientIP }}{{ else }}127.0.0.1{{ end }}</div>
         </div>
-        <img src="/static/ark-logo.png" alt="Ark" style="width:36px;height:36px;border-radius:8px;object-fit:cover;flex-shrink:0;box-shadow:0 1px 4px rgba(0,0,0,0.28);">
+        <img src="/static/ark-logo.png" alt="Ark" style="width:40px;height:40px;object-fit:contain;flex-shrink:0;">
       </a>
 
       <nav class="sidebar-nav">
