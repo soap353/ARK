@@ -164,7 +164,7 @@ func (s *Server) handleAPILibraryDelete(w http.ResponseWriter, r *http.Request) 
 		strings.HasPrefix(low, "maps/") ||
 		strings.HasPrefix(low, "media/") ||
 		low == "druglabels/druglabels.db"
-	if !allowedPrefix || strings.Contains(low, "/.icons/") || low == "zim/library.xml" {
+	if !allowedPrefix || strings.Contains(low, "/.icons/") || strings.Contains(low, "/.index/") || low == "zim/library.xml" {
 		redirectWithQuery(w, r, redirectBase, "err", "Only downloaded content files can be deleted here")
 		return
 	}
@@ -188,6 +188,7 @@ func (s *Server) handleAPILibraryDelete(w http.ResponseWriter, r *http.Request) 
 		iconBase := filepath.Join(s.dataDir, "zim", ".icons", stem)
 		_ = os.Remove(iconBase + ".png")
 		_ = os.Remove(iconBase + ".miss")
+		_ = os.Remove(filepath.Join(s.dataDir, "zim", ".index", stem+".titles"))
 	} else if strings.HasSuffix(low, ".pmtiles") {
 		pmIndexCacheMu.Lock()
 		delete(pmIndexCache, targetPath)

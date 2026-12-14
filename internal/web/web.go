@@ -389,6 +389,9 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 	s.ensureLANDropTable()
 	s.ensureMeshTables()
 	s.ensureSecurityTables()
+	if s.dataDir != "" {
+		go s.warmZIMTitleIndexes()
+	}
 	return s, nil
 }
 

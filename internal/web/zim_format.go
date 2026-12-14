@@ -48,6 +48,7 @@ type zimArchive struct {
 	titles          []zimTitleRecord
 	titlesBuilt     bool
 	flatTitles      []byte
+	flatTitleFile   string
 	flatTitleNS     byte
 	flatTitlesBuilt bool
 	flatTitlesSkip  bool

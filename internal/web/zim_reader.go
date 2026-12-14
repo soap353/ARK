@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -132,10 +133,15 @@ func (s *Server) handleZIMReader(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Search query on /read/zim/<stem>/?q=...
+	// Search query on /read/zim/<stem>/?q=...&page=...
 	if q := strings.TrimSpace(r.URL.Query().Get("q")); q != "" {
-		hits := arc.searchTitles(q, 50)
-		s.renderZIMSearchResults(w, stem, q, hits, s.isZIMIndexed(zimPath))
+		const pageSize = 100
+		page := 1
+		if p, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("page"))); err == nil && p > 1 {
+			page = p
+		}
+		hits, total := arc.searchTitlesPage(q, (page-1)*pageSize, pageSize)
+		s.renderZIMSearchResults(w, stem, q, hits, total, page, pageSize, s.isZIMIndexed(zimPath))
 		return
 	}
 
@@ -1094,7 +1100,7 @@ func (s *Server) renderLocalZIMIndex(w http.ResponseWriter) {
 	_, _ = fmt.Fprintf(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Local ZIM Reader â€” Ark</title><link rel="stylesheet" href="/static/ark.css"></head><body style="padding:2rem;max-width:860px;margin:0 auto;"><p><a href="/library">&larr; Back to Library</a></p><h1>Local ZIM Reader</h1><p class="secondary-text">Reading directly from local ZIM archives stored on disk.</p>%s</body></html>`, itemsHTML.String())
 }
 
-func (s *Server) renderZIMSearchResults(w http.ResponseWriter, stem, query string, hits []zimTitleRecord, archiveIndexed bool) {
+func (s *Server) renderZIMSearchResults(w http.ResponseWriter, stem, query string, hits []zimTitleRecord, total, page, pageSize int, archiveIndexed bool) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	escStem := url.PathEscape(stem)
 	var list strings.Builder
@@ -1108,8 +1114,37 @@ func (s *Server) renderZIMSearchResults(w http.ResponseWriter, stem, query strin
 		}
 		list.WriteString(`</ul>`)
 	}
-	_, _ = fmt.Fprintf(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Search: %s â€” %s</title><link rel="stylesheet" href="/static/ark.css">%s</head><body style="margin:0;">%s<main style="padding:2rem;max-width:860px;margin:0 auto;"><h1>Search in %s</h1><form action="/read/zim/%s/" method="GET" style="display:flex;gap:8px;margin-bottom:1.25rem;"><input type="search" name="q" value="%s" class="form-control" style="flex:1;"><button type="submit" class="btn btn-primary">Search</button></form><p class="secondary-text">%d result(s) for "%s"</p>%s</main>%s</body></html>`,
-		html.EscapeString(query), html.EscapeString(stem), arkThemeHeadTag(), buildReaderNavHTML(stem, archiveIndexed), html.EscapeString(stem), escStem, html.EscapeString(query), len(hits), html.EscapeString(query), list.String(), arkThemeScriptTag(s.getSavedReaderTheme()))
+	if pageSize <= 0 {
+		pageSize = 100
+	}
+	if page < 1 {
+		page = 1
+	}
+	totalPages := (total + pageSize - 1) / pageSize
+	if totalPages < 1 {
+		totalPages = 1
+	}
+	summary := fmt.Sprintf(`%d result(s) for "%s"`, total, html.EscapeString(query))
+	if total > 0 && len(hits) > 0 {
+		startIdx := (page-1)*pageSize + 1
+		endIdx := startIdx + len(hits) - 1
+		summary = fmt.Sprintf(`Showing %d&ndash;%d of %d result(s) for "%s"`, startIdx, endIdx, total, html.EscapeString(query))
+	}
+	var pager strings.Builder
+	if totalPages > 1 {
+		escQ := url.QueryEscape(query)
+		pager.WriteString(`<div style="display:flex;align-items:center;gap:0.75rem;margin-top:1.25rem;flex-wrap:wrap;">`)
+		if page > 1 {
+			fmt.Fprintf(&pager, `<a class="btn" href="/read/zim/%s/?q=%s&page=%d">&larr; Previous</a>`, escStem, escQ, page-1)
+		}
+		fmt.Fprintf(&pager, `<span class="secondary-text">Page %d of %d</span>`, page, totalPages)
+		if page < totalPages {
+			fmt.Fprintf(&pager, `<a class="btn btn-primary" href="/read/zim/%s/?q=%s&page=%d">Next &rarr;</a>`, escStem, escQ, page+1)
+		}
+		pager.WriteString(`</div>`)
+	}
+	_, _ = fmt.Fprintf(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Search: %s &mdash; %s</title><link rel="stylesheet" href="/static/ark.css">%s</head><body style="margin:0;">%s<main style="padding:2rem;max-width:860px;margin:0 auto;"><h1>Search in %s</h1><form action="/read/zim/%s/" method="GET" style="display:flex;gap:8px;margin-bottom:1.25rem;"><input type="search" name="q" value="%s" class="form-control" style="flex:1;"><button type="submit" class="btn btn-primary">Search</button></form><p class="secondary-text">%s</p>%s%s</main>%s</body></html>`,
+		html.EscapeString(query), html.EscapeString(stem), arkThemeHeadTag(), buildReaderNavHTML(stem, archiveIndexed), html.EscapeString(stem), escStem, html.EscapeString(query), summary, list.String(), pager.String(), arkThemeScriptTag(s.getSavedReaderTheme()))
 }
 
 var (

@@ -4694,3 +4694,50 @@ func TestProceduralBackgroundSeedAndSidebarClientIP(t *testing.T) {
 		}
 	}
 }
+
+func TestZIMSearchRankingPaginationAndStreamingIndex(t *testing.T) {
+	candidates := []zimTitleRecord{
+		{ns: 'C', url: "Safire", title: "Safire"},
+		{ns: 'C', url: "Forest_fire", title: "Forest fire"},
+		{ns: 'C', url: "Firearm", title: "Firearm"},
+		{ns: 'C', url: "Fire_alarm", title: "Fire alarm"},
+		{ns: 'C', url: "Fire", title: "Fire"},
+	}
+	page1, total := rankZIMTitleMatchesPage(candidates, "fire", []string{"fire"}, 0, 3)
+	if total != 5 || len(page1) != 3 {
+		t.Fatalf("expected total=5 len(page1)=3, got total=%d len=%d", total, len(page1))
+	}
+	want1 := []string{"Fire", "Fire alarm", "Firearm"}
+	for i, w := range want1 {
+		if page1[i].title != w {
+			t.Errorf("page1[%d]: want %q, got %q", i, w, page1[i].title)
+		}
+	}
+	page2, total2 := rankZIMTitleMatchesPage(candidates, "fire", []string{"fire"}, 3, 3)
+	if total2 != 5 || len(page2) != 2 || page2[0].title != "Forest fire" || page2[1].title != "Safire" {
+		t.Fatalf("expected page2=[Forest fire, Safire] total=5, got %+v total=%d", page2, total2)
+	}
+
+	// Verify streaming scan over a .titles sidecar file finds all matches regardless of position
+	tmp := t.TempDir()
+	idxPath := filepath.Join(tmp, "wiki.titles")
+	content := "#ark-zim-titles-v1\t100\t12345\tC\n" +
+		"drinking water\tDrinking water\t\n" +
+		"water\tWater\t\n" +
+		"saltwater\tSaltwater\t\n" +
+		"water supply\tWater supply\t\n"
+	if err := os.WriteFile(idxPath, []byte(content), 0644); err != nil {
+		t.Fatalf("write sidecar: %v", err)
+	}
+	arc := &zimArchive{flatTitleFile: idxPath, flatTitleNS: 'C', flatTitlesBuilt: true}
+	hits, tot := arc.searchFlatTitlesLocked("water", []string{"water"}, 0, 10)
+	if tot != 4 || len(hits) != 4 {
+		t.Fatalf("expected 4 streaming hits, got tot=%d hits=%+v", tot, hits)
+	}
+	wantOrder := []string{"Water", "Water supply", "Drinking water", "Saltwater"}
+	for i, w := range wantOrder {
+		if hits[i].title != w {
+			t.Errorf("streaming[%d]: want %q, got %q", i, w, hits[i].title)
+		}
+	}
+}
