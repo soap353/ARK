@@ -1,14 +1,15 @@
 // network.go powers Ark's offline LAN Network Scanner (/network and /api/network/*).
 //
 // Security design:
-//   - Server-side scan endpoints (/api/network/scan, /api/network/host) are host-only (s.localOnly)
+//   - All server-side scan endpoints (/api/network/scan, /api/network/scan-stream,
+//     /api/network/host, /api/network/portscan-stream) are host-only (s.localOnly)
 //     so untrusted LAN guests cannot use the Ark host to port-scan the network.
 //   - Only private RFC1918, link-local (169.254.0.0/16), and loopback IPv4 addresses are allowed;
 //     public internet IPs are always rejected.
-//   - Host sweeps are capped to 256 IPs and port inspections to 128 ports with tight timeouts.
 package web
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"net/http"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,15 +34,27 @@ type localSubnetInfo struct {
 }
 
 type netScanHost struct {
-	IP        string `json:"ip"`
-	Hostname  string `json:"hostname,omitempty"`
-	MAC       string `json:"mac,omitempty"`
-	OpenPorts []int  `json:"open_ports,omitempty"`
-	LatencyMS int64  `json:"latency_ms"`
-	ViaARP    bool   `json:"via_arp,omitempty"`
+	IP         string   `json:"ip"`
+	Hostname   string   `json:"hostname,omitempty"`
+	MAC        string   `json:"mac,omitempty"`
+	IPv6       string   `json:"ipv6,omitempty"`
+	OpenPorts  []int    `json:"open_ports,omitempty"`
+	LatencyMS  int64    `json:"latency_ms"`
+	ViaARP     bool     `json:"via_arp,omitempty"`
+	HasWeb     bool     `json:"has_web,omitempty"`
+	HasBonjour bool     `json:"has_bonjour,omitempty"`
+	IsGateway  bool     `json:"is_gateway,omitempty"`
+	HasUPnP    bool     `json:"has_upnp,omitempty"`
+	Pingable   bool     `json:"pingable,omitempty"`
+	IsScanner  bool     `json:"is_scanner,omitempty"`
+	HasIPv6    bool     `json:"has_ipv6,omitempty"`
+	WebURLs    []string `json:"web_urls,omitempty"`
 }
 
-var defaultScanPorts = []int{80, 443, 22, 8080, 445, 53, 3000, 5000, 8000, 8443, 11434}
+var (
+	defaultScanPorts = []int{80, 443, 8080, 22, 445, 53, 8443, 3000, 5000, 8000, 8090, 11434}
+	webPortSet       = map[int]bool{80: true, 443: true, 3000: true, 5000: true, 8000: true, 8080: true, 8081: true, 8090: true, 8123: true, 8443: true, 9090: true}
+)
 
 func isPrivateIPv4(ip net.IP) bool {
 	v4 := ip.To4()
@@ -78,7 +92,6 @@ func detectLocalIPv4Subnets() []localSubnetInfo {
 			if bits != 32 {
 				continue
 			}
-			// Cap suggested scan subnet to /24 so sweeps stay fast and bounded.
 			cidrStr := fmt.Sprintf("%d.%d.%d.0/24", v4[0], v4[1], v4[2])
 			if ones >= 24 {
 				cidrStr = fmt.Sprintf("%s/%d", v4.Mask(ipNet.Mask).String(), ones)
@@ -95,6 +108,36 @@ func detectLocalIPv4Subnets() []localSubnetInfo {
 		}
 	}
 	return out
+}
+
+func localScannerIPSet() map[string]bool {
+	set := map[string]bool{"127.0.0.1": true}
+	for _, s := range detectLocalIPv4Subnets() {
+		set[s.IP] = true
+	}
+	return set
+}
+
+func localScannerHasIPv6() bool {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return false
+	}
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			if ipNet, ok := a.(*net.IPNet); ok && ipNet.IP.To4() == nil && ipNet.IP.To16() != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func expandPrivateCIDR(raw string) ([]string, error) {
@@ -130,7 +173,7 @@ func expandPrivateCIDR(raw string) ([]string, error) {
 	ips := make([]string, 0, count)
 	for i := uint32(0); i < count; i++ {
 		if count > 2 && (i == 0 || i == count-1) {
-			continue // skip network & broadcast address
+			continue
 		}
 		cur := base + i
 		candidate := net.IPv4(byte(cur>>24), byte(cur>>16), byte(cur>>8), byte(cur))
@@ -141,7 +184,12 @@ func expandPrivateCIDR(raw string) ([]string, error) {
 	return ips, nil
 }
 
-var arpLineRe = regexp.MustCompile(`(\d{1,3}(?:\.\d{1,3}){3})\s+\)?(?:at\s+)?([0-9a-fA-F]{2}(?:[:-][0-9a-fA-F]{2}){5})`)
+var (
+	arpLineRe       = regexp.MustCompile(`(\d{1,3}(?:\.\d{1,3}){3})\s+\)?(?:at\s+)?([0-9a-fA-F]{2}(?:[:-][0-9a-fA-F]{2}){5})`)
+	winRouteGwRe    = regexp.MustCompile(`^\s*0\.0\.0\.0\s+0\.0\.0\.0\s+(\d{1,3}(?:\.\d{1,3}){3})\s+`)
+	unixRouteGwRe   = regexp.MustCompile(`default\s+via\s+(\d{1,3}(?:\.\d{1,3}){3})`)
+	ipv6NeighLineRe = regexp.MustCompile(`([0-9a-fA-F:]{4,})\s+([0-9a-fA-F]{2}(?:[:-][0-9a-fA-F]{2}){5})`)
+)
 
 func readARPTable(ctx context.Context) map[string]string {
 	out := make(map[string]string)
@@ -163,6 +211,168 @@ func readARPTable(ctx context.Context) map[string]string {
 		out[m[1]] = mac
 	}
 	return out
+}
+
+// detectDefaultGateways reads the OS routing table to identify the LAN router/gateway IP(s).
+func detectDefaultGateways(ctx context.Context) map[string]bool {
+	gws := make(map[string]bool)
+	cctx, cancel := context.WithTimeout(ctx, 1200*time.Millisecond)
+	defer cancel()
+	var raw []byte
+	var err error
+	if runtime.GOOS == "windows" {
+		raw, err = exec.CommandContext(cctx, "route", "print", "-4").Output()
+	} else {
+		raw, err = exec.CommandContext(cctx, "ip", "-4", "route", "show", "default").Output()
+	}
+	if err != nil {
+		return gws
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if m := winRouteGwRe.FindStringSubmatch(line); len(m) == 2 {
+			gws[m[1]] = true
+		}
+		if m := unixRouteGwRe.FindStringSubmatch(line); len(m) == 2 {
+			gws[m[1]] = true
+		}
+	}
+	return gws
+}
+
+// readIPv6ByMAC returns a map of normalized MAC -> IPv6 address from the OS IPv6 neighbor cache.
+func readIPv6ByMAC(ctx context.Context) map[string]string {
+	out := make(map[string]string)
+	cctx, cancel := context.WithTimeout(ctx, 1200*time.Millisecond)
+	defer cancel()
+	var raw []byte
+	var err error
+	if runtime.GOOS == "windows" {
+		raw, err = exec.CommandContext(cctx, "netsh", "interface", "ipv6", "show", "neighbors").Output()
+	} else {
+		raw, err = exec.CommandContext(cctx, "ip", "-6", "neigh", "show").Output()
+	}
+	if err != nil {
+		return out
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		m := ipv6NeighLineRe.FindStringSubmatch(line)
+		if len(m) != 3 {
+			continue
+		}
+		ip6 := net.ParseIP(m[1])
+		if ip6 == nil || ip6.To4() != nil || ip6.IsMulticast() {
+			continue
+		}
+		mac := strings.ToUpper(strings.ReplaceAll(m[2], "-", ":"))
+		if mac == "FF:FF:FF:FF:FF:FF" || mac == "00:00:00:00:00:00" {
+			continue
+		}
+		if _, exists := out[mac]; !exists {
+			out[mac] = ip6.String()
+		}
+	}
+	return out
+}
+
+// discoverUPnPHosts sends a single lightweight SSDP M-SEARCH multicast probe and collects responding LAN IPs.
+func discoverUPnPHosts(ctx context.Context) map[string]bool {
+	found := make(map[string]bool)
+	pc, err := net.ListenPacket("udp4", ":0")
+	if err != nil {
+		return found
+	}
+	defer pc.Close()
+
+	dst, err := net.ResolveUDPAddr("udp4", "239.255.255.250:1900")
+	if err != nil {
+		return found
+	}
+	probe := "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n"
+	_, _ = pc.WriteTo([]byte(probe), dst)
+
+	deadline := time.Now().Add(450 * time.Millisecond)
+	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
+		deadline = dl
+	}
+	_ = pc.SetReadDeadline(deadline)
+	buf := make([]byte, 2048)
+	for {
+		n, addr, rErr := pc.ReadFrom(buf)
+		if rErr != nil || n == 0 {
+			break
+		}
+		if ua, ok := addr.(*net.UDPAddr); ok && ua.IP != nil {
+			if v4 := ua.IP.To4(); v4 != nil && isPrivateIPv4(v4) {
+				found[v4.String()] = true
+			}
+		}
+	}
+	return found
+}
+
+// discoverBonjourHosts sends a single mDNS PTR query for _services._dns-sd._udp.local to collect responding IPs.
+func discoverBonjourHosts(ctx context.Context) map[string]bool {
+	found := make(map[string]bool)
+	pc, err := net.ListenPacket("udp4", ":0")
+	if err != nil {
+		return found
+	}
+	defer pc.Close()
+
+	dst, err := net.ResolveUDPAddr("udp4", "224.0.0.251:5353")
+	if err != nil {
+		return found
+	}
+	// Minimal DNS query for _services._dns-sd._udp.local PTR (type 12, class IN 1)
+	query := []byte{
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		9, '_', 's', 'e', 'r', 'v', 'i', 'c', 'e', 's',
+		7, '_', 'd', 'n', 's', '-', 's', 'd',
+		4, '_', 'u', 'd', 'p',
+		5, 'l', 'o', 'c', 'a', 'l', 0,
+		0x00, 0x0c, 0x00, 0x01,
+	}
+	_, _ = pc.WriteTo(query, dst)
+
+	deadline := time.Now().Add(450 * time.Millisecond)
+	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
+		deadline = dl
+	}
+	_ = pc.SetReadDeadline(deadline)
+	buf := make([]byte, 2048)
+	for {
+		n, addr, rErr := pc.ReadFrom(buf)
+		if rErr != nil || n == 0 {
+			break
+		}
+		if ua, ok := addr.(*net.UDPAddr); ok && ua.IP != nil {
+			if v4 := ua.IP.To4(); v4 != nil && isPrivateIPv4(v4) {
+				found[v4.String()] = true
+			}
+		}
+	}
+	return found
+}
+
+// pingHostOnce performs a single fast OS ICMP echo probe (strictly validated IPv4 only).
+func pingHostOnce(ctx context.Context, ip string) (bool, int64) {
+	if net.ParseIP(ip).To4() == nil {
+		return false, -1
+	}
+	cctx, cancel := context.WithTimeout(ctx, 260*time.Millisecond)
+	defer cancel()
+	t0 := time.Now()
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		cmd = exec.CommandContext(cctx, "ping", "-n", "1", "-w", "180", ip)
+	} else {
+		cmd = exec.CommandContext(cctx, "ping", "-c", "1", "-W", "1", ip)
+	}
+	err := cmd.Run()
+	if err != nil {
+		return false, -1
+	}
+	return true, time.Since(t0).Milliseconds()
 }
 
 func parsePortList(raw string) []int {
@@ -204,13 +414,116 @@ func parsePortList(raw string) []int {
 }
 
 func lookupHostShort(ctx context.Context, ip string) string {
-	rctx, cancel := context.WithTimeout(ctx, 220*time.Millisecond)
+	rctx, cancel := context.WithTimeout(ctx, 180*time.Millisecond)
 	defer cancel()
 	names, err := net.DefaultResolver.LookupAddr(rctx, ip)
 	if err != nil || len(names) == 0 {
 		return ""
 	}
 	return strings.TrimSuffix(names[0], ".")
+}
+
+func probeSingleHost(ctx context.Context, ip string, ports []int, arp map[string]string, ipv6ByMAC map[string]string, gateways, upnp, bonjour, scannerIPs map[string]bool, scannerIPv6 bool) *netScanHost {
+	dialer := &net.Dialer{Timeout: 110 * time.Millisecond}
+	var openPorts []int
+	var webURLs []string
+	var bestLat int64 = -1
+
+	// Probe common ports concurrently for this single host so per-host scan takes ~120ms.
+	var pmu sync.Mutex
+	var pwg sync.WaitGroup
+	for _, p := range ports {
+		pwg.Add(1)
+		go func(port int) {
+			defer pwg.Done()
+			t0 := time.Now()
+			conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(ip, strconv.Itoa(port)))
+			if err == nil {
+				_ = conn.Close()
+				lat := time.Since(t0).Milliseconds()
+				pmu.Lock()
+				openPorts = append(openPorts, port)
+				if bestLat < 0 || lat < bestLat {
+					bestLat = lat
+				}
+				pmu.Unlock()
+			}
+		}(p)
+	}
+	var pingOK bool
+	var pingLat int64 = -1
+	pwg.Add(1)
+	go func() {
+		defer pwg.Done()
+		pingOK, pingLat = pingHostOnce(ctx, ip)
+	}()
+	pwg.Wait()
+
+	sort.Ints(openPorts)
+	for _, p := range openPorts {
+		if webPortSet[p] {
+			proto := "http"
+			if p == 443 || p == 8443 {
+				proto = "https"
+			}
+			webURLs = append(webURLs, fmt.Sprintf("%s://%s:%d", proto, ip, p))
+		}
+	}
+
+	mac := arp[ip]
+	isScanner := scannerIPs[ip]
+	isGateway := gateways[ip]
+	hasUPnP := upnp[ip]
+	hasBonjour := bonjour[ip]
+
+	if !pingOK && len(openPorts) == 0 && mac == "" && !isScanner && !isGateway && !hasUPnP && !hasBonjour {
+		return nil
+	}
+
+	if bestLat < 0 {
+		if pingLat >= 0 {
+			bestLat = pingLat
+		} else {
+			bestLat = 0
+		}
+	}
+
+	hostname := lookupHostShort(ctx, ip)
+	if strings.HasSuffix(strings.ToLower(hostname), ".local") {
+		hasBonjour = true
+	}
+
+	ip6 := ""
+	if mac != "" {
+		ip6 = ipv6ByMAC[mac]
+	}
+	hasIPv6 := ip6 != "" || (isScanner && scannerIPv6)
+	if !hasIPv6 && hostname != "" {
+		rctx, cancel := context.WithTimeout(ctx, 120*time.Millisecond)
+		if addrs, err := net.DefaultResolver.LookupIP(rctx, "ip6", hostname); err == nil && len(addrs) > 0 {
+			ip6 = addrs[0].String()
+			hasIPv6 = true
+		}
+		cancel()
+	}
+
+	return &netScanHost{
+		IP:         ip,
+		Hostname:   hostname,
+		MAC:        mac,
+		IPv6:       ip6,
+		OpenPorts:  openPorts,
+		LatencyMS:  bestLat,
+		ViaARP:     mac != "" && len(openPorts) == 0 && !pingOK,
+		HasWeb:     len(webURLs) > 0,
+		HasBonjour: hasBonjour,
+		IsGateway:  isGateway,
+		HasUPnP:    hasUPnP,
+		Pingable:   pingOK,
+		IsScanner:  isScanner,
+		HasIPv6:    hasIPv6,
+		WebURLs:    webURLs,
+	}
 }
 
 func (s *Server) handleNetworkPage(w http.ResponseWriter, r *http.Request) {
@@ -232,6 +545,187 @@ func (s *Server) handleNetworkPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "network.html", data)
 }
 
+// handleAPINetworkScanStream scans each private LAN host one-by-one and streams SSE progress
+// ("scanning", "host", "done") so the UI advances smoothly per host.
+func (s *Server) handleAPINetworkScanStream(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	cidr := strings.TrimSpace(r.URL.Query().Get("cidr"))
+	if cidr == "" {
+		if subs := detectLocalIPv4Subnets(); len(subs) > 0 {
+			cidr = subs[0].CIDR
+		} else {
+			cidr = "192.168.1.0/24"
+		}
+	}
+	ips, err := expandPrivateCIDR(cidr)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	flusher := initAIChatSSE(w)
+	started := time.Now()
+
+	// Gather LAN discovery metadata in parallel before stepping host-by-host.
+	var arp map[string]string
+	var ipv6ByMAC map[string]string
+	var gateways, upnp, bonjour map[string]bool
+	var metaWG sync.WaitGroup
+	metaWG.Add(5)
+	go func() { defer metaWG.Done(); arp = readARPTable(r.Context()) }()
+	go func() { defer metaWG.Done(); ipv6ByMAC = readIPv6ByMAC(r.Context()) }()
+	go func() { defer metaWG.Done(); gateways = detectDefaultGateways(r.Context()) }()
+	go func() { defer metaWG.Done(); upnp = discoverUPnPHosts(r.Context()) }()
+	go func() { defer metaWG.Done(); bonjour = discoverBonjourHosts(r.Context()) }()
+	metaWG.Wait()
+
+	scannerIPs := localScannerIPSet()
+	scannerIPv6 := localScannerHasIPv6()
+	total := len(ips)
+	foundCount := 0
+
+	for idx, ip := range ips {
+		if r.Context().Err() != nil {
+			return
+		}
+		emitSSEEvent(w, flusher, "scanning", map[string]any{
+			"ip":    ip,
+			"index": idx,
+			"total": total,
+		})
+		host := probeSingleHost(r.Context(), ip, defaultScanPorts, arp, ipv6ByMAC, gateways, upnp, bonjour, scannerIPs, scannerIPv6)
+		if host != nil {
+			foundCount++
+			emitSSEEvent(w, flusher, "host", host)
+		}
+		emitSSEEvent(w, flusher, "progress", map[string]any{
+			"ip":      ip,
+			"done":    idx + 1,
+			"total":   total,
+			"found":   foundCount,
+		})
+	}
+
+	emitSSEEvent(w, flusher, "done", map[string]any{
+		"cidr":        cidr,
+		"scanned_ips": total,
+		"found":       foundCount,
+		"duration_ms": time.Since(started).Milliseconds(),
+	})
+}
+
+// handleAPINetworkPortScanStream scans a port range [start..end] on a single private LAN IP,
+// streaming open ports and progress live over SSE.
+func (s *Server) handleAPINetworkPortScanStream(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	targetIP := strings.TrimSpace(r.URL.Query().Get("ip"))
+	ip := net.ParseIP(targetIP)
+	if ip == nil || !isPrivateIPv4(ip) {
+		writeJSONError(w, http.StatusBadRequest, "only private LAN IPv4 addresses are allowed")
+		return
+	}
+	startPort, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("start")))
+	endPort, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("end")))
+	if startPort < 1 {
+		startPort = 1
+	}
+	if endPort < startPort || endPort > 65535 {
+		endPort = 1024
+		if startPort > endPort {
+			endPort = startPort
+		}
+	}
+
+	flusher := initAIChatSSE(w)
+	started := time.Now()
+	total := endPort - startPort + 1
+
+	const workers = 64
+	portCh := make(chan int, 256)
+	go func() {
+		defer close(portCh)
+		for p := startPort; p <= endPort; p++ {
+			select {
+			case <-r.Context().Done():
+				return
+			case portCh <- p:
+			}
+		}
+	}()
+
+	var mu sync.Mutex
+	scanned := 0
+	openCount := 0
+	lastEmit := time.Now()
+	dialer := &net.Dialer{Timeout: 160 * time.Millisecond}
+
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for p := range portCh {
+				if r.Context().Err() != nil {
+					return
+				}
+				t0 := time.Now()
+				conn, err := dialer.DialContext(r.Context(), "tcp", net.JoinHostPort(targetIP, strconv.Itoa(p)))
+				var open bool
+				var lat int64
+				var banner string
+				if err == nil {
+					open = true
+					lat = time.Since(t0).Milliseconds()
+					// Grab a brief optional banner (e.g. SSH/FTP/SMTP) with a very short read timeout.
+					_ = conn.SetReadDeadline(time.Now().Add(80 * time.Millisecond))
+					br := bufio.NewReader(io.LimitReader(conn, 128))
+					if line, _ := br.ReadString('\n'); line != "" {
+						banner = strings.TrimSpace(line)
+						if len(banner) > 80 {
+							banner = banner[:80]
+						}
+					}
+					_ = conn.Close()
+				}
+				mu.Lock()
+				scanned++
+				if open {
+					openCount++
+					emitSSEEvent(w, flusher, "port", map[string]any{
+						"port":       p,
+						"latency_ms": lat,
+						"banner":     banner,
+					})
+				}
+				if scanned == total || time.Since(lastEmit) >= 100*time.Millisecond {
+					lastEmit = time.Now()
+					emitSSEEvent(w, flusher, "progress", map[string]any{
+						"scanned": scanned,
+						"total":   total,
+						"open":    openCount,
+						"current": p,
+					})
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+
+	emitSSEEvent(w, flusher, "done", map[string]any{
+		"ip":          targetIP,
+		"scanned":     scanned,
+		"open":        openCount,
+		"duration_ms": time.Since(started).Milliseconds(),
+	})
+}
+
 func (s *Server) handleAPINetworkScan(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
@@ -244,9 +738,6 @@ func (s *Server) handleAPINetworkScan(w http.ResponseWriter, r *http.Request) {
 	if body.CIDR == "" {
 		body.CIDR = strings.TrimSpace(r.FormValue("cidr"))
 	}
-	if body.Ports == "" {
-		body.Ports = strings.TrimSpace(r.FormValue("ports"))
-	}
 	if body.CIDR == "" {
 		if subs := detectLocalIPv4Subnets(); len(subs) > 0 {
 			body.CIDR = subs[0].CIDR
@@ -254,7 +745,6 @@ func (s *Server) handleAPINetworkScan(w http.ResponseWriter, r *http.Request) {
 			body.CIDR = "192.168.1.0/24"
 		}
 	}
-
 	ips, err := expandPrivateCIDR(body.CIDR)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -266,111 +756,23 @@ func (s *Server) handleAPINetworkScan(w http.ResponseWriter, r *http.Request) {
 	}
 
 	started := time.Now()
-	arpBefore := readARPTable(r.Context())
+	arp := readARPTable(r.Context())
+	ipv6ByMAC := readIPv6ByMAC(r.Context())
+	gateways := detectDefaultGateways(r.Context())
+	upnp := discoverUPnPHosts(r.Context())
+	bonjour := discoverBonjourHosts(r.Context())
+	scannerIPs := localScannerIPSet()
+	scannerIPv6 := localScannerHasIPv6()
 
-	const workers = 48
-	jobsCh := make(chan string, len(ips))
+	var hosts []netScanHost
 	for _, ip := range ips {
-		jobsCh <- ip
-	}
-	close(jobsCh)
-
-	var mu sync.Mutex
-	results := make(map[string]*netScanHost)
-	dialer := &net.Dialer{Timeout: 180 * time.Millisecond}
-
-	var wg sync.WaitGroup
-	for i := 0; i < workers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for ip := range jobsCh {
-				if r.Context().Err() != nil {
-					return
-				}
-				var openPorts []int
-				var bestLat int64 = -1
-				for _, p := range ports {
-					t0 := time.Now()
-					conn, derr := dialer.DialContext(r.Context(), "tcp", net.JoinHostPort(ip, strconv.Itoa(p)))
-					if derr == nil {
-						_ = conn.Close()
-						lat := time.Since(t0).Milliseconds()
-						if bestLat < 0 || lat < bestLat {
-							bestLat = lat
-						}
-						openPorts = append(openPorts, p)
-					}
-				}
-				mac := arpBefore[ip]
-				if len(openPorts) > 0 || mac != "" {
-					if bestLat < 0 {
-						bestLat = 0
-					}
-					h := &netScanHost{
-						IP:        ip,
-						MAC:       mac,
-						OpenPorts: openPorts,
-						LatencyMS: bestLat,
-						ViaARP:    mac != "" && len(openPorts) == 0,
-					}
-					mu.Lock()
-					results[ip] = h
-					mu.Unlock()
-				}
-			}
-		}()
-	}
-	wg.Wait()
-
-	// Re-read ARP table after TCP probes (OS populates ARP for responding hosts even when ports are closed).
-	arpAfter := readARPTable(r.Context())
-	for _, ip := range ips {
-		mac := arpAfter[ip]
-		if mac == "" {
-			continue
+		if r.Context().Err() != nil {
+			break
 		}
-		if h, exists := results[ip]; exists {
-			if h.MAC == "" {
-				h.MAC = mac
-			}
-		} else {
-			results[ip] = &netScanHost{
-				IP:     ip,
-				MAC:    mac,
-				ViaARP: true,
-			}
+		if h := probeSingleHost(r.Context(), ip, ports, arp, ipv6ByMAC, gateways, upnp, bonjour, scannerIPs, scannerIPv6); h != nil {
+			hosts = append(hosts, *h)
 		}
 	}
-
-	hosts := make([]netScanHost, 0, len(results))
-	var dnsWG sync.WaitGroup
-	sem := make(chan struct{}, 16)
-	for _, h := range results {
-		dnsWG.Add(1)
-		go func(entry *netScanHost) {
-			defer dnsWG.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			entry.Hostname = lookupHostShort(r.Context(), entry.IP)
-		}(h)
-	}
-	dnsWG.Wait()
-
-	for _, h := range results {
-		hosts = append(hosts, *h)
-	}
-	sort.Slice(hosts, func(i, j int) bool {
-		a := net.ParseIP(hosts[i].IP).To4()
-		b := net.ParseIP(hosts[j].IP).To4()
-		for k := 0; k < 4; k++ {
-			if a[k] != b[k] {
-				return a[k] < b[k]
-			}
-		}
-		return false
-	})
-
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":          true,
 		"cidr":        body.CIDR,
@@ -413,7 +815,7 @@ func (s *Server) handleAPINetworkHost(w http.ResponseWriter, r *http.Request) {
 
 	var mu sync.Mutex
 	var open []portResult
-	dialer := &net.Dialer{Timeout: 260 * time.Millisecond}
+	dialer := &net.Dialer{Timeout: 200 * time.Millisecond}
 
 	var wg sync.WaitGroup
 	for i := 0; i < 32; i++ {

@@ -9,7 +9,10 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"log"
@@ -55,6 +58,7 @@ var (
 type discoveredPeerRecord struct {
 	InstanceID     string
 	Name           string
+	PeerType       string // "ark", "nomad", "kiwix", "opds"
 	BaseURL        string
 	AllowDownloads bool
 	LastSeen       time.Time
@@ -89,6 +93,7 @@ type PeerCatalogResponse struct {
 type PeerLibraryView struct {
 	ID             string            `json:"id"`
 	Name           string            `json:"name"`
+	PeerType       string            `json:"peer_type,omitempty"`
 	BaseURL        string            `json:"base_url"`
 	AllowDownloads bool              `json:"allow_downloads"`
 	Items          []PeerCatalogItem `json:"items"`
@@ -152,11 +157,339 @@ func (s *Server) parseManualPeerHosts() []string {
 	return out
 }
 
-// StartPeerDiscovery starts zero-dependency UDP LAN beacon broadcast and listening.
+// StartPeerDiscovery starts zero-dependency UDP LAN beacon broadcast/listening
+// plus periodic private-LAN discovery of NOMAD, Kiwix-Serve, and OPDS hubs.
 // shortcut: UDP broadcast is subnet-local (won't cross L3 routers); manual peer_manual_hosts in Settings covers routed/isolated subnets.
 func (s *Server) StartPeerDiscovery(ctx context.Context) {
 	go s.runPeerListener(ctx)
 	go s.runPeerBroadcaster(ctx)
+	go s.runExternalHubScanner(ctx)
+}
+
+func stablePeerID(prefix, baseURL string) string {
+	sum := sha256.Sum256([]byte(prefix + "|" + strings.TrimRight(baseURL, "/")))
+	return prefix + "-" + hex.EncodeToString(sum[:6])
+}
+
+func isPrivatePeerURL(rawURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	host := u.Hostname()
+	if host == "" {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") || strings.HasSuffix(strings.ToLower(host), ".local") {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback() || ip.IsPrivate()
+	}
+	return false
+}
+
+// runExternalHubScanner probes active private-LAN neighbors from the ARP cache every 30s
+// for Project NOMAD (:8080 / :8090), Kiwix-Serve (:8090), and Calibre-Web/OPDS (:8083).
+func (s *Server) runExternalHubScanner(ctx context.Context) {
+	scanOnce := func() {
+		if !s.isPeerDiscoverable() {
+			return
+		}
+		ownIPs := localScannerIPSet()
+		arp := readARPTable(ctx)
+		var ips []string
+		for ip := range arp {
+			if ownIPs[ip] {
+				continue
+			}
+			parsed := net.ParseIP(ip)
+			if parsed != nil && isPrivateIPv4(parsed) {
+				ips = append(ips, ip)
+			}
+		}
+		sort.Strings(ips)
+		if len(ips) > 32 {
+			ips = ips[:32]
+		}
+		if len(ips) == 0 {
+			return
+		}
+		probePorts := []int{8080, 8090, 8083}
+		sem := make(chan struct{}, 8)
+		var wg sync.WaitGroup
+		dialer := &net.Dialer{Timeout: 300 * time.Millisecond}
+		for _, ip := range ips {
+			for _, port := range probePorts {
+				if ctx.Err() != nil {
+					return
+				}
+				wg.Add(1)
+				go func(targetIP string, targetPort int) {
+					defer wg.Done()
+					sem <- struct{}{}
+					defer func() { <-sem }()
+					conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(targetIP, strconv.Itoa(targetPort)))
+					if err != nil {
+						return
+					}
+					_ = conn.Close()
+					base := fmt.Sprintf("http://%s:%d", targetIP, targetPort)
+					if view, ok := s.probeAnyPeerHub(ctx, base); ok && view.ID != s.instanceID {
+						s.discoveredPeers.Store(view.ID, discoveredPeerRecord{
+							InstanceID:     view.ID,
+							Name:           view.Name,
+							PeerType:       view.PeerType,
+							BaseURL:        view.BaseURL,
+							AllowDownloads: view.AllowDownloads,
+							LastSeen:       time.Now(),
+						})
+					}
+				}(ip, port)
+			}
+		}
+		wg.Wait()
+	}
+
+	timer := time.NewTimer(4 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+			scanOnce()
+			timer.Reset(30 * time.Second)
+		}
+	}
+}
+
+type opdsAtomFeed struct {
+	Title   string          `xml:"title"`
+	Entries []opdsAtomEntry `xml:"entry"`
+}
+
+type opdsAtomEntry struct {
+	Title   string         `xml:"title"`
+	Summary string         `xml:"summary"`
+	Updated string         `xml:"updated"`
+	Name    string         `xml:"name"`
+	Links   []opdsAtomLink `xml:"link"`
+}
+
+type opdsAtomLink struct {
+	Rel    string `xml:"rel,attr"`
+	Type   string `xml:"type,attr"`
+	Href   string `xml:"href,attr"`
+	Length int64  `xml:"length,attr"`
+}
+
+func parseOPDSCatalogXML(raw []byte, defaultCat string) (string, []PeerCatalogItem, bool) {
+	var feed opdsAtomFeed
+	if err := xml.Unmarshal(raw, &feed); err != nil {
+		return "", nil, false
+	}
+	if len(feed.Entries) == 0 && strings.TrimSpace(feed.Title) == "" {
+		return "", nil, false
+	}
+	items := make([]PeerCatalogItem, 0, len(feed.Entries))
+	for _, e := range feed.Entries {
+		title := strings.TrimSpace(e.Title)
+		if title == "" {
+			continue
+		}
+		var openURL, iconURL string
+		var sizeBytes int64
+		for _, l := range e.Links {
+			href := strings.TrimSpace(l.Href)
+			if href == "" {
+				continue
+			}
+			// Keep only relative paths on the same peer host (prevents external redirects/SSRF).
+			if strings.HasPrefix(href, "http://") || strings.HasPrefix(href, "https://") {
+				if u, err := url.Parse(href); err == nil {
+					href = u.RequestURI()
+				} else {
+					continue
+				}
+			}
+			if !strings.HasPrefix(href, "/") {
+				href = "/" + href
+			}
+			lowRel := strings.ToLower(l.Rel)
+			lowType := strings.ToLower(l.Type)
+			if strings.Contains(lowRel, "image") || strings.Contains(lowRel, "thumbnail") || strings.HasPrefix(lowType, "image/") {
+				if iconURL == "" {
+					iconURL = href
+				}
+				continue
+			}
+			if openURL == "" && (strings.Contains(lowType, "text/html") || strings.Contains(lowRel, "acquisition") || strings.HasPrefix(href, "/content/") || strings.HasPrefix(href, "/opds")) {
+				openURL = href
+				if l.Length > 0 {
+					sizeBytes = l.Length
+				}
+			}
+		}
+		if openURL == "" {
+			continue
+		}
+		dateStr := strings.TrimSpace(e.Updated)
+		if len(dateStr) >= 10 {
+			dateStr = dateStr[:10]
+		}
+		sizeStr := "Remote"
+		if sizeBytes > 0 {
+			sizeStr = formatHumanBytes(sizeBytes)
+		}
+		items = append(items, PeerCatalogItem{
+			Title:       title,
+			Description: strings.TrimSpace(e.Summary),
+			Category:    defaultCat,
+			Size:        sizeStr,
+			SizeBytes:   sizeBytes,
+			Date:        dateStr,
+			FileName:    strings.TrimSpace(e.Name),
+			OpenURL:     openURL,
+			IconURL:     iconURL,
+		})
+	}
+	return strings.TrimSpace(feed.Title), items, len(items) > 0
+}
+
+func (s *Server) fetchOPDSPeer(ctx context.Context, base, peerType, labelPrefix string, paths []string) (PeerLibraryView, bool) {
+	normBase := strings.TrimRight(base, "/")
+	for _, p := range paths {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, normBase+p, nil)
+		if err != nil {
+			continue
+		}
+		resp, err := sharedLANPeerClient.Do(req)
+		if err != nil {
+			continue
+		}
+		body, rerr := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+		_ = resp.Body.Close()
+		if rerr != nil || resp.StatusCode != http.StatusOK {
+			continue
+		}
+		defaultCat := "Library"
+		if peerType == "kiwix" || peerType == "nomad" {
+			defaultCat = "ZIM"
+		} else if peerType == "opds" {
+			defaultCat = "Books"
+		}
+		feedTitle, items, ok := parseOPDSCatalogXML(body, defaultCat)
+		if !ok {
+			continue
+		}
+		name := feedTitle
+		if name == "" {
+			if u, uerr := url.Parse(normBase); uerr == nil {
+				name = labelPrefix + " (" + u.Hostname() + ")"
+			} else {
+				name = labelPrefix
+			}
+		} else if labelPrefix != "" && !strings.Contains(strings.ToLower(name), strings.ToLower(labelPrefix)) {
+			name = labelPrefix + " — " + name
+		}
+		return PeerLibraryView{
+			ID:             stablePeerID(peerType, normBase),
+			Name:           name,
+			PeerType:       peerType,
+			BaseURL:        normBase,
+			AllowDownloads: false,
+			Items:          items,
+		}, true
+	}
+	return PeerLibraryView{}, false
+}
+
+// probeAnyPeerHub queries a private-LAN peer URL and detects Ark, Project NOMAD,
+// Kiwix-Serve / IIAB, or generic OPDS servers automatically.
+func (s *Server) probeAnyPeerHub(ctx context.Context, base string) (PeerLibraryView, bool) {
+	normBase := strings.TrimRight(strings.TrimSpace(base), "/")
+	if !isPrivatePeerURL(normBase) {
+		return PeerLibraryView{}, false
+	}
+
+	// 1. Native Ark Peer (/api/peers/catalog)
+	if req, err := http.NewRequestWithContext(ctx, http.MethodGet, normBase+"/api/peers/catalog", nil); err == nil {
+		if resp, err := sharedLANPeerClient.Do(req); err == nil {
+			var catResp PeerCatalogResponse
+			decErr := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&catResp)
+			_ = resp.Body.Close()
+			// Respect an Ark node's discoverable=false opt-out; never fall through to its OPDS feed.
+			if resp.StatusCode == http.StatusForbidden {
+				return PeerLibraryView{}, false
+			}
+			if resp.StatusCode == http.StatusOK && decErr == nil && (catResp.ID != "" || catResp.OK) {
+				if !catResp.OK || !catResp.Discoverable || catResp.ID == s.instanceID {
+					return PeerLibraryView{}, false
+				}
+				name := strings.TrimSpace(catResp.Name)
+				if name == "" {
+					name = normBase
+				}
+				return PeerLibraryView{
+					ID:             catResp.ID,
+					Name:           name,
+					PeerType:       "ark",
+					BaseURL:        normBase,
+					AllowDownloads: catResp.AllowDownloads,
+					Items:          catResp.Items,
+				}, true
+			}
+		}
+	}
+
+	// 2. Project NOMAD Command Center (GET /api/health -> {"status":"ok"}) + companion Kiwix (:8090)
+	if req, err := http.NewRequestWithContext(ctx, http.MethodGet, normBase+"/api/health", nil); err == nil {
+		if resp, err := sharedLANPeerClient.Do(req); err == nil {
+			var health struct {
+				Status  string `json:"status"`
+				App     string `json:"app"`
+				Service string `json:"service"`
+			}
+			decErr := json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(&health)
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK && decErr == nil && strings.EqualFold(health.Status, "ok") {
+				if u, uerr := url.Parse(normBase); uerr == nil && u.Hostname() != "" {
+					kiwixBase := "http://" + u.Hostname() + ":8090"
+					if view, ok := s.fetchOPDSPeer(ctx, kiwixBase, "nomad", "NOMAD", []string{"/catalog/v2/entries?count=200", "/catalog/v2/entries"}); ok {
+						return view, true
+					}
+					// Even if Kiwix has no ZIMs yet, expose the NOMAD hub entry itself.
+					return PeerLibraryView{
+						ID:             stablePeerID("nomad", normBase),
+						Name:           "NOMAD (" + u.Hostname() + ")",
+						PeerType:       "nomad",
+						BaseURL:        normBase,
+						AllowDownloads: false,
+						Items: []PeerCatalogItem{{
+							Title:       "NOMAD Command Center",
+							Description: "Project NOMAD offline knowledge server on " + u.Hostname(),
+							Category:    "Hub",
+							Size:        "LAN Hub",
+							OpenURL:     normBase + "/",
+						}},
+					}, true
+				}
+			}
+		}
+	}
+
+	// 3. Kiwix-Serve / IIAB (/catalog/v2/entries)
+	if view, ok := s.fetchOPDSPeer(ctx, normBase, "kiwix", "Kiwix", []string{"/catalog/v2/entries?count=200", "/catalog/v2/entries", "/kiwix/catalog/v2/entries"}); ok {
+		return view, true
+	}
+
+	// 4. Generic OPDS / Calibre-Web (/opds)
+	if view, ok := s.fetchOPDSPeer(ctx, normBase, "opds", "OPDS", []string{"/opds", "/opds/root.xml"}); ok {
+		return view, true
+	}
+
+	return PeerLibraryView{}, false
 }
 
 func (s *Server) runPeerListener(ctx context.Context) {
@@ -432,32 +765,18 @@ func (s *Server) handleAPIPeersList(w http.ResponseWriter, r *http.Request) {
 		mu    sync.Mutex
 		peers []PeerLibraryView
 	)
+	seenID := make(map[string]bool)
 	for baseURL := range candidates {
 		wg.Add(1)
 		go func(base string) {
 			defer wg.Done()
-			req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, strings.TrimRight(base, "/")+"/api/peers/catalog", nil)
-			if err != nil {
-				return
-			}
-			resp, err := sharedLANPeerClient.Do(req)
-			if err != nil {
-				return
-			}
-			defer resp.Body.Close()
-			if resp.StatusCode != http.StatusOK {
-				return
-			}
-			var catResp PeerCatalogResponse
-			if err := json.NewDecoder(resp.Body).Decode(&catResp); err != nil {
-				return
-			}
-			if !catResp.OK || !catResp.Discoverable || catResp.ID == s.instanceID || len(catResp.Items) == 0 {
+			view, ok := s.probeAnyPeerHub(r.Context(), base)
+			if !ok || view.ID == s.instanceID || len(view.Items) == 0 {
 				return
 			}
 
-			filtered := make([]PeerCatalogItem, 0, len(catResp.Items))
-			for _, it := range catResp.Items {
+			filtered := make([]PeerCatalogItem, 0, len(view.Items))
+			for _, it := range view.Items {
 				if cat != "" && cat != "all" && !strings.EqualFold(it.Category, cat) {
 					continue
 				}
@@ -469,20 +788,13 @@ func (s *Server) handleAPIPeersList(w http.ResponseWriter, r *http.Request) {
 			if len(filtered) == 0 {
 				return
 			}
-			name := strings.TrimSpace(catResp.Name)
-			if name == "" {
-				name = base
-			}
-			normBase := strings.TrimRight(base, "/")
-			s.peerByID.Store(catResp.ID, normBase)
+			s.peerByID.Store(view.ID, view.BaseURL)
 			mu.Lock()
-			peers = append(peers, PeerLibraryView{
-				ID:             catResp.ID,
-				Name:           name,
-				BaseURL:        normBase,
-				AllowDownloads: catResp.AllowDownloads,
-				Items:          filtered,
-			})
+			if !seenID[view.ID] {
+				seenID[view.ID] = true
+				view.Items = filtered
+				peers = append(peers, view)
+			}
 			mu.Unlock()
 		}(baseURL)
 	}
@@ -606,7 +918,10 @@ func (s *Server) isKnownPeerBaseURL(baseURL string) bool {
 
 func isAllowedPeerProxyPath(targetPath string) bool {
 	cleaned := path.Clean("/" + targetPath)
-	for _, allowed := range []string{"/read/zim/", "/media/", "/api/library/icon", "/api/zim/", "/api/reader/", "/static/"} {
+	for _, allowed := range []string{
+		"/read/zim/", "/media/", "/api/library/icon", "/api/zim/", "/api/reader/", "/static/",
+		"/content/", "/catalog/", "/opds", "/skin/", "/catch/", "/meta", "/raw/", "/kiwix/",
+	} {
 		if strings.HasPrefix(cleaned, allowed) {
 			return true
 		}

@@ -1,9 +1,152 @@
 {{ define "content" }}
+<style>
+  .ns-device-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 0.75rem;
+    margin-top: 0.9rem;
+  }
+  .ns-device-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.9rem 1rem;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    text-align: left;
+    cursor: pointer;
+    color: var(--color-text-primary);
+    font: inherit;
+    transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
+  }
+  .ns-device-tile:hover {
+    border-color: var(--color-accent);
+    background: var(--color-surface-hover);
+  }
+  .ns-sym-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    margin-top: auto;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--color-border);
+  }
+  .ns-sym {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 5px;
+    border-radius: 6px;
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    color: var(--color-accent);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .ns-sym svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .ns-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem 1.1rem;
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--color-border);
+    font-size: 12px;
+    color: var(--color-text-secondary);
+  }
+  .ns-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  /* Dual-thumb single-track port range slider */
+  .ns-dual-slider {
+    position: relative;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    margin: 0.35rem 0 0.55rem;
+  }
+  .ns-dual-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--color-surface-hover);
+    border: 1px solid var(--color-border);
+  }
+  .ns-dual-fill {
+    position: absolute;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--color-accent);
+  }
+  .ns-dual-slider input[type="range"] {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    margin: 0;
+    background: transparent;
+    pointer-events: none;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 30px;
+  }
+  .ns-dual-slider input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    pointer-events: auto;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    border: 2px solid var(--color-surface);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.28);
+    cursor: pointer;
+  }
+  .ns-dual-slider input[type="range"]::-moz-range-thumb {
+    pointer-events: auto;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    border: 2px solid var(--color-surface);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.28);
+    cursor: pointer;
+  }
+  .ns-port-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-bg);
+    font-size: 13px;
+  }
+</style>
+
 <div class="card">
   <div class="card-header" style="margin-bottom: 0.4rem;">
     <div>
       <h1 style="margin: 0;">Network Scanner</h1>
-      <p class="secondary-text" style="margin: 0.25rem 0 0; font-size: 14px;">Discover devices on your local LAN, inspect open ports, and calculate IPv4 subnets offline.</p>
+      <p class="secondary-text" style="margin: 0.25rem 0 0; font-size: 14px;">Discover devices on your local network, inspect open ports, and calculate IPv4 subnets offline.</p>
     </div>
     {{ if .StandaloneAllowed }}
     <a id="net-standalone-btn" href="/standalone/network.html" download="ark-network-scanner.html" class="btn" style="min-height: 36px; padding: 0.25rem 0.8rem; font-size: 13px; white-space: nowrap;" title="Download standalone offline network scanner (.html on desktop/Android, or open the Offline App Hub on iPhone/iPad)">Standalone</a>
@@ -21,81 +164,47 @@
   </div>
 </div>
 
-<!-- 1. LAN IP Scanner -->
+<!-- 1. LAN Sweep -->
 <section class="card" aria-label="LAN IP Scanner">
-  <div class="card-header" style="margin-bottom: 0.75rem;">
-    <h2 style="margin: 0;">LAN Subnet Sweep</h2>
-    <span id="ns-mode-badge" class="badge">Ready</span>
-  </div>
-
   <div id="ns-subnet-chips" style="display: none; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.75rem;"></div>
 
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: end;">
-    <div class="form-group" style="margin: 0;">
+  <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: flex-end;">
+    <div class="form-group" style="margin: 0; flex: 1; min-width: 220px; max-width: 340px;">
       <label class="form-label" for="ns-cidr">Private Subnet (CIDR)</label>
       <input id="ns-cidr" type="text" class="form-control tabular" value="192.168.1.0/24" placeholder="192.168.1.0/24">
     </div>
-    <div class="form-group" style="margin: 0;">
-      <label class="form-label" for="ns-ports">Probe Ports (CSV)</label>
-      <input id="ns-ports" type="text" class="form-control tabular" value="80,443,22,8080,445,53,3000,11434" placeholder="80,443,22,8080">
-    </div>
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-      <button type="button" id="ns-host-scan-btn" class="btn btn-primary" style="display: none;" onclick="nsRunHostScan()">Fast LAN Scan</button>
-      <button type="button" id="ns-browser-scan-btn" class="btn btn-primary" onclick="nsRunBrowserScan()">Browser LAN Sweep</button>
+      <button type="button" id="ns-scan-btn" class="btn btn-primary" onclick="nsStartScan()">Scan</button>
       <button type="button" id="ns-stop-btn" class="btn btn-danger" style="display: none;" onclick="nsStopScan()">Stop</button>
     </div>
   </div>
 
   <div id="ns-progress-wrap" style="display: none; margin-top: 0.85rem;">
-    <div style="display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 0.3rem;" class="secondary-text">
-      <span id="ns-status-text">Scanning...</span>
-      <span id="ns-progress-pct" class="tabular">0%</span>
+    <div style="height: 7px; border-radius: 999px; background: var(--color-surface-hover); overflow: hidden;">
+      <div id="ns-progress-bar" style="height: 100%; width: 0%; background: var(--color-accent); transition: width 0.12s linear;"></div>
     </div>
-    <div style="height: 6px; border-radius: 999px; background: var(--color-surface-hover); overflow: hidden;">
-      <div id="ns-progress-bar" style="height: 100%; width: 0%; background: var(--color-accent); transition: width 0.15s ease;"></div>
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-top: 0.3rem;">
+      <span id="ns-current-host" class="secondary-text tabular" style="font-size: 12px;"></span>
+      <span id="ns-progress-pct" class="secondary-text tabular" style="font-size: 12px;"></span>
     </div>
   </div>
-  <div id="ns-summary" class="secondary-text" style="font-size: 13px; margin-top: 0.65rem;"></div>
 
-  <div style="overflow-x: auto; margin-top: 0.75rem;">
-    <table id="ns-results-table" style="width: 100%; border-collapse: collapse; font-size: 14px; display: none;">
-      <thead>
-        <tr style="border-bottom: 1px solid var(--color-border); text-align: left;">
-          <th style="padding: 0.5rem 0.6rem;">IP Address</th>
-          <th style="padding: 0.5rem 0.6rem;">Hostname / Hint</th>
-          <th style="padding: 0.5rem 0.6rem;">MAC / Vendor</th>
-          <th style="padding: 0.5rem 0.6rem;">Open Ports / Services</th>
-          <th style="padding: 0.5rem 0.6rem;">Latency</th>
-          <th style="padding: 0.5rem 0.6rem;"></th>
-        </tr>
-      </thead>
-      <tbody id="ns-results-body"></tbody>
-    </table>
+  <div id="ns-summary" class="secondary-text" style="font-size: 13px; margin-top: 0.6rem;"></div>
+  <div id="ns-device-grid" class="ns-device-grid"></div>
+
+  <!-- Capability Symbol Legend -->
+  <div class="ns-legend" aria-label="Device Capability Legend">
+    <span class="ns-legend-item"><span class="ns-sym"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg></span> Website</span>
+    <span class="ns-legend-item"><span class="ns-sym"><svg viewBox="0 0 24 24"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="2.5"/></svg></span> Bonjour / mDNS</span>
+    <span class="ns-legend-item"><span class="ns-sym"><svg viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 13V8m5 5V6m5 7V9"/><circle cx="7" cy="16.5" r="0.8"/><circle cx="11" cy="16.5" r="0.8"/></svg></span> Gateway</span>
+    <span class="ns-legend-item"><span class="ns-sym"><svg viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2m6 6V2"/><path d="M6 8h12v4a6 6 0 0 1-12 0V8z"/></svg></span> UPnP</span>
+    <span class="ns-legend-item"><span class="ns-sym"><svg viewBox="0 0 24 24"><polyline points="2 12 6 12 9 5 15 19 18 12 22 12"/></svg></span> Pingable</span>
+    <span class="ns-legend-item"><span class="ns-sym"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></span> Scanning Device</span>
+    <span class="ns-legend-item"><span class="ns-sym">v6</span> IPv6</span>
   </div>
 </section>
 
-<!-- 2. Single-Host Port Inspector -->
-<section class="card" aria-label="Single Host Port Inspector">
-  <div class="card-header" style="margin-bottom: 0.75rem;">
-    <h2 style="margin: 0;">Single-Host Port Inspector</h2>
-  </div>
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: end;">
-    <div class="form-group" style="margin: 0;">
-      <label class="form-label" for="np-ip">Target Private IP</label>
-      <input id="np-ip" type="text" class="form-control tabular" placeholder="192.168.1.1">
-    </div>
-    <div class="form-group" style="margin: 0;">
-      <label class="form-label" for="np-ports">Ports / Range</label>
-      <input id="np-ports" type="text" class="form-control tabular" value="21,22,23,53,80,139,443,445,548,631,1234,3000,3389,5000,5900,8000,8080,8443,9090,11434">
-    </div>
-    <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
-      <button type="button" id="np-scan-btn" class="btn btn-primary" onclick="npInspectHost()">Inspect Host</button>
-    </div>
-  </div>
-  <div id="np-out" style="margin-top: 0.85rem; font-size: 13.5px;"></div>
-</section>
-
-<!-- 3. Offline IPv4 Subnet / CIDR Calculator & Port/OUI Lookup -->
+<!-- 2. Offline IPv4 Subnet / CIDR Calculator & Port/OUI Lookup -->
 <section class="card" aria-label="Subnet Calculator and Reference">
   <div class="card-header" style="margin-bottom: 0.75rem;">
     <h2 style="margin: 0;">Subnet / CIDR Calculator &amp; Reference</h2>
@@ -118,6 +227,53 @@
   </div>
 </section>
 
+<!-- Device Details & Dual-Slider Port Scanner Modal -->
+<dialog id="ns-device-modal" class="app-modal" style="max-width: 600px;">
+  <div style="padding: 1.35rem 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem;">
+      <div>
+        <h2 id="ns-modal-ip" class="tabular" style="margin: 0; font-size: 21px;">Device</h2>
+        <div id="ns-modal-sub" class="secondary-text" style="font-size: 13px; margin-top: 0.2rem;"></div>
+      </div>
+      <button type="button" class="btn" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 13px;" onclick="nsCloseDeviceModal()">Close</button>
+    </div>
+
+    <div id="ns-modal-meta" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.4rem 0.85rem; padding: 0.75rem 0.9rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); font-size: 13px; margin-bottom: 1rem;"></div>
+
+    <!-- Port Range Scan Control with Dual-Thumb Slider -->
+    <div style="padding: 0.85rem 1rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); margin-bottom: 1rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+        <strong style="font-size: 14px;">Port Scan Range</strong>
+        <span id="ns-port-range-lbl" class="tabular" style="font-size: 13px; font-weight: 600; color: var(--color-accent);">Ports 1 – 1024</span>
+      </div>
+      <div class="ns-dual-slider" aria-label="Port range dual slider">
+        <div class="ns-dual-track"></div>
+        <div id="ns-dual-fill" class="ns-dual-fill"></div>
+        <input id="ns-port-min" type="range" min="0" max="1000" value="0" aria-label="Minimum port">
+        <input id="ns-port-max" type="range" min="0" max="1000" value="400" aria-label="Maximum port">
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+        <span class="secondary-text" style="font-size: 11.5px;">Drag both handles to pick start &amp; end ports (1–65535)</span>
+        <div style="display: flex; gap: 0.45rem;">
+          <button type="button" id="ns-port-scan-btn" class="btn btn-primary" style="min-height: 34px; padding: 0.2rem 0.85rem; font-size: 13px;" onclick="nsStartPortScan()">Scan Ports</button>
+          <button type="button" id="ns-port-stop-btn" class="btn btn-danger" style="display: none; min-height: 34px; padding: 0.2rem 0.75rem; font-size: 13px;" onclick="nsStopPortScan()">Stop</button>
+        </div>
+      </div>
+      <div id="ns-port-prog-wrap" style="display: none; margin-top: 0.65rem;">
+        <div style="height: 5px; border-radius: 999px; background: var(--color-surface-hover); overflow: hidden;">
+          <div id="ns-port-prog-bar" style="height: 100%; width: 0%; background: var(--color-accent); transition: width 0.1s linear;"></div>
+        </div>
+        <div id="ns-port-prog-txt" class="secondary-text tabular" style="font-size: 11.5px; margin-top: 0.25rem;"></div>
+      </div>
+    </div>
+
+    <div>
+      <strong style="font-size: 14px; display: block; margin-bottom: 0.45rem;">Reachable Ports</strong>
+      <div id="ns-modal-ports" style="display: flex; flex-direction: column; gap: 0.4rem; max-height: 260px; overflow-y: auto;"></div>
+    </div>
+  </div>
+</dialog>
+
 <script>
 (function() {
   var esc = window.arkEscapeHTML || function(s) {
@@ -129,14 +285,44 @@
   var isHost = !isStandalone && !!window.ARK_IS_LOCAL;
   var LOCAL_SUBNETS = {{ if .LocalSubnetsJSON }}{{ .LocalSubnetsJSON }}{{ else }}[]{{ end }};
 
-  var PORT_NAMES = {
-    21:'FTP', 22:'SSH', 23:'Telnet', 25:'SMTP', 53:'DNS', 67:'DHCP', 80:'HTTP',
-    110:'POP3', 123:'NTP', 139:'NetBIOS', 143:'IMAP', 161:'SNMP', 443:'HTTPS',
-    445:'SMB', 515:'LPD Print', 548:'AFP', 554:'RTSP', 631:'IPP Print',
-    1234:'LM Studio', 1883:'MQTT', 3000:'Web App', 3306:'MySQL', 3389:'RDP',
-    5000:'Web / UPnP', 5353:'mDNS', 5432:'Postgres', 5900:'VNC', 6379:'Redis',
-    8000:'HTTP Alt', 8080:'Ark / HTTP', 8081:'llama.cpp', 8123:'Home Assistant',
-    8443:'HTTPS Alt', 9090:'Admin UI', 11434:'Ollama'
+  var PORT_INFO = {
+    21:   { name: 'FTP', desc: 'File Transfer Protocol', scheme: 'ftp' },
+    22:   { name: 'SSH', desc: 'Secure Shell remote terminal', scheme: 'ssh' },
+    23:   { name: 'Telnet', desc: 'Unencrypted remote terminal', scheme: 'telnet' },
+    25:   { name: 'SMTP', desc: 'Mail transfer server' },
+    53:   { name: 'DNS', desc: 'Domain Name resolver' },
+    67:   { name: 'DHCP', desc: 'IP address assignment' },
+    80:   { name: 'HTTP', desc: 'Web server / admin UI', scheme: 'http' },
+    110:  { name: 'POP3', desc: 'Email retrieval' },
+    123:  { name: 'NTP', desc: 'Network time sync' },
+    139:  { name: 'NetBIOS', desc: 'Windows file sharing session' },
+    143:  { name: 'IMAP', desc: 'Email mailbox access' },
+    161:  { name: 'SNMP', desc: 'Network device monitoring' },
+    443:  { name: 'HTTPS', desc: 'Encrypted web interface', scheme: 'https' },
+    445:  { name: 'SMB', desc: 'Windows / Samba network share', scheme: 'smb' },
+    515:  { name: 'LPD', desc: 'Line printer daemon' },
+    548:  { name: 'AFP', desc: 'Apple Filing Protocol', scheme: 'afp' },
+    554:  { name: 'RTSP', desc: 'Camera / video stream', scheme: 'rtsp' },
+    631:  { name: 'IPP / CUPS', desc: 'Network printer web UI', scheme: 'http' },
+    1234: { name: 'LM Studio', desc: 'Local AI OpenAI API', scheme: 'http' },
+    1883: { name: 'MQTT', desc: 'IoT message broker' },
+    3000: { name: 'Web App', desc: 'Local web service', scheme: 'http' },
+    3306: { name: 'MySQL', desc: 'Relational database' },
+    3389: { name: 'RDP', desc: 'Windows Remote Desktop', scheme: 'rdp' },
+    5000: { name: 'Web / UPnP', desc: 'Web app or UPnP control', scheme: 'http' },
+    5353: { name: 'mDNS', desc: 'Bonjour service discovery' },
+    5432: { name: 'PostgreSQL', desc: 'Relational database' },
+    5900: { name: 'VNC', desc: 'Remote screen sharing', scheme: 'vnc' },
+    6379: { name: 'Redis', desc: 'In-memory key-value store' },
+    8000: { name: 'HTTP Alt', desc: 'Alternate web server', scheme: 'http' },
+    8080: { name: 'Ark / HTTP', desc: 'Ark / NOMAD / proxy web UI', scheme: 'http' },
+    8081: { name: 'llama.cpp', desc: 'Local LLM web server', scheme: 'http' },
+    8083: { name: 'Calibre-Web', desc: 'OPDS e-book library', scheme: 'http' },
+    8090: { name: 'Kiwix', desc: 'Offline ZIM archive server', scheme: 'http' },
+    8123: { name: 'Home Assistant', desc: 'Home automation dashboard', scheme: 'http' },
+    8443: { name: 'HTTPS Alt', desc: 'Encrypted web interface', scheme: 'https' },
+    9090: { name: 'Admin UI', desc: 'Cockpit / management UI', scheme: 'http' },
+    11434:{ name: 'Ollama', desc: 'Local AI model server', scheme: 'http' }
   };
 
   var OUI_VENDORS = {
@@ -144,21 +330,29 @@
     'D8:3A:DD':'Raspberry Pi', '28:CD:C1':'Raspberry Pi', '00:1A:79':'Apple', '3C:06:30':'Apple',
     'F0:18:98':'Apple', 'A4:83:E7':'Apple', 'AC:BC:32':'Apple', '14:7D:DA':'Apple',
     '24:0A:C4':'Espressif (ESP32)', '30:AE:A4':'Espressif (ESP32)', '7C:9E:BD':'Espressif (ESP32)', 'A4:CF:12':'Espressif (ESP32)',
-    'EC:FA:BC':'Espressif (ESP32)', '00:1B:63':'Apple', 'FC:EC:DA':'Ubiquiti', '74:83:C2':'Ubiquiti',
-    '18:E8:29':'Ubiquiti', 'B4:FB:E4':'Ubiquiti', '50:C7:BF':'TP-Link', 'C0:25:E9':'TP-Link',
-    'A0:F3:C1':'TP-Link', '98:DA:C4':'TP-Link', '00:14:BF':'Linksys', 'C8:D7:19':'Cisco/Linksys',
-    '20:4E:7F':'Netgear', 'A0:40:A0':'Netgear', '04:D4:C4':'ASUS', '2C:FD:A1':'ASUS',
-    '00:50:56':'VMware', '08:00:27':'VirtualBox', '52:54:00':'QEMU/KVM', '00:15:5D':'Hyper-V',
-    '00:0C:29':'VMware', 'B0:BE:76':'TP-Link', '44:D9:E7':'Ubiquiti', 'D4:6E:0E':'TP-Link',
-    '00:04:4B':'NVIDIA', '48:B0:2D':'NVIDIA', '00:E0:4C':'Realtek', '3C:7C:3F':'ASUS',
-    '00:1D:D8':'Microsoft', '28:18:78':'Microsoft', 'F4:F5:D8':'Google', '54:60:09':'Google',
-    '94:9F:3E':'Sonos', '00:0E:58':'Sonos', '00:17:88':'Philips Hue', 'CC:50:E3':'Espressif (ESP32)'
+    'EC:FA:BC':'Espressif (ESP32)', 'CC:50:E3':'Espressif (ESP32)', 'FC:EC:DA':'Ubiquiti', '74:83:C2':'Ubiquiti',
+    '18:E8:29':'Ubiquiti', 'B4:FB:E4':'Ubiquiti', '44:D9:E7':'Ubiquiti', '50:C7:BF':'TP-Link', 'C0:25:E9':'TP-Link',
+    'A0:F3:C1':'TP-Link', '98:DA:C4':'TP-Link', 'B0:BE:76':'TP-Link', 'D4:6E:0E':'TP-Link',
+    '00:14:BF':'Linksys', 'C8:D7:19':'Cisco/Linksys', '20:4E:7F':'Netgear', 'A0:40:A0':'Netgear',
+    '04:D4:C4':'ASUS', '2C:FD:A1':'ASUS', '3C:7C:3F':'ASUS', '00:50:56':'VMware', '00:0C:29':'VMware',
+    '08:00:27':'VirtualBox', '52:54:00':'QEMU/KVM', '00:15:5D':'Hyper-V', '00:04:4B':'NVIDIA', '48:B0:2D':'NVIDIA',
+    '00:E0:4C':'Realtek', '00:1D:D8':'Microsoft', '28:18:78':'Microsoft', 'F4:F5:D8':'Google', '54:60:09':'Google',
+    '94:9F:3E':'Sonos', '00:0E:58':'Sonos', '00:17:88':'Philips Hue'
+  };
+
+  var SYM_SVG = {
+    web:     '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg>',
+    bonjour: '<svg viewBox="0 0 24 24"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="2.5"/></svg>',
+    gateway: '<svg viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 13V8m5 5V6m5 7V9"/><circle cx="7" cy="16.5" r="0.8"/><circle cx="11" cy="16.5" r="0.8"/></svg>',
+    upnp:    '<svg viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2m6 6V2"/><path d="M6 8h12v4a6 6 0 0 1-12 0V8z"/></svg>',
+    ping:    '<svg viewBox="0 0 24 24"><polyline points="2 12 6 12 9 5 15 19 18 12 22 12"/></svg>',
+    scanner: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>',
+    ipv6:    'v6'
   };
 
   function lookupVendor(mac) {
     if (!mac) return '';
-    var pfx = String(mac).toUpperCase().replace(/-/g, ':').slice(0, 8);
-    return OUI_VENDORS[pfx] || '';
+    return OUI_VENDORS[String(mac).toUpperCase().replace(/-/g, ':').slice(0, 8)] || '';
   }
 
   function isPrivateIP(ip) {
@@ -195,124 +389,168 @@
     return ips;
   }
 
-  function initUI() {
-    var hostBtn = document.getElementById('ns-host-scan-btn');
-    var brBtn = document.getElementById('ns-browser-scan-btn');
-    var badge = document.getElementById('ns-mode-badge');
+  function initSubnets() {
     var chips = document.getElementById('ns-subnet-chips');
     var cidrIn = document.getElementById('ns-cidr');
-
-    if (isHost) {
-      if (hostBtn) hostBtn.style.display = 'inline-flex';
-      if (brBtn) brBtn.className = 'btn';
-      if (badge) { badge.textContent = 'Host Native Scanner (TCP + ARP + DNS)'; badge.className = 'badge badge-success'; }
-    } else {
-      if (badge) { badge.textContent = isStandalone ? 'Standalone Browser Scanner' : 'Client Browser Scanner'; badge.className = 'badge'; }
-    }
-
     if (Array.isArray(LOCAL_SUBNETS) && LOCAL_SUBNETS.length > 0) {
       if (cidrIn) cidrIn.value = LOCAL_SUBNETS[0].cidr;
       if (chips) {
         chips.style.display = 'flex';
-        chips.innerHTML = '<span class="secondary-text" style="font-size:12px;align-self:center;">Detected Interfaces:</span>' +
+        chips.innerHTML = '<span class="secondary-text" style="font-size:12px;align-self:center;">Subnets:</span>' +
           LOCAL_SUBNETS.map(function(sub) {
             return '<button type="button" class="btn" style="min-height:28px;padding:0.12rem 0.6rem;font-size:12px;" onclick="document.getElementById(\'ns-cidr\').value=\'' + esc(sub.cidr) + '\'">' + esc(sub.interface) + ': ' + esc(sub.cidr) + '</button>';
           }).join('');
       }
-    } else if (!isHost && location.hostname && isPrivateIP(location.hostname)) {
+    } else if (location.hostname && isPrivateIP(location.hostname)) {
       var p = location.hostname.split('.');
       if (cidrIn) cidrIn.value = p[0] + '.' + p[1] + '.' + p[2] + '.0/24';
     }
   }
 
-  var abortScan = false;
-  window.nsStopScan = function() { abortScan = true; };
+  var discoveredHosts = {};
+  var discoveredOrder = [];
+  var activeHostIP = '';
+  var hostScanES = null;
+  var browserAbort = false;
 
-  function renderHostRows(hosts) {
-    var tbl = document.getElementById('ns-results-table');
-    var body = document.getElementById('ns-results-body');
-    if (!tbl || !body) return;
-    if (!hosts || !hosts.length) {
-      tbl.style.display = 'none';
-      body.innerHTML = '';
+  function renderDeviceTiles() {
+    var grid = document.getElementById('ns-device-grid');
+    if (!grid) return;
+    if (!discoveredOrder.length) {
+      grid.innerHTML = '';
       return;
     }
-    tbl.style.display = 'table';
-    body.innerHTML = hosts.map(function(h) {
+    grid.innerHTML = discoveredOrder.map(function(ip) {
+      var h = discoveredHosts[ip];
       var vendor = lookupVendor(h.mac);
-      var macTxt = h.mac ? ('<code>' + esc(h.mac) + '</code>' + (vendor ? ' <span class="secondary-text">(' + esc(vendor) + ')</span>' : '')) : '<span class="secondary-text">&mdash;</span>';
-      var portsHtml = (h.open_ports && h.open_ports.length)
-        ? h.open_ports.map(function(p) {
-            var lbl = p + (PORT_NAMES[p] ? ' ' + PORT_NAMES[p] : '');
-            if (p === 80 || p === 443 || p === 8080 || p === 3000 || p === 5000 || p === 8000 || p === 8443) {
-              var proto = (p === 443 || p === 8443) ? 'https' : 'http';
-              return '<a href="' + proto + '://' + esc(h.ip) + ':' + p + '" target="_blank" rel="noopener" class="badge" style="font-size:11.5px;text-decoration:none;margin:0 0.25rem 0.2rem 0;">' + esc(lbl) + '</a>';
-            }
-            return '<span class="badge" style="font-size:11.5px;margin:0 0.25rem 0.2rem 0;">' + esc(lbl) + '</span>';
-          }).join('')
-        : (h.via_arp ? '<span class="secondary-text" style="font-size:12.5px;">Active on LAN (ARP)</span>' : '<span class="secondary-text">&mdash;</span>');
-      var latTxt = (typeof h.latency_ms === 'number' && h.latency_ms >= 0) ? (h.latency_ms + ' ms') : '&mdash;';
-      return '<tr style="border-bottom:1px solid var(--color-border);">' +
-        '<td class="tabular" style="padding:0.55rem 0.6rem;font-weight:600;">' + esc(h.ip) + '</td>' +
-        '<td style="padding:0.55rem 0.6rem;">' + esc(h.hostname || '—') + '</td>' +
-        '<td class="tabular" style="padding:0.55rem 0.6rem;font-size:12.5px;">' + macTxt + '</td>' +
-        '<td style="padding:0.55rem 0.6rem;">' + portsHtml + '</td>' +
-        '<td class="tabular" style="padding:0.55rem 0.6rem;font-size:13px;">' + latTxt + '</td>' +
-        '<td style="padding:0.55rem 0.6rem;text-align:right;"><button type="button" class="btn" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;" onclick="nsFillInspect(\'' + esc(h.ip) + '\')">Inspect</button></td>' +
-      '</tr>';
+      var subParts = [];
+      if (h.hostname) subParts.push(h.hostname);
+      if (vendor) subParts.push(vendor);
+      else if (h.mac) subParts.push(h.mac);
+      var sub = subParts.join(' • ') || (h.via_arp ? 'Active on LAN' : 'Local host');
+
+      var syms = [];
+      if (h.has_web)     syms.push('<span class="ns-sym" title="Website available">' + SYM_SVG.web + '</span>');
+      if (h.has_bonjour) syms.push('<span class="ns-sym" title="Bonjour / mDNS available">' + SYM_SVG.bonjour + '</span>');
+      if (h.is_gateway)  syms.push('<span class="ns-sym" title="Network Gateway">' + SYM_SVG.gateway + '</span>');
+      if (h.has_upnp)    syms.push('<span class="ns-sym" title="UPnP available">' + SYM_SVG.upnp + '</span>');
+      if (h.pingable)    syms.push('<span class="ns-sym" title="Pingable">' + SYM_SVG.ping + '</span>');
+      if (h.is_scanner)  syms.push('<span class="ns-sym" title="Scanning Device">' + SYM_SVG.scanner + '</span>');
+      if (h.has_ipv6)    syms.push('<span class="ns-sym" title="IPv6 available">' + SYM_SVG.ipv6 + '</span>');
+
+      var portCnt = (h.open_ports && h.open_ports.length) ? (h.open_ports.length + ' port' + (h.open_ports.length === 1 ? '' : 's')) : '';
+      var latTxt = (typeof h.latency_ms === 'number' && h.latency_ms >= 0) ? (h.latency_ms + ' ms') : '';
+      var rightMeta = [portCnt, latTxt].filter(Boolean).join(' • ');
+
+      return '<button type="button" class="ns-device-tile" onclick="nsOpenDevice(\'' + esc(h.ip) + '\')">' +
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;width:100%;">' +
+          '<strong class="tabular" style="font-size:16px;">' + esc(h.ip) + '</strong>' +
+          '<span class="secondary-text tabular" style="font-size:11.5px;">' + esc(rightMeta) + '</span>' +
+        '</div>' +
+        '<div class="secondary-text" style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;">' + esc(sub) + '</div>' +
+        '<div class="ns-sym-row">' + (syms.length ? syms.join('') : '<span class="secondary-text" style="font-size:11.5px;">Click to inspect ports</span>') + '</div>' +
+      '</button>';
     }).join('');
   }
 
-  window.nsFillInspect = function(ip) {
-    var el = document.getElementById('np-ip');
-    if (el) {
-      el.value = ip;
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      window.npInspectHost();
+  function addOrUpdateHost(h) {
+    if (!h || !h.ip) return;
+    if (!discoveredHosts[h.ip]) {
+      discoveredOrder.push(h.ip);
+      discoveredOrder.sort(function(a, b) {
+        var pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+        for (var k = 0; k < 4; k++) if (pa[k] !== pb[k]) return pa[k] - pb[k];
+        return 0;
+      });
     }
+    discoveredHosts[h.ip] = h;
+    renderDeviceTiles();
+  }
+
+  function setScanControls(running) {
+    var scanBtn = document.getElementById('ns-scan-btn');
+    var stopBtn = document.getElementById('ns-stop-btn');
+    if (scanBtn) scanBtn.disabled = !!running;
+    if (stopBtn) stopBtn.style.display = running ? 'inline-flex' : 'none';
+  }
+
+  window.nsStopScan = function() {
+    browserAbort = true;
+    if (hostScanES) {
+      hostScanES.close();
+      hostScanES = null;
+    }
+    setScanControls(false);
+    var cur = document.getElementById('ns-current-host');
+    if (cur) cur.textContent = 'Stopped';
   };
 
-  window.nsRunHostScan = async function() {
+  window.nsStartScan = function() {
+    window.nsStopScan();
     var cidr = (document.getElementById('ns-cidr').value || '').trim();
-    var ports = (document.getElementById('ns-ports').value || '').trim();
     var sumEl = document.getElementById('ns-summary');
     var pw = document.getElementById('ns-progress-wrap');
-    var st = document.getElementById('ns-status-text');
     var pb = document.getElementById('ns-progress-bar');
+    var cur = document.getElementById('ns-current-host');
     var pct = document.getElementById('ns-progress-pct');
-    if (pw) pw.style.display = 'block';
-    if (st) st.textContent = 'Running native host TCP + ARP + DNS sweep on ' + cidr + '...';
-    if (pb) pb.style.width = '45%';
-    if (pct) pct.textContent = '...';
-    if (sumEl) sumEl.textContent = '';
 
-    try {
-      var r = await fetch('/api/network/scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cidr: cidr, ports: ports })
+    discoveredHosts = {};
+    discoveredOrder = [];
+    renderDeviceTiles();
+    if (sumEl) sumEl.textContent = '';
+    if (pw) pw.style.display = 'block';
+    if (pb) pb.style.width = '0%';
+    if (cur) cur.textContent = 'Preparing scan...';
+    if (pct) pct.textContent = '0%';
+
+    if (isHost && window.EventSource) {
+      setScanControls(true);
+      var es = new EventSource('/api/network/scan-stream?cidr=' + encodeURIComponent(cidr));
+      hostScanES = es;
+      es.addEventListener('scanning', function(ev) {
+        try {
+          var d = JSON.parse(ev.data);
+          if (cur) cur.textContent = d.ip;
+        } catch (e) {}
       });
-      var d = await r.json();
-      if (!r.ok || !d.ok) {
-        if (sumEl) sumEl.textContent = 'Scan error: ' + (d.error || ('HTTP ' + r.status));
-        if (pw) pw.style.display = 'none';
-        return;
-      }
-      if (pb) pb.style.width = '100%';
-      if (pct) pct.textContent = '100%';
-      if (st) st.textContent = 'Completed';
-      renderHostRows(d.hosts || []);
-      if (sumEl) {
-        sumEl.textContent = 'Found ' + (d.hosts || []).length + ' device(s) across ' + d.scanned_ips + ' IPs in ' + (d.duration_ms / 1000).toFixed(2) + 's.';
-      }
-    } catch (e) {
-      if (sumEl) sumEl.textContent = 'Scan failed: ' + e.message;
-      if (pw) pw.style.display = 'none';
+      es.addEventListener('host', function(ev) {
+        try {
+          addOrUpdateHost(JSON.parse(ev.data));
+        } catch (e) {}
+      });
+      es.addEventListener('progress', function(ev) {
+        try {
+          var d = JSON.parse(ev.data);
+          var p = d.total > 0 ? Math.round((d.done / d.total) * 100) : 0;
+          if (pb) pb.style.width = p + '%';
+          if (pct) pct.textContent = d.done + ' / ' + d.total + ' (' + p + '%)';
+        } catch (e) {}
+      });
+      es.addEventListener('done', function(ev) {
+        try {
+          var d = JSON.parse(ev.data);
+          if (pb) pb.style.width = '100%';
+          if (cur) cur.textContent = 'Done';
+          if (sumEl) sumEl.textContent = 'Found ' + d.found + ' device(s) across ' + d.scanned_ips + ' addresses in ' + (d.duration_ms / 1000).toFixed(1) + 's. Click any device to inspect ports.';
+        } catch (e) {}
+        es.close();
+        hostScanES = null;
+        setScanControls(false);
+      });
+      es.onerror = function() {
+        es.close();
+        hostScanES = null;
+        setScanControls(false);
+        if (cur && cur.textContent !== 'Done') cur.textContent = 'Scan ended (check subnet CIDR).';
+      };
+      return;
     }
+
+    // Sequential host-by-host browser scan (Standalone & non-host LAN clients)
+    runBrowserSequentialScan(cidr);
   };
 
-  // Browser-side LAN sweep (works in Standalone HTML and on non-host LAN clients)
-  function probeHttpHost(ip, port, timeoutMs) {
+  function probeHttpPort(ip, port, timeoutMs) {
     return new Promise(function(resolve) {
       var ctrl = new AbortController();
       var t0 = performance.now();
@@ -321,7 +559,7 @@
         if (done) return;
         done = true;
         ctrl.abort();
-        resolve({ alive: false, ms: timeoutMs });
+        resolve({ alive: false, fastReject: false, ms: timeoutMs });
       }, timeoutMs);
       var proto = (port === 443 || port === 8443) ? 'https' : 'http';
       fetch(proto + '://' + ip + ':' + port + '/?_ark_ping=' + Date.now(), { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal })
@@ -329,149 +567,304 @@
           if (done) return;
           done = true;
           clearTimeout(timer);
-          resolve({ alive: true, ms: Math.round(performance.now() - t0) });
+          resolve({ alive: true, fastReject: false, ms: Math.round(performance.now() - t0) });
         })
         .catch(function() {
           if (done) return;
           done = true;
           clearTimeout(timer);
           var elapsed = Math.round(performance.now() - t0);
-          // Fast TCP RST (< 120ms) typically indicates an active host rejecting the port vs unreachable timeout.
-          resolve({ alive: false, fastReject: elapsed < Math.min(110, timeoutMs / 3), ms: elapsed });
+          resolve({ alive: false, fastReject: elapsed < Math.min(95, timeoutMs / 3), ms: elapsed });
         });
     });
   }
 
-  window.nsRunBrowserScan = async function() {
-    var cidr = (document.getElementById('ns-cidr').value || '').trim();
+  async function runBrowserSequentialScan(cidr) {
     var ips = expandCIDRJS(cidr);
     var sumEl = document.getElementById('ns-summary');
+    var pb = document.getElementById('ns-progress-bar');
+    var cur = document.getElementById('ns-current-host');
+    var pct = document.getElementById('ns-progress-pct');
     if (!ips || !ips.length) {
       if (sumEl) sumEl.textContent = 'Enter a valid private IPv4 /24–/32 subnet (e.g. 192.168.1.0/24).';
       return;
     }
-    var rawPorts = (document.getElementById('ns-ports').value || '80,8080,443').split(',').map(function(x) { return parseInt(x.trim(), 10); }).filter(function(p) { return p > 0 && p <= 65535; });
-    if (!rawPorts.length) rawPorts = [80, 8080];
-    var probePorts = rawPorts.slice(0, 4);
+    browserAbort = false;
+    setScanControls(true);
+    var t0 = performance.now();
+    var webPorts = [80, 443, 8080];
 
-    abortScan = false;
-    var stopBtn = document.getElementById('ns-stop-btn');
-    var pw = document.getElementById('ns-progress-wrap');
-    var st = document.getElementById('ns-status-text');
-    var pb = document.getElementById('ns-progress-bar');
-    var pct = document.getElementById('ns-progress-pct');
-    if (stopBtn) stopBtn.style.display = 'inline-flex';
-    if (pw) pw.style.display = 'block';
-    if (sumEl) sumEl.textContent = '';
+    for (var i = 0; i < ips.length; i++) {
+      if (browserAbort) break;
+      var ip = ips[i];
+      if (cur) cur.textContent = ip;
 
-    var found = [];
-    var idx = 0, completed = 0;
-    var tStart = performance.now();
-    renderHostRows([]);
-
-    async function worker() {
-      while (idx < ips.length && !abortScan) {
-        var ip = ips[idx++];
-        var openPorts = [];
-        var bestMs = -1;
-        var activeHint = false;
-        for (var i = 0; i < probePorts.length; i++) {
-          if (abortScan) break;
-          var res = await probeHttpHost(ip, probePorts[i], 380);
-          if (res.alive) {
-            openPorts.push(probePorts[i]);
-            if (bestMs < 0 || res.ms < bestMs) bestMs = res.ms;
-          } else if (res.fastReject) {
-            activeHint = true;
-            if (bestMs < 0 || res.ms < bestMs) bestMs = res.ms;
-          }
+      var results = await Promise.all(webPorts.map(function(p) { return probeHttpPort(ip, p, 240); }));
+      var openPorts = [];
+      var webURLs = [];
+      var bestMs = -1;
+      var fastHit = false;
+      results.forEach(function(r, idx) {
+        var port = webPorts[idx];
+        if (r.alive) {
+          openPorts.push(port);
+          webURLs.push((port === 443 ? 'https://' : 'http://') + ip + ':' + port);
+          if (bestMs < 0 || r.ms < bestMs) bestMs = r.ms;
+        } else if (r.fastReject) {
+          fastHit = true;
+          if (bestMs < 0 || r.ms < bestMs) bestMs = r.ms;
         }
-        if (openPorts.length > 0 || activeHint) {
-          found.push({
-            ip: ip,
-            hostname: openPorts.length ? 'Web/HTTP responsive' : 'Active (TCP reset)',
-            open_ports: openPorts,
-            latency_ms: bestMs >= 0 ? bestMs : 0
-          });
-          found.sort(function(a, b) {
-            var pa = a.ip.split('.').map(Number), pb2 = b.ip.split('.').map(Number);
-            for (var k = 0; k < 4; k++) if (pa[k] !== pb2[k]) return pa[k] - pb2[k];
-            return 0;
-          });
-          renderHostRows(found);
-        }
-        completed++;
-        var pVal = Math.round((completed / ips.length) * 100);
-        if (pb) pb.style.width = pVal + '%';
-        if (pct) pct.textContent = pVal + '%';
-        if (st) st.textContent = 'Browser sweep: ' + completed + ' / ' + ips.length + ' IPs (ports ' + probePorts.join(', ') + ')...';
+      });
+
+      var isSelf = (location.hostname === ip);
+      if (openPorts.length > 0 || fastHit || isSelf) {
+        addOrUpdateHost({
+          ip: ip,
+          hostname: isSelf ? 'This Ark Server' : (openPorts.length ? 'Web-enabled device' : 'Active host'),
+          open_ports: openPorts,
+          web_urls: webURLs,
+          latency_ms: bestMs >= 0 ? bestMs : 0,
+          has_web: openPorts.length > 0,
+          is_gateway: ip.endsWith('.1'),
+          is_scanner: isSelf,
+          pingable: openPorts.length > 0 || fastHit
+        });
       }
+
+      var doneCount = i + 1;
+      var pVal = Math.round((doneCount / ips.length) * 100);
+      if (pb) pb.style.width = pVal + '%';
+      if (pct) pct.textContent = doneCount + ' / ' + ips.length + ' (' + pVal + '%)';
     }
 
-    var pool = [];
-    for (var w = 0; w < 18; w++) pool.push(worker());
-    await Promise.all(pool);
-
-    if (stopBtn) stopBtn.style.display = 'none';
+    setScanControls(false);
+    if (cur) cur.textContent = browserAbort ? 'Stopped' : 'Done';
     if (sumEl) {
-      sumEl.textContent = (abortScan ? 'Stopped. ' : 'Completed in ' + ((performance.now() - tStart) / 1000).toFixed(1) + 's. ') +
-        'Found ' + found.length + ' responsive LAN device(s) via browser sweep.';
+      sumEl.textContent = (browserAbort ? 'Stopped. ' : 'Finished in ' + ((performance.now() - t0) / 1000).toFixed(1) + 's. ') +
+        'Found ' + discoveredOrder.length + ' device(s). Click any device to inspect ports.';
     }
-  };
+  }
 
-  window.npInspectHost = async function() {
-    var ip = (document.getElementById('np-ip').value || '').trim();
-    var portsStr = (document.getElementById('np-ports').value || '').trim();
-    var out = document.getElementById('np-out');
-    if (!isPrivateIP(ip)) {
-      if (out) out.innerHTML = '<span style="color:var(--color-error);">Enter a valid private LAN IPv4 address (10.x, 172.16–31.x, 192.168.x, 127.x).</span>';
+  // Piecewise slider scale: 0..400 -> 1..1024, 400..750 -> 1025..10000, 750..1000 -> 10001..65535
+  function sliderToPort(v) {
+    v = Math.max(0, Math.min(1000, Number(v) || 0));
+    if (v <= 400) return Math.max(1, Math.round(1 + (v / 400) * 1023));
+    if (v <= 750) return Math.round(1025 + ((v - 400) / 350) * (10000 - 1025));
+    return Math.min(65535, Math.round(10001 + ((v - 750) / 250) * (65535 - 10001)));
+  }
+
+  function updateDualSlider() {
+    var minEl = document.getElementById('ns-port-min');
+    var maxEl = document.getElementById('ns-port-max');
+    var fill = document.getElementById('ns-dual-fill');
+    var lbl = document.getElementById('ns-port-range-lbl');
+    if (!minEl || !maxEl) return;
+    var lo = parseInt(minEl.value, 10);
+    var hi = parseInt(maxEl.value, 10);
+    if (lo > hi) {
+      var tmp = lo; lo = hi; hi = tmp;
+    }
+    if (fill) {
+      fill.style.left = (lo / 10) + '%';
+      fill.style.width = ((hi - lo) / 10) + '%';
+    }
+    var pMin = sliderToPort(lo);
+    var pMax = sliderToPort(hi);
+    if (lbl) lbl.textContent = 'Ports ' + pMin + ' – ' + pMax + ' (' + (pMax - pMin + 1).toLocaleString() + ')';
+  }
+
+  function buildPortLink(ip, port) {
+    var info = PORT_INFO[port];
+    var scheme = info && info.scheme ? info.scheme : '';
+    if (!scheme && (port === 80 || port === 8000 || port === 8080 || port === 8081 || port === 8090 || port === 3000 || port === 5000 || port === 9090)) scheme = 'http';
+    if (!scheme && (port === 443 || port === 8443)) scheme = 'https';
+    if (!scheme) return '';
+    var href = scheme + '://' + ip + ((scheme === 'http' && port === 80) || (scheme === 'https' && port === 443) ? '' : (':' + port));
+    var ext = (scheme === 'http' || scheme === 'https') ? ' target="_blank" rel="noopener noreferrer"' : '';
+    return '<a href="' + esc(href) + '"' + ext + ' class="btn" style="min-height:28px;padding:0.12rem 0.6rem;font-size:12px;">Open ' + esc(scheme.toUpperCase()) + ' &rarr;</a>';
+  }
+
+  var modalPortsMap = {};
+  function renderModalPorts(ip) {
+    var box = document.getElementById('ns-modal-ports');
+    if (!box) return;
+    var list = Object.keys(modalPortsMap).map(Number).sort(function(a, b) { return a - b; });
+    if (!list.length) {
+      box.innerHTML = '<div class="secondary-text" style="font-size:13px;">No open ports recorded yet. Use the range slider above and click <strong>Scan Ports</strong>.</div>';
       return;
     }
-    if (out) out.textContent = 'Inspecting ' + ip + '...';
+    box.innerHTML = list.map(function(p) {
+      var item = modalPortsMap[p];
+      var info = PORT_INFO[p] || { name: 'TCP Service', desc: 'Open TCP port' };
+      var extra = item.banner ? ('<div class="secondary-text" style="font-size:11.5px;margin-top:2px;"><code>' + esc(item.banner) + '</code></div>') : '';
+      var lat = (typeof item.latency_ms === 'number' && item.latency_ms >= 0) ? (' &bull; ' + item.latency_ms + ' ms') : '';
+      return '<div class="ns-port-row">' +
+        '<div>' +
+          '<div><strong class="tabular">Port ' + p + '</strong> &mdash; ' + esc(info.name) + '<span class="secondary-text" style="font-size:12px;">' + lat + '</span></div>' +
+          '<div class="secondary-text" style="font-size:12px;">' + esc(info.desc) + '</div>' +
+          extra +
+        '</div>' +
+        buildPortLink(ip, p) +
+      '</div>';
+    }).join('');
+  }
 
-    if (isHost) {
-      try {
-        var r = await fetch('/api/network/host', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ip: ip, ports: portsStr })
-        });
-        var d = await r.json();
-        if (!r.ok || !d.ok) {
-          out.innerHTML = '<span style="color:var(--color-error);">' + esc(d.error || 'Error') + '</span>';
-          return;
-        }
-        var vendor = lookupVendor(d.mac);
-        var hdr = '<strong>' + esc(d.ip) + '</strong>' +
-          (d.hostname ? ' &bull; ' + esc(d.hostname) : '') +
-          (d.mac ? ' &bull; <code>' + esc(d.mac) + '</code>' + (vendor ? ' (' + esc(vendor) + ')' : '') : '') +
-          ' <span class="secondary-text">(' + d.scanned + ' ports in ' + d.duration_ms + ' ms)</span>';
-        var list = (d.open_ports || []).length
-          ? '<div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.55rem;">' + d.open_ports.map(function(p) {
-              return '<span class="badge badge-success">' + p.port + (PORT_NAMES[p.port] ? ' ' + PORT_NAMES[p.port] : '') + ' (' + p.latency_ms + ' ms)</span>';
-            }).join('') + '</div>'
-          : '<div class="secondary-text" style="margin-top:0.45rem;">No open TCP ports detected in the requested list.</div>';
-        out.innerHTML = hdr + list;
-        return;
-      } catch (e) {
-        out.textContent = 'Host inspection error: ' + e.message;
-        return;
+  window.nsOpenDevice = function(ip) {
+    var h = discoveredHosts[ip];
+    if (!h) return;
+    window.nsStopPortScan();
+    activeHostIP = ip;
+
+    var dlg = document.getElementById('ns-device-modal');
+    var titleEl = document.getElementById('ns-modal-ip');
+    var subEl = document.getElementById('ns-modal-sub');
+    var metaEl = document.getElementById('ns-modal-meta');
+    if (titleEl) titleEl.textContent = h.ip;
+    if (subEl) subEl.textContent = h.hostname || lookupVendor(h.mac) || 'Local Network Device';
+
+    var caps = [];
+    if (h.has_web) caps.push('Website');
+    if (h.has_bonjour) caps.push('Bonjour/mDNS');
+    if (h.is_gateway) caps.push('Gateway');
+    if (h.has_upnp) caps.push('UPnP');
+    if (h.pingable) caps.push('Pingable');
+    if (h.is_scanner) caps.push('Scanning Device');
+    if (h.has_ipv6) caps.push('IPv6');
+
+    if (metaEl) {
+      metaEl.innerHTML =
+        '<div><span class="secondary-text">Hostname:</span> <strong>' + esc(h.hostname || '—') + '</strong></div>' +
+        '<div><span class="secondary-text">MAC:</span> <code>' + esc(h.mac || '—') + '</code></div>' +
+        '<div><span class="secondary-text">Vendor:</span> <strong>' + esc(lookupVendor(h.mac) || '—') + '</strong></div>' +
+        '<div><span class="secondary-text">IPv6:</span> <code>' + esc(h.ipv6 || (h.has_ipv6 ? 'Available' : '—')) + '</code></div>' +
+        '<div style="grid-column:1/-1;"><span class="secondary-text">Capabilities:</span> ' + (caps.length ? caps.map(function(c) { return '<span class="badge" style="font-size:11px;margin-right:4px;">' + esc(c) + '</span>'; }).join('') : 'None detected yet') + '</div>';
+    }
+
+    modalPortsMap = {};
+    (h.open_ports || []).forEach(function(p) {
+      modalPortsMap[p] = { port: p, latency_ms: h.latency_ms };
+    });
+    renderModalPorts(ip);
+    var pw = document.getElementById('ns-port-prog-wrap');
+    if (pw) pw.style.display = 'none';
+    updateDualSlider();
+    if (dlg && dlg.showModal) dlg.showModal();
+  };
+
+  window.nsCloseDeviceModal = function() {
+    window.nsStopPortScan();
+    var dlg = document.getElementById('ns-device-modal');
+    if (dlg && dlg.open) dlg.close();
+  };
+
+  var portScanES = null;
+  var browserPortAbort = false;
+
+  window.nsStopPortScan = function() {
+    browserPortAbort = true;
+    if (portScanES) {
+      portScanES.close();
+      portScanES = null;
+    }
+    var scanBtn = document.getElementById('ns-port-scan-btn');
+    var stopBtn = document.getElementById('ns-port-stop-btn');
+    if (scanBtn) scanBtn.disabled = false;
+    if (stopBtn) stopBtn.style.display = 'none';
+  };
+
+  window.nsStartPortScan = async function() {
+    if (!activeHostIP) return;
+    window.nsStopPortScan();
+
+    var minEl = document.getElementById('ns-port-min');
+    var maxEl = document.getElementById('ns-port-max');
+    var lo = parseInt(minEl.value, 10);
+    var hi = parseInt(maxEl.value, 10);
+    if (lo > hi) { var t = lo; lo = hi; hi = t; }
+    var pStart = sliderToPort(lo);
+    var pEnd = sliderToPort(hi);
+
+    var scanBtn = document.getElementById('ns-port-scan-btn');
+    var stopBtn = document.getElementById('ns-port-stop-btn');
+    var pw = document.getElementById('ns-port-prog-wrap');
+    var pb = document.getElementById('ns-port-prog-bar');
+    var pt = document.getElementById('ns-port-prog-txt');
+    if (scanBtn) scanBtn.disabled = true;
+    if (stopBtn) stopBtn.style.display = 'inline-flex';
+    if (pw) pw.style.display = 'block';
+    if (pb) pb.style.width = '0%';
+    if (pt) pt.textContent = 'Scanning ports ' + pStart + '–' + pEnd + ' on ' + activeHostIP + '...';
+
+    if (isHost && window.EventSource) {
+      var es = new EventSource('/api/network/portscan-stream?ip=' + encodeURIComponent(activeHostIP) + '&start=' + pStart + '&end=' + pEnd);
+      portScanES = es;
+      es.addEventListener('port', function(ev) {
+        try {
+          var d = JSON.parse(ev.data);
+          modalPortsMap[d.port] = d;
+          if (discoveredHosts[activeHostIP]) {
+            var hp = discoveredHosts[activeHostIP].open_ports || [];
+            if (hp.indexOf(d.port) === -1) {
+              hp.push(d.port);
+              hp.sort(function(a, b) { return a - b; });
+              discoveredHosts[activeHostIP].open_ports = hp;
+              if (PORT_INFO[d.port] && (PORT_INFO[d.port].scheme === 'http' || PORT_INFO[d.port].scheme === 'https')) {
+                discoveredHosts[activeHostIP].has_web = true;
+              }
+              renderDeviceTiles();
+            }
+          }
+          renderModalPorts(activeHostIP);
+        } catch (e) {}
+      });
+      es.addEventListener('progress', function(ev) {
+        try {
+          var d = JSON.parse(ev.data);
+          var p = d.total > 0 ? Math.round((d.scanned / d.total) * 100) : 0;
+          if (pb) pb.style.width = p + '%';
+          if (pt) pt.textContent = 'Scanned ' + d.scanned.toLocaleString() + ' / ' + d.total.toLocaleString() + ' ports (' + d.open + ' open)';
+        } catch (e) {}
+      });
+      es.addEventListener('done', function(ev) {
+        try {
+          var d = JSON.parse(ev.data);
+          if (pb) pb.style.width = '100%';
+          if (pt) pt.textContent = 'Completed ' + d.scanned.toLocaleString() + ' ports in ' + (d.duration_ms / 1000).toFixed(1) + 's (' + d.open + ' open).';
+        } catch (e) {}
+        es.close();
+        portScanES = null;
+        if (scanBtn) scanBtn.disabled = false;
+        if (stopBtn) stopBtn.style.display = 'none';
+      });
+      es.onerror = function() {
+        es.close();
+        portScanES = null;
+        if (scanBtn) scanBtn.disabled = false;
+        if (stopBtn) stopBtn.style.display = 'none';
+      };
+      return;
+    }
+
+    // Browser-mode port scan for Standalone & LAN clients (probes well-known ports inside the selected range)
+    browserPortAbort = false;
+    var candidates = Object.keys(PORT_INFO).map(Number).filter(function(p) { return p >= pStart && p <= pEnd; });
+    if (!candidates.length) {
+      for (var p = pStart; p <= Math.min(pEnd, pStart + 32); p++) candidates.push(p);
+    }
+    for (var i = 0; i < candidates.length; i++) {
+      if (browserPortAbort) break;
+      var port = candidates[i];
+      if (pt) pt.textContent = 'Probing port ' + port + ' (' + (i + 1) + ' / ' + candidates.length + ')...';
+      var res = await probeHttpPort(activeHostIP, port, 320);
+      if (res.alive) {
+        modalPortsMap[port] = { port: port, latency_ms: res.ms };
+        renderModalPorts(activeHostIP);
       }
+      if (pb) pb.style.width = Math.round(((i + 1) / candidates.length) * 100) + '%';
     }
-
-    // Browser-side fallback for Standalone & LAN clients
-    var ports = portsStr.split(',').map(function(x) { return parseInt(x.trim(), 10); }).filter(function(p) { return p > 0 && p <= 65535; }).slice(0, 24);
-    var hits = [];
-    for (var i = 0; i < ports.length; i++) {
-      var res = await probeHttpHost(ip, ports[i], 450);
-      if (res.alive) hits.push({ port: ports[i], ms: res.ms });
-    }
-    out.innerHTML = '<strong>' + esc(ip) + '</strong> <span class="secondary-text">(browser HTTP/HTTPS probe of ' + ports.length + ' ports)</span>' +
-      (hits.length
-        ? '<div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.5rem;">' + hits.map(function(h) {
-            return '<span class="badge badge-success">' + h.port + (PORT_NAMES[h.port] ? ' ' + PORT_NAMES[h.port] : '') + ' (' + h.ms + ' ms)</span>';
-          }).join('') + '</div>'
-        : '<div class="secondary-text" style="margin-top:0.45rem;">No browser-accessible HTTP/HTTPS ports responded.</div>');
+    if (pt) pt.textContent = browserPortAbort ? 'Stopped.' : ('Finished browser probe of ' + candidates.length + ' port(s) in range.');
+    if (scanBtn) scanBtn.disabled = false;
+    if (stopBtn) stopBtn.style.display = 'none';
   };
 
   window.ncCalcSubnet = function() {
@@ -500,7 +893,6 @@
     var first = prefix >= 31 ? net : ((net + 1) >>> 0);
     var last = prefix >= 31 ? bcast : ((bcast - 1) >>> 0);
     function fmt(v) { return [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255].join('.'); }
-    var scope = isPrivateIP(parts[0].trim()) ? 'Private / LAN' : 'Public';
     var rows = [
       ['Network', fmt(net) + '/' + prefix],
       ['Netmask', fmt(mask)],
@@ -509,7 +901,7 @@
       ['First Usable', fmt(first)],
       ['Last Usable', fmt(last)],
       ['Usable Hosts', usable.toLocaleString()],
-      ['Scope', scope]
+      ['Scope', isPrivateIP(parts[0].trim()) ? 'Private / LAN' : 'Public']
     ];
     box.innerHTML = rows.map(function(r) {
       return '<div><span class="secondary-text">' + r[0] + ':</span> <strong>' + r[1] + '</strong></div>';
@@ -521,10 +913,11 @@
     if (!box) return;
     var q = ((document.getElementById('nr-filter') || {}).value || '').trim().toLowerCase();
     var lines = [];
-    Object.keys(PORT_NAMES).forEach(function(p) {
-      var txt = 'Port ' + p + ' — ' + PORT_NAMES[p];
+    Object.keys(PORT_INFO).forEach(function(p) {
+      var info = PORT_INFO[p];
+      var txt = 'Port ' + p + ' ' + info.name + ' ' + info.desc;
       if (!q || txt.toLowerCase().indexOf(q) !== -1) {
-        lines.push('<div><code>' + p + '</code> &mdash; ' + esc(PORT_NAMES[p]) + '</div>');
+        lines.push('<div><code>' + p + '</code> &mdash; <strong>' + esc(info.name) + '</strong> <span class="secondary-text">(' + esc(info.desc) + ')</span></div>');
       }
     });
     Object.keys(OUI_VENDORS).forEach(function(pfx) {
@@ -536,7 +929,13 @@
     box.innerHTML = lines.length ? lines.join('') : '<span class="secondary-text">No matching ports or MAC vendors.</span>';
   };
 
-  initUI();
+  var pMinEl = document.getElementById('ns-port-min');
+  var pMaxEl = document.getElementById('ns-port-max');
+  if (pMinEl) pMinEl.addEventListener('input', updateDualSlider);
+  if (pMaxEl) pMaxEl.addEventListener('input', updateDualSlider);
+
+  initSubnets();
+  updateDualSlider();
   ncCalcSubnet();
   nrFilterRef();
 })();

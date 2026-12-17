@@ -254,9 +254,11 @@
         peers.forEach(function(peer) {
           if (!peer.items || peer.items.length === 0) return;
           var base = (peer.base_url || '').replace(/\/+$/, '');
+          var typeLabel = peer.peer_type ? peer.peer_type.toUpperCase() : 'ARK';
           html += '<details class="peer-instance-section" open style="margin-bottom: 1.5rem;">' +
             '<summary style="list-style: none; cursor: pointer; display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.85rem; user-select: none;">' +
               '<span style="font-weight: 700; font-size: 16px; white-space: nowrap; color: var(--color-text-primary);">' + escapeHTML(peer.name || base) + '</span>' +
+              '<span class="badge badge-accent" style="font-size: 11px;">' + escapeHTML(typeLabel) + '</span>' +
               '<span class="badge tabular">' + peer.items.length + ' item' + (peer.items.length === 1 ? '' : 's') + '</span>' +
               (!peer.allow_downloads ? '<span class="badge">View Only</span>' : '') +
               '<span style="flex: 1; height: 2px; background: var(--color-border); border-radius: 2px;"></span>' +
@@ -265,8 +267,9 @@
               '<div class="library-grid">';
           peer.items.forEach(function(it) {
             var peerPrefix = '/peer/' + encodeURIComponent(peer.id || '');
-            var openHref = peerPrefix + (it.open_url || '');
-            var iconHref = peerPrefix + (it.icon_url || '');
+            var rawOpen = it.open_url || '';
+            var openHref = /^https?:\/\//i.test(rawOpen) ? rawOpen : (peerPrefix + rawOpen);
+            var iconHref = it.icon_url ? (peerPrefix + it.icon_url) : '/static/ark-logo.png';
             html += '<div class="library-tile peer-library-tile"' +
               ' style="flex-direction: column; align-items: stretch; gap: 0.65rem;"' +
               ' data-peer-base="' + escapeHTML(base) + '"' +

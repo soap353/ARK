@@ -21,6 +21,46 @@
 </div>
 {{ end }}
 
+<!-- Custom Hosted Websites Section (with modern right-click menu + Site Studio) -->
+<div class="card" id="hosted-websites-section">
+  <div class="card-header" style="margin-bottom: 0.75rem;">
+    <div>
+      <h2 style="margin: 0;">Hosted Websites</h2>
+      <p class="secondary-text" style="margin: 0.2rem 0 0; font-size: 13px;">Custom HTML/CSS/JS websites hosted in isolated <code>nginx:alpine</code> containers. Right-click any site button for full controls.</p>
+    </div>
+    {{ if .IsLocal }}
+    <button type="button" id="apps-new-site-btn" class="btn btn-primary" style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 13.5px;" onclick="openNewSiteModal()">+ Host Website</button>
+    {{ end }}
+  </div>
+
+  <div id="hosted-sites-bar" style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+    {{ $hasSites := false }}
+    {{ range .AvailableApps }}
+      {{ if eq .Category "website" }}
+        {{ $hasSites = true }}
+        <button
+          type="button"
+          class="btn hosted-site-btn"
+          data-id="{{ .ID }}"
+          data-name="{{ .Name }}"
+          data-desc="{{ .Description }}"
+          data-status="{{ .Status }}"
+          data-proxy="{{ .ProxyMode }}"
+          data-open-url="{{ .OpenURL }}"
+          onclick="openSiteStudio('{{ .ID }}', '{{ .Name }}', '{{ .Status }}', '{{ .OpenURL }}')"
+          style="min-height: 44px; padding: 0.45rem 0.95rem; display: inline-flex; align-items: center; gap: 0.55rem; background: var(--color-surface);">
+          <span style="width: 9px; height: 9px; border-radius: 50%; background: {{ if eq .Status "running" }}#16A34A{{ else }}#9CA3AF{{ end }}; flex-shrink: 0;"></span>
+          <span style="font-weight: 700;">{{ .Name }}</span>
+          <span class="secondary-text" style="font-size: 12px;">{{ if eq .Status "running" }}Live{{ else }}Stopped{{ end }}</span>
+        </button>
+      {{ end }}
+    {{ end }}
+    {{ if not $hasSites }}
+    <span class="secondary-text" style="font-size: 13.5px;">No custom hosted websites yet. Click <strong>+ Host Website</strong> (or use <em>Add Custom Image &rarr; Host Website</em> on Home) to create one.</span>
+    {{ end }}
+  </div>
+</div>
+
 <div class="card">
   <div class="table-wrapper">
     <table>
@@ -110,6 +150,144 @@
     <div id="modal-logs-wrap" style="display: none; margin-top: 1rem;">
       <strong style="font-size: 13px; display: block; margin-bottom: 0.35rem;">Recent Container Logs</strong>
       <pre id="modal-logs-out" style="background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 6px; padding: 0.75rem; max-height: 220px; overflow: auto; font-size: 12px; line-height: 1.4;"></pre>
+    </div>
+  </div>
+</dialog>
+
+<!-- Right-Click Context Menu for Hosted Websites -->
+<div id="site-context-menu" class="context-menu" role="menu" aria-label="Hosted Website Actions" style="min-width: 215px;">
+  <a id="site-ctx-open" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">Open Website &rarr;</a>
+  <button type="button" id="site-ctx-studio" role="menuitem">Edit Files &amp; Code (Studio)</button>
+  <button type="button" id="site-ctx-settings" role="menuitem">Site Settings</button>
+  <button type="button" id="site-ctx-copy" role="menuitem">Copy LAN URL</button>
+  <div style="height:1px;background:var(--color-border);margin:0.25rem 0;"></div>
+  <button type="button" id="site-ctx-start" role="menuitem">Start Container</button>
+  <button type="button" id="site-ctx-stop" role="menuitem">Stop Container</button>
+  <button type="button" id="site-ctx-restart" role="menuitem">Restart Container</button>
+  <button type="button" id="site-ctx-logs" role="menuitem">View Container Logs</button>
+  <div style="height:1px;background:var(--color-border);margin:0.25rem 0;"></div>
+  <button type="button" id="site-ctx-delete" class="ctx-danger" role="menuitem">Delete Website</button>
+</div>
+<form id="site-ctx-form" method="POST" style="display:none;">
+  <input type="hidden" id="site-ctx-id" name="id" value="">
+  <input type="hidden" name="redirect" value="/apps">
+</form>
+
+<!-- Create Website Modal -->
+{{ if .IsLocal }}
+<dialog id="new-site-modal" class="app-modal" aria-labelledby="new-site-title">
+  <div style="padding: 1.35rem 1.5rem;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.65rem;">
+      <h2 id="new-site-title" style="margin:0;font-size:20px;">Create Hosted Website</h2>
+      <button type="button" class="btn" style="min-height:32px;padding:0.15rem 0.65rem;font-size:13px;" onclick="document.getElementById('new-site-modal').close()">Close</button>
+    </div>
+    <p class="secondary-text" style="margin:0 0 1rem;font-size:13.5px;">Served by an isolated <code>nginx:alpine</code> container (read-only mount) with a built-in HTML/CSS/JS code editor and asset uploader.</p>
+    <form action="/api/sites/create" method="POST" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0.8rem;">
+      <input type="hidden" name="redirect" value="/apps">
+      <div>
+        <label for="apps_site_name" class="form-label">Website Name</label>
+        <input type="text" id="apps_site_name" name="name" class="form-control" placeholder="e.g. Local Portal" required>
+      </div>
+      <div>
+        <label for="apps_site_tpl" class="form-label">Starter Template</label>
+        <select id="apps_site_tpl" name="template" class="form-control">
+          <option value="landing">Landing Page (HTML + CSS + JS)</option>
+          <option value="dashboard">Status Dashboard</option>
+          <option value="blank">Minimal Blank Site</option>
+        </select>
+      </div>
+      <div style="grid-column:1/-1;">
+        <label for="apps_site_desc" class="form-label">Description (optional)</label>
+        <input type="text" id="apps_site_desc" name="description" class="form-control" placeholder="Notes, custom tools, local webpage...">
+      </div>
+      <div style="grid-column:1/-1;">
+        <label for="apps_site_proxy" class="form-label">Routing Mode</label>
+        <select id="apps_site_proxy" name="proxy_mode" class="form-control">
+          <option value="path">Ark Reverse Proxy (/a/site-id/)</option>
+          <option value="port">Direct Host Port</option>
+        </select>
+      </div>
+      <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:0.5rem;">
+        <button type="button" class="btn" onclick="document.getElementById('new-site-modal').close()">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Website</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+{{ end }}
+
+<!-- Modern Site Studio Modal (Files, Code Editor, Upload, Settings & Logs) -->
+<dialog id="site-studio-modal" class="app-modal" style="max-width: 960px; width: calc(100% - 1.5rem);">
+  <div style="padding: 1.15rem 1.35rem; display: flex; flex-direction: column; gap: 0.85rem;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;padding-bottom:0.65rem;border-bottom:1px solid var(--color-border);">
+      <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;">
+        <h2 id="ss-title" style="margin:0;font-size:20px;">Site Studio</h2>
+        <span id="ss-status-badge" class="badge">Stopped</span>
+      </div>
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+        <button type="button" id="ss-tab-files" class="btn btn-primary" style="min-height:32px;padding:0.15rem 0.7rem;font-size:12.5px;" onclick="ssSwitchTab('files')">Files &amp; Code</button>
+        <button type="button" id="ss-tab-settings" class="btn" style="min-height:32px;padding:0.15rem 0.7rem;font-size:12.5px;" onclick="ssSwitchTab('settings')">Settings</button>
+        <button type="button" id="ss-tab-logs" class="btn" style="min-height:32px;padding:0.15rem 0.7rem;font-size:12.5px;" onclick="ssSwitchTab('logs')">Logs</button>
+        <a id="ss-open-link" href="#" target="_blank" rel="noopener noreferrer" class="btn" style="min-height:32px;padding:0.15rem 0.7rem;font-size:12.5px;">Open &rarr;</a>
+        <button type="button" class="btn" style="min-height:32px;padding:0.15rem 0.65rem;font-size:12.5px;" onclick="document.getElementById('site-studio-modal').close()">Close</button>
+      </div>
+    </div>
+
+    <!-- Tab 1: Split File Tree + Code Editor -->
+    <div id="ss-pane-files" style="display:grid;grid-template-columns:220px 1fr;gap:0.85rem;min-height:420px;">
+      <div style="display:flex;flex-direction:column;gap:0.5rem;border-right:1px solid var(--color-border);padding-right:0.75rem;min-width:0;">
+        <div style="display:flex;gap:0.35rem;">
+          <button type="button" class="btn" style="flex:1;min-height:30px;padding:0.15rem 0.45rem;font-size:12px;" onclick="ssNewFile()">+ New File</button>
+          <label class="btn" style="flex:1;min-height:30px;padding:0.15rem 0.45rem;font-size:12px;cursor:pointer;margin:0;">
+            Upload
+            <input type="file" id="ss-upload-input" multiple style="display:none;" onchange="ssUploadFiles(this.files)">
+          </label>
+        </div>
+        <div id="ss-file-list" style="display:flex;flex-direction:column;gap:0.25rem;overflow-y:auto;max-height:365px;"></div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:0.5rem;min-width:0;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          <code id="ss-cur-file" style="font-size:13px;">index.html</code>
+          <div style="display:flex;align-items:center;gap:0.45rem;">
+            <span id="ss-save-msg" class="secondary-text" style="font-size:12px;"></span>
+            <button type="button" id="ss-save-btn" class="btn btn-primary" style="min-height:32px;padding:0.15rem 0.8rem;font-size:12.5px;" onclick="ssSaveCurrentFile()">Save File</button>
+          </div>
+        </div>
+        <textarea id="ss-editor" class="form-control" spellcheck="false" style="flex:1;min-height:360px;font-family:var(--font-mono);font-size:13px;line-height:1.5;tab-size:2;resize:vertical;"></textarea>
+      </div>
+    </div>
+
+    <!-- Tab 2: Site Settings -->
+    <div id="ss-pane-settings" style="display:none;max-width:520px;">
+      <div class="form-group">
+        <label class="form-label" for="ss-set-name">Website Name</label>
+        <input id="ss-set-name" type="text" class="form-control">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ss-set-desc">Description</label>
+        <input id="ss-set-desc" type="text" class="form-control">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ss-set-proxy">Routing Mode</label>
+        <select id="ss-set-proxy" class="form-control">
+          <option value="path">Ark Reverse Proxy (/a/id/)</option>
+          <option value="port">Direct Host Port</option>
+        </select>
+      </div>
+      <div id="ss-set-msg" class="secondary-text" style="font-size:12.5px;margin-bottom:0.65rem;"></div>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" onclick="ssSaveSettings()">Save Settings</button>
+        <button type="button" class="btn" onclick="ssRunContainerAction('/api/apps/start')">Start</button>
+        <button type="button" class="btn" onclick="ssRunContainerAction('/api/apps/stop')">Stop</button>
+        <button type="button" class="btn" onclick="ssRunContainerAction('/api/containers/restart')">Restart</button>
+        <button type="button" class="btn btn-danger" onclick="ssDeleteSite()">Delete Website</button>
+      </div>
+    </div>
+
+    <!-- Tab 3: Logs -->
+    <div id="ss-pane-logs" style="display:none;">
+      <pre id="ss-logs-out" style="background:var(--color-bg);border:1px solid var(--color-border);border-radius:6px;padding:0.8rem;max-height:360px;overflow:auto;font-size:12px;line-height:1.45;margin:0;"></pre>
     </div>
   </div>
 </dialog>
@@ -250,5 +428,261 @@ function installAppsRuntime(btn) {
       btn.textContent = 'Install Podman (No Docker)';
     });
 }
+
+// --- Hosted Website Context Menu & Site Studio ---
+var ssState = { id: '', name: '', status: '', openURL: '', curFile: 'index.html', files: [] };
+
+function openNewSiteModal() {
+  var dlg = document.getElementById('new-site-modal');
+  if (dlg && dlg.showModal) dlg.showModal();
+}
+
+function ssSwitchTab(tab) {
+  ['files', 'settings', 'logs'].forEach(function(t) {
+    var p = document.getElementById('ss-pane-' + t);
+    var b = document.getElementById('ss-tab-' + t);
+    if (p) p.style.display = (t === tab) ? (t === 'files' ? 'grid' : 'block') : 'none';
+    if (b) b.className = (t === tab) ? 'btn btn-primary' : 'btn';
+  });
+  if (tab === 'logs' && ssState.id) {
+    var out = document.getElementById('ss-logs-out');
+    if (out) out.textContent = 'Loading container logs...';
+    fetch('/api/containers/logs?id=' + encodeURIComponent(ssState.id))
+      .then(function(r) { return r.text(); })
+      .then(function(txt) { if (out) out.textContent = txt || '(no logs yet)'; })
+      .catch(function(e) { if (out) out.textContent = 'Error: ' + e.message; });
+  }
+}
+
+function openSiteStudio(id, name, status, openURL, initialTab) {
+  if (!window.ARK_IS_LOCAL) {
+    if (openURL) window.open(openURL, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  ssState.id = id;
+  ssState.name = name || id;
+  ssState.status = status || 'stopped';
+  ssState.openURL = openURL || ('/a/' + id + '/');
+  document.getElementById('ss-title').textContent = ssState.name;
+  var badge = document.getElementById('ss-status-badge');
+  badge.textContent = ssState.status === 'running' ? 'Running' : 'Stopped';
+  badge.className = 'badge ' + (ssState.status === 'running' ? 'badge-success' : '');
+  document.getElementById('ss-open-link').href = ssState.openURL;
+  document.getElementById('ss-save-msg').textContent = '';
+  ssSwitchTab(initialTab || 'files');
+  ssRefreshFiles();
+  var dlg = document.getElementById('site-studio-modal');
+  if (dlg && dlg.showModal) dlg.showModal();
+}
+
+function ssRefreshFiles(selectPath) {
+  if (!ssState.id) return;
+  fetch('/api/sites/files?id=' + encodeURIComponent(ssState.id))
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d.ok) return;
+      ssState.files = d.files || [];
+      var nIn = document.getElementById('ss-set-name');
+      var dIn = document.getElementById('ss-set-desc');
+      var pIn = document.getElementById('ss-set-proxy');
+      if (nIn) nIn.value = d.name || ssState.name;
+      if (dIn) dIn.value = d.description || '';
+      if (pIn) pIn.value = d.proxy_mode || 'path';
+      var listEl = document.getElementById('ss-file-list');
+      listEl.innerHTML = ssState.files.map(function(f) {
+        var active = f.path === (selectPath || ssState.curFile);
+        return '<div style="display:flex;align-items:center;gap:4px;">' +
+          '<button type="button" class="btn ' + (active ? 'btn-primary' : '') + '" style="flex:1;justify-content:space-between;min-height:30px;padding:0.15rem 0.5rem;font-size:12px;overflow:hidden;" onclick="ssLoadFile(\'' + window.arkEscapeHTML(f.path) + '\')">' +
+            '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + window.arkEscapeHTML(f.path) + '</span>' +
+            '<span style="opacity:0.7;font-size:10.5px;">' + window.arkEscapeHTML(f.size_str) + '</span>' +
+          '</button>' +
+          '<button type="button" class="btn" title="Delete file" style="min-height:30px;padding:0.1rem 0.4rem;font-size:12px;" onclick="ssDeleteFile(\'' + window.arkEscapeHTML(f.path) + '\')">&times;</button>' +
+        '</div>';
+      }).join('');
+      var target = selectPath || (ssState.files.some(function(f) { return f.path === ssState.curFile; }) ? ssState.curFile : (ssState.files[0] && ssState.files[0].path));
+      if (target) ssLoadFile(target);
+    });
+}
+
+function ssLoadFile(relPath) {
+  ssState.curFile = relPath;
+  document.getElementById('ss-cur-file').textContent = relPath;
+  var ed = document.getElementById('ss-editor');
+  var msg = document.getElementById('ss-save-msg');
+  var saveBtn = document.getElementById('ss-save-btn');
+  ed.value = 'Loading...';
+  ed.disabled = true;
+  fetch('/api/sites/file?id=' + encodeURIComponent(ssState.id) + '&path=' + encodeURIComponent(relPath))
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d.ok) {
+        ed.value = '// ' + (d.error || 'Binary or unreadable file');
+        ed.disabled = true;
+        if (saveBtn) saveBtn.disabled = true;
+        return;
+      }
+      ed.value = d.content || '';
+      ed.disabled = false;
+      if (saveBtn) saveBtn.disabled = false;
+      if (msg) msg.textContent = '';
+    });
+}
+
+function ssSaveCurrentFile() {
+  var ed = document.getElementById('ss-editor');
+  var msg = document.getElementById('ss-save-msg');
+  if (!ssState.id || !ssState.curFile || ed.disabled) return;
+  if (msg) msg.textContent = 'Saving...';
+  fetch('/api/sites/file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: ssState.id, path: ssState.curFile, content: ed.value })
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (msg) msg.textContent = d.ok ? 'Saved!' : (d.error || 'Save failed');
+    });
+}
+
+function ssNewFile() {
+  var p = prompt('New file path (e.g. about.html, script.js, css/theme.css):');
+  if (!p || !p.trim()) return;
+  fetch('/api/sites/file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: ssState.id, path: p.trim(), content: '' })
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d.ok) { alert(d.error || 'Could not create file'); return; }
+      ssRefreshFiles(d.path);
+    });
+}
+
+function ssUploadFiles(fileList) {
+  if (!fileList || !fileList.length || !ssState.id) return;
+  var fd = new FormData();
+  fd.append('id', ssState.id);
+  for (var i = 0; i < fileList.length; i++) fd.append('files', fileList[i], fileList[i].name);
+  fetch('/api/sites/upload', { method: 'POST', body: fd })
+    .then(function(r) { return r.json(); })
+    .then(function() {
+      var inp = document.getElementById('ss-upload-input');
+      if (inp) inp.value = '';
+      ssRefreshFiles();
+    });
+}
+
+function ssDeleteFile(relPath) {
+  if (!confirm('Delete ' + relPath + '?')) return;
+  fetch('/api/sites/delete-file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: ssState.id, path: relPath })
+  })
+    .then(function() { ssRefreshFiles(); });
+}
+
+function ssSaveSettings() {
+  var msg = document.getElementById('ss-set-msg');
+  fetch('/api/sites/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: ssState.id,
+      name: document.getElementById('ss-set-name').value,
+      description: document.getElementById('ss-set-desc').value,
+      proxy_mode: document.getElementById('ss-set-proxy').value
+    })
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (msg) msg.textContent = d.ok ? 'Saved! Reloading...' : (d.error || 'Error');
+      if (d.ok) setTimeout(function() { location.reload(); }, 450);
+    });
+}
+
+function ssRunContainerAction(action) {
+  var f = document.getElementById('site-ctx-form');
+  document.getElementById('site-ctx-id').value = ssState.id;
+  f.action = action;
+  f.submit();
+}
+
+function ssDeleteSite() {
+  if (!confirm('Permanently delete website "' + ssState.name + '" and all its files?')) return;
+  ssRunContainerAction('/api/sites/delete');
+}
+
+(function bindHostedSiteContextMenu() {
+  var menu = document.getElementById('site-context-menu');
+  var form = document.getElementById('site-ctx-form');
+  var idIn = document.getElementById('site-ctx-id');
+  var activeBtn = null;
+  if (!menu) return;
+
+  function hide() { menu.style.display = 'none'; activeBtn = null; }
+
+  document.querySelectorAll('.hosted-site-btn').forEach(function(btn) {
+    btn.addEventListener('contextmenu', function(ev) {
+      ev.preventDefault();
+      activeBtn = btn;
+      var st = btn.getAttribute('data-status');
+      var openURL = btn.getAttribute('data-open-url') || ('/a/' + btn.getAttribute('data-id') + '/');
+      document.getElementById('site-ctx-open').href = openURL;
+      document.getElementById('site-ctx-start').style.display = (window.ARK_IS_LOCAL && st !== 'running') ? 'block' : 'none';
+      document.getElementById('site-ctx-stop').style.display = (window.ARK_IS_LOCAL && st === 'running') ? 'block' : 'none';
+      document.getElementById('site-ctx-restart').style.display = (window.ARK_IS_LOCAL && st === 'running') ? 'block' : 'none';
+      document.getElementById('site-ctx-studio').style.display = window.ARK_IS_LOCAL ? 'block' : 'none';
+      document.getElementById('site-ctx-settings').style.display = window.ARK_IS_LOCAL ? 'block' : 'none';
+      document.getElementById('site-ctx-logs').style.display = window.ARK_IS_LOCAL ? 'block' : 'none';
+      document.getElementById('site-ctx-delete').style.display = window.ARK_IS_LOCAL ? 'block' : 'none';
+      menu.style.left = Math.max(8, Math.min(ev.clientX, window.innerWidth - 225)) + 'px';
+      menu.style.top = Math.max(8, Math.min(ev.clientY, window.innerHeight - 280)) + 'px';
+      menu.style.display = 'block';
+    });
+  });
+
+  document.addEventListener('click', function(ev) { if (!menu.contains(ev.target)) hide(); });
+  document.addEventListener('keydown', function(ev) {
+    if (ev.key === 'Escape') hide();
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') {
+      var dlg = document.getElementById('site-studio-modal');
+      if (dlg && dlg.open) { ev.preventDefault(); ssSaveCurrentFile(); }
+    }
+  });
+
+  function withActive(fn) {
+    return function() {
+      if (!activeBtn) return;
+      var b = activeBtn;
+      hide();
+      fn(b.getAttribute('data-id'), b.getAttribute('data-name'), b.getAttribute('data-status'), b.getAttribute('data-open-url'));
+    };
+  }
+  document.getElementById('site-ctx-studio').onclick = withActive(function(id, n, s, u) { openSiteStudio(id, n, s, u, 'files'); });
+  document.getElementById('site-ctx-settings').onclick = withActive(function(id, n, s, u) { openSiteStudio(id, n, s, u, 'settings'); });
+  document.getElementById('site-ctx-logs').onclick = withActive(function(id, n, s, u) { openSiteStudio(id, n, s, u, 'logs'); });
+  document.getElementById('site-ctx-copy').onclick = withActive(function(id, n, s, u) {
+    var full = location.origin + (u || ('/a/' + id + '/'));
+    if (navigator.clipboard) navigator.clipboard.writeText(full).catch(function(){});
+  });
+  document.getElementById('site-ctx-start').onclick = withActive(function(id) { idIn.value = id; form.action = '/api/apps/start'; form.submit(); });
+  document.getElementById('site-ctx-stop').onclick = withActive(function(id) { idIn.value = id; form.action = '/api/apps/stop'; form.submit(); });
+  document.getElementById('site-ctx-restart').onclick = withActive(function(id) { idIn.value = id; form.action = '/api/containers/restart'; form.submit(); });
+  document.getElementById('site-ctx-delete').onclick = withActive(function(id, n) {
+    if (!confirm('Permanently delete website "' + n + '" and all its files?')) return;
+    idIn.value = id; form.action = '/api/sites/delete'; form.submit();
+  });
+
+  // Auto-open Site Studio when redirected from Home/create (?edit_site=...)
+  var editId = new URLSearchParams(location.search).get('edit_site');
+  if (editId) {
+    var targetBtn = document.querySelector('.hosted-site-btn[data-id="' + CSS.escape(editId) + '"]');
+    if (targetBtn) {
+      openSiteStudio(editId, targetBtn.getAttribute('data-name'), targetBtn.getAttribute('data-status'), targetBtn.getAttribute('data-open-url'), 'files');
+    }
+  }
+})();
 </script>
 {{ end }}

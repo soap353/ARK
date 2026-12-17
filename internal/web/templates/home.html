@@ -139,67 +139,139 @@
     </a>
     {{ end }}
     {{ if .IsLocal }}
-    <button type="button" id="home-add-custom-app-tile" class="app-tile" onclick="openCustomAppModal()" aria-label="Add Custom Docker Image" style="cursor: pointer; text-align: left; font: inherit; border-style: dashed; align-items: center; justify-content: center; gap: 0.65rem;">
+    <button type="button" id="home-add-custom-app-tile" class="app-tile" onclick="openCustomAppModal('docker')" aria-label="Add Custom Docker Image or Website" style="cursor: pointer; text-align: left; font: inherit; border-style: dashed; align-items: center; justify-content: center; gap: 0.65rem;">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="width: 34px; height: 34px; color: var(--color-accent);" aria-hidden="true">
         <line x1="12" y1="5" x2="12" y2="19"/>
         <line x1="5" y1="12" x2="19" y2="12"/>
       </svg>
       <div style="text-align: center;">
         <div class="tile-label">Add Custom Image</div>
-        <div class="tile-desc" style="margin-top: 0.2rem;">Run a custom Docker container</div>
+        <div class="tile-desc" style="margin-top: 0.2rem;">Docker container or custom website</div>
       </div>
     </button>
     {{ end }}
   </div>
 
   {{ if .IsLocal }}
-  <!-- Add Custom Docker App Modal Popup -->
+  <!-- Add Custom Docker App / Hosted Website Modal Popup -->
   <dialog id="custom-app-modal" class="app-modal" aria-labelledby="custom-app-modal-title">
     <div style="padding: 1.35rem 1.5rem;">
+      <!-- Top-center mode switcher -->
+      <div style="display: flex; justify-content: center; margin-bottom: 0.9rem;">
+        <div role="tablist" aria-label="Custom creation type" style="display: inline-flex; padding: 3px; border-radius: 999px; background: var(--color-bg); border: 1px solid var(--color-border); gap: 3px;">
+          <button type="button" id="cam-tab-docker" role="tab" aria-selected="true" class="btn btn-primary" style="min-height: 30px; padding: 0.15rem 0.9rem; font-size: 13px; border-radius: 999px;" onclick="switchCustomModalTab('docker')">Docker Image</button>
+          <button type="button" id="cam-tab-site" role="tab" aria-selected="false" class="btn" style="min-height: 30px; padding: 0.15rem 0.9rem; font-size: 13px; border-radius: 999px; border-color: transparent; background: transparent;" onclick="switchCustomModalTab('site')">Host Website</button>
+        </div>
+      </div>
+
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.5rem;">
         <h2 id="custom-app-modal-title" style="margin: 0; font-size: 20px;">Add Custom Docker Image</h2>
         <button type="button" class="btn" style="min-height: 32px; padding: 0.15rem 0.65rem; font-size: 13px;" onclick="closeCustomAppModal()">Close</button>
       </div>
-      <p class="secondary-text" style="margin: 0 0 1rem; font-size: 13.5px;">Bring your own container image (runs on <code>ark-net</code> and reverse-proxied through Ark or bound directly to a host port).</p>
 
-      <form action="/api/apps/custom" method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.8rem;">
-        <input type="hidden" name="redirect" value="/">
-        <div>
-          <label for="custom_name" class="form-label">App Name</label>
-          <input type="text" id="custom_name" name="name" class="form-control" placeholder="e.g. Syncthing" required>
-        </div>
-        <div>
-          <label for="custom_image" class="form-label">Docker Image</label>
-          <input type="text" id="custom_image" name="image" class="form-control" placeholder="e.g. lscr.io/linuxserver/syncthing:latest" required>
-        </div>
-        <div>
-          <label for="custom_port" class="form-label">Container Port</label>
-          <input type="number" id="custom_port" name="port" class="form-control" placeholder="8384" required>
-        </div>
-        <div>
-          <label for="custom_proxy" class="form-label">Routing Mode</label>
-          <select id="custom_proxy" name="proxy_mode" class="form-control">
-            <option value="path">Ark Reverse Proxy (/a/id/)</option>
-            <option value="port">Direct Host Port (localhost)</option>
-          </select>
-        </div>
-        <div>
-          <label for="custom_vol" class="form-label">Container Data Mount (optional)</label>
-          <input type="text" id="custom_vol" name="volume_target" class="form-control" placeholder="/data or /config" title="Folder path inside the container where its saved files live so Ark keeps your data across restarts">
-        </div>
-        <div>
-          <label for="custom_env" class="form-label">Environment (KEY=VAL per line)</label>
-          <textarea id="custom_env" name="env" class="form-control" rows="2" placeholder="TZ=UTC" title="Startup settings passed into the container, one KEY=VALUE per line (for example TZ=America/New_York)"></textarea>
-        </div>
-        <div style="grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.25rem;">
-          <button type="button" class="btn" onclick="closeCustomAppModal()">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save Custom Container</button>
-        </div>
-      </form>
+      <!-- Panel 1: Docker Image -->
+      <div id="cam-panel-docker">
+        <p class="secondary-text" style="margin: 0 0 1rem; font-size: 13.5px;">Bring your own container image (runs on <code>ark-net</code> and reverse-proxied through Ark or bound directly to a host port).</p>
+
+        <form action="/api/apps/custom" method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.8rem;">
+          <input type="hidden" name="redirect" value="/">
+          <div>
+            <label for="custom_name" class="form-label">App Name</label>
+            <input type="text" id="custom_name" name="name" class="form-control" placeholder="e.g. Syncthing" required>
+          </div>
+          <div>
+            <label for="custom_image" class="form-label">Docker Image</label>
+            <input type="text" id="custom_image" name="image" class="form-control" placeholder="e.g. lscr.io/linuxserver/syncthing:latest" required>
+          </div>
+          <div>
+            <label for="custom_port" class="form-label">Container Port</label>
+            <input type="number" id="custom_port" name="port" class="form-control" placeholder="8384" required>
+          </div>
+          <div>
+            <label for="custom_proxy" class="form-label">Routing Mode</label>
+            <select id="custom_proxy" name="proxy_mode" class="form-control">
+              <option value="path">Ark Reverse Proxy (/a/id/)</option>
+              <option value="port">Direct Host Port (localhost)</option>
+            </select>
+          </div>
+          <div>
+            <label for="custom_vol" class="form-label">Container Data Mount (optional)</label>
+            <input type="text" id="custom_vol" name="volume_target" class="form-control" placeholder="/data or /config" title="Folder path inside the container where its saved files live so Ark keeps your data across restarts">
+          </div>
+          <div>
+            <label for="custom_env" class="form-label">Environment (KEY=VAL per line)</label>
+            <textarea id="custom_env" name="env" class="form-control" rows="2" placeholder="TZ=UTC" title="Startup settings passed into the container, one KEY=VALUE per line (for example TZ=America/New_York)"></textarea>
+          </div>
+          <div style="grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.25rem;">
+            <button type="button" class="btn" onclick="closeCustomAppModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Custom Container</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Panel 2: Host Custom Website (nginx:alpine container) -->
+      <div id="cam-panel-site" style="display: none;">
+        <p class="secondary-text" style="margin: 0 0 1rem; font-size: 13.5px;">Create a custom HTML, CSS &amp; JavaScript website hosted on your network inside an isolated <code>nginx:alpine</code> container (read-only mount) with a built-in code editor &amp; file manager on the Apps page.</p>
+
+        <form action="/api/sites/create" method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.8rem;">
+          <input type="hidden" name="redirect" value="/apps">
+          <div>
+            <label for="site_name" class="form-label">Website Name</label>
+            <input type="text" id="site_name" name="name" class="form-control" placeholder="e.g. Neighborhood Hub" required>
+          </div>
+          <div>
+            <label for="site_template" class="form-label">Starter Template</label>
+            <select id="site_template" name="template" class="form-control">
+              <option value="landing">Landing Page (HTML + CSS + JS)</option>
+              <option value="dashboard">Status Dashboard</option>
+              <option value="blank">Minimal Blank Site</option>
+            </select>
+          </div>
+          <div style="grid-column: 1 / -1;">
+            <label for="site_desc" class="form-label">Description (optional)</label>
+            <input type="text" id="site_desc" name="description" class="form-control" placeholder="Local schedules, announcements, interactive web app...">
+          </div>
+          <div style="grid-column: 1 / -1;">
+            <label for="site_proxy" class="form-label">Routing Mode</label>
+            <select id="site_proxy" name="proxy_mode" class="form-control">
+              <option value="path">Ark Reverse Proxy (/a/site-id/) &mdash; accessible to all LAN devices</option>
+              <option value="port">Direct Host Port</option>
+            </select>
+          </div>
+          <div style="grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.25rem;">
+            <button type="button" class="btn" onclick="closeCustomAppModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Create &amp; Edit Website</button>
+          </div>
+        </form>
+      </div>
     </div>
   </dialog>
   <script>
-  function openCustomAppModal() {
+  function switchCustomModalTab(tab) {
+    var isSite = tab === 'site';
+    var dPan = document.getElementById('cam-panel-docker');
+    var sPan = document.getElementById('cam-panel-site');
+    var dTab = document.getElementById('cam-tab-docker');
+    var sTab = document.getElementById('cam-tab-site');
+    var title = document.getElementById('custom-app-modal-title');
+    if (dPan) dPan.style.display = isSite ? 'none' : 'block';
+    if (sPan) sPan.style.display = isSite ? 'block' : 'none';
+    if (title) title.textContent = isSite ? 'Create Hosted Website' : 'Add Custom Docker Image';
+    if (dTab) {
+      dTab.className = isSite ? 'btn' : 'btn btn-primary';
+      dTab.style.background = isSite ? 'transparent' : '';
+      dTab.style.borderColor = isSite ? 'transparent' : '';
+      dTab.setAttribute('aria-selected', isSite ? 'false' : 'true');
+    }
+    if (sTab) {
+      sTab.className = isSite ? 'btn btn-primary' : 'btn';
+      sTab.style.background = isSite ? '' : 'transparent';
+      sTab.style.borderColor = isSite ? '' : 'transparent';
+      sTab.setAttribute('aria-selected', isSite ? 'true' : 'false');
+    }
+  }
+  function openCustomAppModal(tab) {
+    switchCustomModalTab(tab || 'docker');
     var dlg = document.getElementById('custom-app-modal');
     if (dlg && dlg.showModal) dlg.showModal();
   }
@@ -222,6 +294,7 @@
   <!-- Right-click Context Menu for Home App Tiles -->
   <div id="home-app-menu" class="context-menu" role="menu" aria-label="App actions">
     <a id="app-ctx-open" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">Open App</a>
+    <a id="app-ctx-edit-site" href="#" role="menuitem" style="display:none;">Edit Website Files</a>
     <button type="button" id="app-ctx-start" role="menuitem">Start App</button>
     <button type="button" id="app-ctx-stop" class="ctx-danger" role="menuitem">Stop App</button>
   </div>
@@ -233,6 +306,7 @@
   (function() {
     var menu = document.getElementById('home-app-menu');
     var openEl = document.getElementById('app-ctx-open');
+    var editSiteEl = document.getElementById('app-ctx-edit-site');
     var startBtn = document.getElementById('app-ctx-start');
     var stopBtn = document.getElementById('app-ctx-stop');
     var form = document.getElementById('home-app-action-form');
@@ -250,8 +324,14 @@
         ev.preventDefault();
         activeTile = tile;
         var st = tile.getAttribute('data-app-status');
+        var aid = tile.getAttribute('data-app-id') || '';
         openEl.href = tile.getAttribute('data-open') || '#';
         openEl.style.display = st === 'running' ? 'block' : 'none';
+        if (editSiteEl) {
+          var isSite = aid.indexOf('site-') === 0;
+          editSiteEl.style.display = isSite ? 'block' : 'none';
+          if (isSite) editSiteEl.href = '/apps?edit_site=' + encodeURIComponent(aid);
+        }
         startBtn.style.display = st === 'running' ? 'none' : 'block';
         stopBtn.style.display = st === 'running' ? 'block' : 'none';
 

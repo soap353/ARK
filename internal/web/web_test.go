@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
@@ -4830,5 +4831,119 @@ func TestNetworkScannerAskSettingsAndFeedUpgrades(t *testing.T) {
 		if wLD.Code != http.StatusOK || !strings.Contains(ldBody, want) {
 			t.Errorf("expected /lan-drop (status=%d) to contain %q", wLD.Code, want)
 		}
+	}
+
+	// 5. Network Scanner overhaul: no Host Native Scanner badge, no Single-Host Port Inspector, has dual-thumb slider & legend
+	netBody := wNet.Body.String()
+	for _, forbid := range []string{"Host Native Scanner", "Single-Host Port Inspector"} {
+		if strings.Contains(netBody, forbid) {
+			t.Errorf("/network should NOT contain removed UI text %q", forbid)
+		}
+	}
+	for _, want := range []string{`id="ns-scan-btn"`, `id="ns-current-host"`, `id="ns-port-min"`, `id="ns-port-max"`, `ns-legend`, `Bonjour / mDNS`, `Scanning Device`} {
+		if !strings.Contains(netBody, want) {
+			t.Errorf("/network missing expected element %q", want)
+		}
+	}
+
+	// 6. SSE portscan stream blocks public IP & remote clients
+	wPSPub := httptest.NewRecorder()
+	reqPSPub := httptest.NewRequest(http.MethodGet, "/api/network/portscan-stream?ip=1.1.1.1&start=1&end=10", nil)
+	reqPSPub.RemoteAddr = "127.0.0.1:53000"
+	mux.ServeHTTP(wPSPub, reqPSPub)
+	if wPSPub.Code != http.StatusBadRequest {
+		t.Errorf("expected public IP portscan-stream 400, got %d", wPSPub.Code)
+	}
+	wPSRem := httptest.NewRecorder()
+	reqPSRem := httptest.NewRequest(http.MethodGet, "/api/network/portscan-stream?ip=127.0.0.1&start=1&end=10", nil)
+	reqPSRem.RemoteAddr = "192.168.1.99:53001"
+	mux.ServeHTTP(wPSRem, reqPSRem)
+	if wPSRem.Code != http.StatusForbidden {
+		t.Errorf("expected remote portscan-stream 403, got %d", wPSRem.Code)
+	}
+
+	// 7. Custom Hosted Website creation, file edit, path-traversal guard, and UI buttons on / and /apps
+	siteForm := url.Values{
+		"name":       {"Camp Info"},
+		"template":   {"landing"},
+		"proxy_mode": {"path"},
+		"redirect":   {"/apps"},
+	}
+	reqCreate := httptest.NewRequest(http.MethodPost, "/api/sites/create", strings.NewReader(siteForm.Encode()))
+	reqCreate.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqCreate.RemoteAddr = "127.0.0.1:53010"
+	wCreate := httptest.NewRecorder()
+	mux.ServeHTTP(wCreate, reqCreate)
+	if wCreate.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303 on /api/sites/create, got %d", wCreate.Code)
+	}
+
+	// Verify path traversal is rejected on /api/sites/file
+	reqTrav := httptest.NewRequest(http.MethodGet, "/api/sites/file?id=site-camp-info&path=../secret.txt", nil)
+	reqTrav.RemoteAddr = "127.0.0.1:53011"
+	wTrav := httptest.NewRecorder()
+	mux.ServeHTTP(wTrav, reqTrav)
+	if wTrav.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for site path traversal, got %d", wTrav.Code)
+	}
+
+	// Verify /api/sites/files returns index.html, style.css, app.js
+	reqFiles := httptest.NewRequest(http.MethodGet, "/api/sites/files?id=site-camp-info", nil)
+	reqFiles.RemoteAddr = "127.0.0.1:53012"
+	wFiles := httptest.NewRecorder()
+	mux.ServeHTTP(wFiles, reqFiles)
+	if wFiles.Code != http.StatusOK || !strings.Contains(wFiles.Body.String(), "index.html") || !strings.Contains(wFiles.Body.String(), "style.css") {
+		t.Errorf("expected /api/sites/files 200 with starter files, got %d %s", wFiles.Code, wFiles.Body.String())
+	}
+
+	// Verify Home has top-center Host Website tab and /apps has hosted site button + right-click menu + Site Studio
+	reqHome := httptest.NewRequest(http.MethodGet, "/", nil)
+	reqHome.RemoteAddr = "127.0.0.1:53013"
+	wHome := httptest.NewRecorder()
+	mux.ServeHTTP(wHome, reqHome)
+	if !strings.Contains(wHome.Body.String(), `id="cam-tab-site"`) || !strings.Contains(wHome.Body.String(), `action="/api/sites/create"`) {
+		t.Errorf("expected Home custom modal to include top-center Host Website toggle")
+	}
+
+	reqApps := httptest.NewRequest(http.MethodGet, "/apps", nil)
+	reqApps.RemoteAddr = "127.0.0.1:53014"
+	wApps := httptest.NewRecorder()
+	mux.ServeHTTP(wApps, reqApps)
+	appsBody := wApps.Body.String()
+	for _, want := range []string{`hosted-site-btn`, `site-camp-info`, `id="site-context-menu"`, `id="site-studio-modal"`} {
+		if wApps.Code != http.StatusOK || !strings.Contains(appsBody, want) {
+			t.Errorf("expected /apps to contain %q", want)
+		}
+	}
+
+	// 8. NOMAD / Kiwix / OPDS peer discovery & SSRF guard
+	kiwixMock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/catalog/v2/entries") {
+			w.Header().Set("Content-Type", "application/atom+xml")
+			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?><feed><title>Local Kiwix Hub</title><entry><title>Wikipedia Survival</title><summary>Offline wiki</summary><updated>2026-10-01T00:00:00Z</updated><link rel="text/html" type="text/html" href="/content/wiki_survival/"/></entry></feed>`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer kiwixMock.Close()
+
+	nomadMock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/health" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer nomadMock.Close()
+
+	if view, ok := srv.probeAnyPeerHub(context.Background(), kiwixMock.URL); !ok || view.PeerType != "kiwix" || len(view.Items) != 1 || view.Items[0].Title != "Wikipedia Survival" {
+		t.Errorf("expected Kiwix OPDS peer discovery to succeed, got ok=%v view=%+v", ok, view)
+	}
+	if view, ok := srv.probeAnyPeerHub(context.Background(), nomadMock.URL); !ok || view.PeerType != "nomad" {
+		t.Errorf("expected NOMAD peer discovery to succeed, got ok=%v view=%+v", ok, view)
+	}
+	if isPrivatePeerURL("http://169.254.169.254/latest/meta-data") || isPrivatePeerURL("http://8.8.8.8:8080") {
+		t.Errorf("expected cloud metadata and public IPs to be rejected by isPrivatePeerURL")
 	}
 }
