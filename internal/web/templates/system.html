@@ -43,7 +43,7 @@
         {{ if .SystemMetrics }}{{ printf "%.1f%%" .SystemMetrics.RAMPercent }}{{ else }}0.0%{{ end }}
       </div>
       <div id="metric-ram-detail" class="secondary-text tabular" style="font-size: 13px;">
-        {{ if .SystemMetrics }}{{ .SystemMetrics.RAMUsedGB }} / {{ .SystemMetrics.RAMTotalGB }} GB{{ end }}
+        {{ if .SystemMetrics }}{{ .SystemMetrics.RAMUsedText }} / {{ .SystemMetrics.RAMTotalText }}{{ end }}
       </div>
     </div>
     <div style="padding: 1rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg);">
@@ -52,7 +52,7 @@
         {{ if .SystemMetrics }}{{ printf "%.1f%%" .SystemMetrics.DiskPercent }}{{ else }}0.0%{{ end }}
       </div>
       <div id="metric-disk-detail" class="secondary-text tabular" style="font-size: 13px;">
-        {{ if .SystemMetrics }}{{ .SystemMetrics.DiskFreeGB }} GB free of {{ .SystemMetrics.DiskTotalGB }} GB{{ end }}
+        {{ if .SystemMetrics }}{{ .SystemMetrics.DiskFreeText }} free of {{ .SystemMetrics.DiskTotalText }}{{ end }}
       </div>
     </div>
     <div style="padding: 1rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg);">
@@ -89,7 +89,7 @@
 <section class="card" aria-label="Storage status">
   <div class="card-header">
     <h2 style="margin: 0;">Storage</h2>
-    <span class="secondary-text tabular">{{ .StorageUsedGB }} GB used of {{ .StorageTotalGB }} GB ({{ .StorageFreeGB }} GB free)</span>
+    <span class="secondary-text tabular">{{ .StorageUsedText }} used of {{ .StorageTotalText }} ({{ .StorageFreeText }} free)</span>
   </div>
   <div class="storage-bar-wrapper">
     <div class="storage-bar" role="progressbar" aria-valuenow="{{ .StorageUsedPercent }}" aria-valuemin="0" aria-valuemax="100">
@@ -97,7 +97,7 @@
       <div class="storage-segment segment-zim" style="width: {{ .StorageArkPercent }}%;" title="Ark Archive ({{ .ArkDataUsedText }})"></div>
       {{ end }}
       {{ if gt .StorageOtherPercent 0 }}
-      <div class="storage-segment segment-other" style="width: {{ .StorageOtherPercent }}%;" title="Drive Used ({{ .StorageUsedGB }} GB total)"></div>
+      <div class="storage-segment segment-other" style="width: {{ .StorageOtherPercent }}%;" title="Drive Used ({{ .StorageUsedText }} total)"></div>
       {{ end }}
     </div>
   </div>
@@ -435,16 +435,27 @@ function openGrantAdminModal(btn) {
 
 (function() {
   if (!window.EventSource) return;
+  function formatDataSize(b) {
+    var n = Number(b || 0);
+    if (!(n > 0)) return '0 B';
+    if (n < 1000) return Math.round(n) + ' B';
+    var units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
+    var idx = 0;
+    while (idx < units.length - 1 && (n >= 1000 || (idx > 0 && Math.round(n * 10) / 10 >= 1000))) {
+      n /= 1000;
+      idx++;
+    }
+    return n.toFixed(1) + ' ' + units[idx];
+  }
   const es = new EventSource('/api/system/sse');
   es.addEventListener('metrics', function(ev) {
     try {
       const m = JSON.parse(ev.data);
-      const gb = 1024 * 1024 * 1024;
       document.getElementById('metric-cpu').textContent = m.cpu_percent.toFixed(1) + '%';
       document.getElementById('metric-ram').textContent = m.ram_percent.toFixed(1) + '%';
-      document.getElementById('metric-ram-detail').textContent = (m.ram_used / gb).toFixed(1) + ' / ' + (m.ram_total / gb).toFixed(1) + ' GB';
+      document.getElementById('metric-ram-detail').textContent = formatDataSize(m.ram_used) + ' / ' + formatDataSize(m.ram_total);
       document.getElementById('metric-disk').textContent = m.disk_percent.toFixed(1) + '%';
-      document.getElementById('metric-disk-detail').textContent = (m.disk_free / gb).toFixed(1) + ' GB free of ' + (m.disk_total / gb).toFixed(1) + ' GB';
+      document.getElementById('metric-disk-detail').textContent = formatDataSize(m.disk_free) + ' free of ' + formatDataSize(m.disk_total);
       if (m.battery) {
         const bEl = document.getElementById('metric-battery');
         const bdEl = document.getElementById('metric-battery-detail');

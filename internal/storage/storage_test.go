@@ -298,3 +298,34 @@ func TestPruneStalePartials(t *testing.T) {
 		t.Errorf("expected completed .pmtiles preserved")
 	}
 }
+
+func TestFormatBytesAndRate(t *testing.T) {
+	cases := []struct {
+		in   int64
+		want string
+	}{
+		{0, "0 B"},
+		{-10, "0 B"},
+		{1, "1 B"},
+		{512, "512 B"},
+		{999, "999 B"},
+		{1000, "1.0 KB"},
+		{14200, "14.2 KB"},
+		{999949, "999.9 KB"},
+		{999950, "1.0 MB"},
+		{1500000, "1.5 MB"},
+		{2500000000, "2.5 GB"},
+		{2000000000000, "2.0 TB"},
+	}
+	for _, tc := range cases {
+		if got := FormatBytes(tc.in); got != tc.want {
+			t.Errorf("FormatBytes(%d) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	if got := FormatRate(0); got != "0 B/s" {
+		t.Errorf("FormatRate(0) = %q", got)
+	}
+	if got := FormatRate(425000); got != "425.0 KB/s" {
+		t.Errorf("FormatRate(425000) = %q", got)
+	}
+}

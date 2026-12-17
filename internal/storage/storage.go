@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -373,17 +374,43 @@ func ProbeRemoteSize(ctx context.Context, rawURL string) int64 {
 	return 0
 }
 
-// FormatBytes formats a byte count as human-readable MB or GB.
+// FormatBytes formats a byte count using base-1000 SI units (B, KB, MB, GB, TB, PB, EB)
+// so non-zero values always render greater than 0 and strictly less than 1000.
 func FormatBytes(b int64) string {
 	if b <= 0 {
-		return "0 MB"
+		return "0 B"
 	}
-	const gb = 1024 * 1024 * 1024
-	const mb = 1024 * 1024
-	if b >= gb {
-		return fmt.Sprintf("%.1f GB", float64(b)/float64(gb))
+	return FormatBytesUint(uint64(b))
+}
+
+// FormatBytesUint formats an unsigned byte count using base-1000 SI units
+// so non-zero values always render greater than 0 and strictly less than 1000.
+func FormatBytesUint(b uint64) string {
+	if b == 0 {
+		return "0 B"
 	}
-	return fmt.Sprintf("%.0f MB", float64(b)/float64(mb))
+	if b < 1000 {
+		return fmt.Sprintf("%d B", b)
+	}
+	units := []string{"B", "KB", "MB", "GB", "TB", "PB", "EB"}
+	val := float64(b)
+	idx := 0
+	for idx < len(units)-1 && (val >= 1000 || (idx > 0 && math.Round(val*10)/10 >= 1000)) {
+		val /= 1000
+		idx++
+	}
+	return fmt.Sprintf("%.1f %s", val, units[idx])
+}
+
+// FormatRate formats a byte-per-second rate using base-1000 SI units (e.g. "420.5 KB/s").
+func FormatRate(bytesPerSec float64) string {
+	if bytesPerSec <= 0 {
+		return "0 B/s"
+	}
+	if bytesPerSec < 1 {
+		return fmt.Sprintf("%.1f B/s", bytesPerSec)
+	}
+	return FormatBytesUint(uint64(math.Round(bytesPerSec))) + "/s"
 }
 
 func resolveDataPath(dataDir, p string) string {

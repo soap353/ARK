@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"ark/internal/kiwix"
+	"ark/internal/storage"
 	"ark/internal/usb"
 )
 
@@ -643,12 +644,11 @@ func (r *Aria2cRunner) runHTTPFallback(ctx context.Context, job *Job, meta JobMe
 
 			if time.Since(lastUpdate) >= 500*time.Millisecond && progress != nil {
 				lastUpdate = time.Now()
-				var pct, rateMBs float64
+				var pct, rate float64
 				var eta int
 				elapsed := time.Since(startTime).Seconds()
 				if elapsed > 0 {
-					rate := float64(downloaded-existingBytes) / elapsed
-					rateMBs = rate / (1024 * 1024)
+					rate = float64(downloaded-existingBytes) / elapsed
 					if totalBytes > 0 {
 						pct = (float64(downloaded) / float64(totalBytes)) * 100.0
 						if rate > 0 {
@@ -656,7 +656,7 @@ func (r *Aria2cRunner) runHTTPFallback(ctx context.Context, job *Job, meta JobMe
 						}
 					}
 				}
-				progress(pct, fmt.Sprintf("%.1f / %.1f MB (%.1f MB/s)", float64(downloaded)/(1024*1024), float64(totalBytes)/(1024*1024), rateMBs), downloaded, totalBytes, eta)
+				progress(pct, fmt.Sprintf("%s / %s (%s)", storage.FormatBytes(downloaded), storage.FormatBytes(totalBytes), storage.FormatRate(rate)), downloaded, totalBytes, eta)
 			}
 		}
 
@@ -1053,16 +1053,15 @@ loop:
 				}
 				pct := (float64(dl) / float64(totalBytes)) * 100.0
 				elapsed := time.Since(startTime).Seconds()
-				var rateMBs float64
+				var rate float64
 				var eta int
 				if elapsed > 0 {
-					rate := float64(dl) / elapsed
-					rateMBs = rate / (1024 * 1024)
+					rate = float64(dl) / elapsed
 					if rate > 0 {
 						eta = int(float64(totalBytes-dl) / rate)
 					}
 				}
-				progress(pct, fmt.Sprintf("%s: %.1f / %.1f MB (%.1f MB/s)", fileName, float64(dl)/(1024*1024), float64(totalBytes)/(1024*1024), rateMBs), dl, totalBytes, eta)
+				progress(pct, fmt.Sprintf("%s: %s / %s (%s)", fileName, storage.FormatBytes(dl), storage.FormatBytes(totalBytes), storage.FormatRate(rate)), dl, totalBytes, eta)
 			}
 		}
 	}

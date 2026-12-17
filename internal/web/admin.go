@@ -231,8 +231,8 @@ func (s *Server) populatePhase3Settings(ctx context.Context, data *PageData) {
 			data.USBDrives = append(data.USBDrives, USBDriveView{
 				MountPoint:   d.MountPoint,
 				FSType:       d.FSType,
-				FreeGB:       fmt.Sprintf("%.1f GB", float64(d.FreeBytes)/(1024*1024*1024)),
-				TotalGB:      fmt.Sprintf("%.1f GB", float64(d.TotalBytes)/(1024*1024*1024)),
+				FreeGB:       storage.FormatBytesUint(d.FreeBytes),
+				TotalGB:      storage.FormatBytesUint(d.TotalBytes),
 				FAT32Warning: d.FAT32Warning,
 			})
 		}
@@ -688,11 +688,11 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 			sv = &SystemView{
 				CPUPercent:     m.CPUPercent,
 				RAMPercent:     m.RAMPercent,
-				RAMUsedGB:      fmt.Sprintf("%.1f", float64(m.RAMUsed)/(1024*1024*1024)),
-				RAMTotalGB:     fmt.Sprintf("%.1f", float64(m.RAMTotal)/(1024*1024*1024)),
+				RAMUsedText:    storage.FormatBytesUint(m.RAMUsed),
+				RAMTotalText:   storage.FormatBytesUint(m.RAMTotal),
 				DiskPercent:    m.DiskPercent,
-				DiskFreeGB:     m.DiskFree / (1024 * 1024 * 1024),
-				DiskTotalGB:    m.DiskTotal / (1024 * 1024 * 1024),
+				DiskFreeText:   storage.FormatBytesUint(m.DiskFree),
+				DiskTotalText:  storage.FormatBytesUint(m.DiskTotal),
 				Hostname:       m.Hostname,
 				OS:             m.OS,
 				UptimeText:     fmt.Sprintf("%dh %dm", m.Uptime/3600, (m.Uptime%3600)/60),
@@ -725,7 +725,7 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 						defer wg.Done()
 						if st, err := s.docker.Stats(statsCtx, appID); err == nil && st != nil {
 							containers[idx].CPUText = fmt.Sprintf("%.1f%%", st.CPUPercent)
-							containers[idx].MemoryText = fmt.Sprintf("%.1f MB", float64(st.MemoryBytes)/(1024*1024))
+							containers[idx].MemoryText = storage.FormatBytesUint(st.MemoryBytes)
 						}
 					}(i, c.AppID)
 				}
@@ -735,7 +735,7 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 	wg.Wait()
 
 	jobsList := s.fetchRecentSessionJobs(5)
-	freeGB, totalGB, usedGB, pct, arkPct, otherPct, arkUsedText := s.getStorageBreakdown(r.Context())
+	freeText, totalText, usedText, pct, arkPct, otherPct, arkUsedText := s.getStorageBreakdown(r.Context())
 	rtOnline, rtLabel, canInstallRt := s.runtimeStatus(r.Context())
 
 	data := PageData{
@@ -749,9 +749,9 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 		RuntimeLabel:        rtLabel,
 		CanInstallRuntime:   canInstallRt,
 		LastDowntime:        system.GetDowntimeInfo(r.Context(), s.db),
-		StorageFreeGB:       freeGB,
-		StorageTotalGB:      totalGB,
-		StorageUsedGB:       usedGB,
+		StorageFreeText:     freeText,
+		StorageTotalText:    totalText,
+		StorageUsedText:     usedText,
 		StorageUsedPercent:  pct,
 		StorageArkPercent:   arkPct,
 		StorageOtherPercent: otherPct,

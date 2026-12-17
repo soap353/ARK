@@ -100,11 +100,11 @@ type AppView struct {
 type SystemView struct {
 	CPUPercent     float64
 	RAMPercent     float64
-	RAMUsedGB      string
-	RAMTotalGB     string
+	RAMUsedText    string
+	RAMTotalText   string
 	DiskPercent    float64
-	DiskFreeGB     uint64
-	DiskTotalGB    uint64
+	DiskFreeText   string
+	DiskTotalText  string
 	Hostname       string
 	OS             string
 	UptimeText     string
@@ -128,9 +128,9 @@ type ContainerView struct {
 type PageData struct {
 	Title               string
 	ActiveNav           string
-	StorageFreeGB       uint64
-	StorageTotalGB      uint64
-	StorageUsedGB       uint64
+	StorageFreeText     string
+	StorageTotalText    string
+	StorageUsedText     string
 	StorageUsedPercent  uint64
 	StorageArkPercent   uint64
 	StorageOtherPercent uint64
@@ -879,7 +879,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	freeGB, totalGB, usedGB, pct := s.getStorageStats(r.Context())
+	freeText, totalText, usedText, pct := s.getStorageStats(r.Context())
 	flash := strings.TrimSpace(r.URL.Query().Get("msg"))
 	if r.URL.Query().Get("saved") == "1" && flash == "" {
 		flash = "Settings saved."
@@ -888,9 +888,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	data := PageData{
 		Title:                      "Settings",
 		ActiveNav:                  "settings",
-		StorageFreeGB:              freeGB,
-		StorageTotalGB:             totalGB,
-		StorageUsedGB:              usedGB,
+		StorageFreeText:            freeText,
+		StorageTotalText:           totalText,
+		StorageUsedText:            usedText,
 		StorageUsedPercent:         pct,
 		Settings:                   settingsMap,
 		LANAllowlist:               s.listAllowlistEntries(),
@@ -1700,28 +1700,27 @@ func resolveAppOpenURL(m *apps.AppManifest, hostPort int, status string) string 
 	return fmt.Sprintf("/a/%s%s", m.ID, suffix)
 }
 
-func (s *Server) getStorageStats(ctx context.Context) (uint64, uint64, uint64, uint64) {
-	freeGB, totalGB, usedGB, pct, _, _, _ := s.getStorageBreakdown(ctx)
-	return freeGB, totalGB, usedGB, pct
+func (s *Server) getStorageStats(ctx context.Context) (string, string, string, uint64) {
+	freeText, totalText, usedText, pct, _, _, _ := s.getStorageBreakdown(ctx)
+	return freeText, totalText, usedText, pct
 }
 
-func (s *Server) getStorageBreakdown(ctx context.Context) (freeGB, totalGB, driveUsedGB, usedPct, arkPct, otherPct uint64, arkText string) {
+func (s *Server) getStorageBreakdown(ctx context.Context) (freeText, totalText, driveUsedText string, usedPct, arkPct, otherPct uint64, arkText string) {
 	if s.dataDir == "" {
-		return 0, 0, 0, 0, 0, 0, "0 B"
+		return "0 B", "0 B", "0 B", 0, 0, 0, "0 B"
 	}
 	report, err := storage.GetDiskUsage(ctx, s.dataDir)
 	if err != nil || report == nil {
-		return 0, 0, 0, 0, 0, 0, "0 B"
+		return "0 B", "0 B", "0 B", 0, 0, 0, "0 B"
 	}
-	const gb = 1024 * 1024 * 1024
-	freeGB = uint64(report.TotalFreeBytes / gb)
-	totalGB = uint64(report.DiskTotalBytes / gb)
+	freeText = formatHumanBytes(report.TotalFreeBytes)
+	totalText = formatHumanBytes(report.DiskTotalBytes)
 
 	var driveUsedBytes int64
 	if report.DiskTotalBytes > report.TotalFreeBytes {
 		driveUsedBytes = report.DiskTotalBytes - report.TotalFreeBytes
 	}
-	driveUsedGB = uint64(driveUsedBytes / gb)
+	driveUsedText = formatHumanBytes(driveUsedBytes)
 	arkText = formatHumanBytes(report.TotalUsedBytes)
 
 	if report.DiskTotalBytes > 0 {
@@ -1738,7 +1737,7 @@ func (s *Server) getStorageBreakdown(ctx context.Context) (freeGB, totalGB, driv
 		}
 		otherPct = usedPct - arkPct
 	}
-	return freeGB, totalGB, driveUsedGB, usedPct, arkPct, otherPct, arkText
+	return freeText, totalText, driveUsedText, usedPct, arkPct, otherPct, arkText
 }
 
 func renderAppIconSVG(appID string) template.HTML {
