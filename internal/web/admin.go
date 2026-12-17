@@ -207,6 +207,10 @@ func (s *Server) handleSettingsAI(w http.ResponseWriter, r *http.Request) {
 		pairs["ai_api_key"] = key
 	}
 	_ = s.saveSettings(pairs)
+	if strings.TrimSpace(r.FormValue("redirect")) == "/ask" {
+		http.Redirect(w, r, "/ask?msg=Host+AI+defaults+saved#ai-settings", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/settings?saved=1#ai", http.StatusSeeOther)
 }
 

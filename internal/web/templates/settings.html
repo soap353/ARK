@@ -154,12 +154,15 @@
   </div>
 </div>
 
-<div class="card" id="ai">
-  <h2>Central AI Server</h2>
-  <p class="secondary-text" style="margin-bottom: 1.5rem;">
-    Point to any local OpenAI-compatible server (Ollama, LM Studio, vLLM, llama.cpp). <code>http://</code> and <code>/v1</code> are handled automatically.
-  </p>
-  <form action="/settings/ai" method="POST" style="max-width: 600px;">
+<details class="card" id="ai">
+  <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;user-select:none;">
+    <div>
+      <h2 style="margin:0;">Default AI Settings</h2>
+      <p class="secondary-text" style="margin:0.25rem 0 0;font-size:13.5px;">Host-wide AI server &amp; default model. Per-device model and context settings now live on <a href="/ask#ai-settings">Ask AI</a>.</p>
+    </div>
+    <span class="btn" style="min-height:32px;padding:0.2rem 0.7rem;font-size:12.5px;">Edit Defaults</span>
+  </summary>
+  <form action="/settings/ai" method="POST" style="max-width: 600px; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--color-border);">
     <div class="form-group">
       <label for="ai_server_url" class="form-label">Server Address</label>
       <div style="display: flex; gap: 0.5rem;">
@@ -211,11 +214,11 @@
     <div id="ai-test-result" class="secondary-text" style="margin-bottom: 1rem; font-size: 14px;"></div>
 
     <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
-      <button type="submit" class="btn btn-primary">Save AI Settings</button>
+      <button type="submit" class="btn btn-primary">Save Default AI Settings</button>
       <button type="button" class="btn" onclick="testAI()">Test Connection</button>
     </div>
   </form>
-</div>
+</details>
 
 <div class="card">
   <h2>Downloads &amp; Archival</h2>

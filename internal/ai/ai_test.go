@@ -426,3 +426,40 @@ func TestExtractVTTAndEmbeddedEPUBAndRealZIMs(t *testing.T) {
 		}
 	}
 }
+
+func TestChatStreamWithThinkingSplitsReasoningAndThinkTags(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		chunks := []string{
+			`data: {"choices":[{"delta":{"reasoning_content":"Checking math step 1\n"}}]}`,
+			`data: {"choices":[{"delta":{"content":"<thi"}}]}`,
+			`data: {"choices":[{"delta":{"content":"nk>Verify 2+2</th"}}]}`,
+			`data: {"choices":[{"delta":{"content":"ink>{\"title\":\"Sum\",\"answer\":\"4\",\"references\":[],\"map_actions\":[]}"}}]}`,
+			`data: [DONE]`,
+		}
+		for _, c := range chunks {
+			_, _ = w.Write([]byte(c + "\n\n"))
+		}
+	}))
+	defer srv.Close()
+
+	var thoughts, tokens strings.Builder
+	conn := Conn{BaseURL: srv.URL, ChatModel: "tiny-thinker"}
+	full, err := conn.ChatStreamWithThinking(context.Background(), []Msg{{Role: "user", Content: "2+2?"}}, func(tok string) {
+		tokens.WriteString(tok)
+	}, func(th string) {
+		thoughts.WriteString(th)
+	})
+	if err != nil {
+		t.Fatalf("ChatStreamWithThinking error: %v", err)
+	}
+	if !strings.Contains(thoughts.String(), "Checking math step 1") || !strings.Contains(thoughts.String(), "Verify 2+2") {
+		t.Errorf("expected both reasoning_content and <think> tags in thoughts, got %q", thoughts.String())
+	}
+	if strings.Contains(full, "<think>") || !strings.Contains(full, `"answer":"4"`) {
+		t.Errorf("expected clean answer without <think> tags, got %q", full)
+	}
+	if tokens.String() != full {
+		t.Errorf("expected streamed tokens %q to equal full %q", tokens.String(), full)
+	}
+}

@@ -4741,3 +4741,94 @@ func TestZIMSearchRankingPaginationAndStreamingIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestNetworkScannerAskSettingsAndFeedUpgrades(t *testing.T) {
+	tmpDir := t.TempDir()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	defer db.Close()
+	_, _ = db.Exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`)
+	_, _ = db.Exec(`CREATE TABLE jobs (id TEXT PRIMARY KEY, type TEXT, target TEXT, status TEXT, progress REAL, progress_msg TEXT, metadata TEXT, error TEXT, created_at DATETIME, updated_at DATETIME)`)
+	_, _ = db.Exec(`CREATE TABLE app_states (id TEXT PRIMARY KEY, name TEXT, category TEXT, image TEXT, container_id TEXT, status TEXT, port INTEGER, proxy_mode TEXT, auto_start BOOLEAN, created_at DATETIME, updated_at DATETIME)`)
+	_, _ = db.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES ('ai_server_url', 'http://127.0.0.1:11434'), ('ai_api_key', 'sk-host-secret-999'), ('ai_chat_model', 'llama3.2')`)
+
+	srv, err := NewServer(db, tmpDir)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	mux := http.NewServeMux()
+	if err := srv.RegisterRoutes(mux); err != nil {
+		t.Fatalf("RegisterRoutes: %v", err)
+	}
+
+	// 1. /network renders and /standalone/network.html exports cleanly
+	wNet := httptest.NewRecorder()
+	reqNet := httptest.NewRequest(http.MethodGet, "/network", nil)
+	reqNet.RemoteAddr = "127.0.0.1:50000"
+	mux.ServeHTTP(wNet, reqNet)
+	if wNet.Code != http.StatusOK || !strings.Contains(wNet.Body.String(), "Network Scanner") || !strings.Contains(wNet.Body.String(), "ncCalcSubnet") {
+		t.Fatalf("expected /network 200 with Network Scanner, got %d", wNet.Code)
+	}
+
+	wSt := httptest.NewRecorder()
+	mux.ServeHTTP(wSt, httptest.NewRequest(http.MethodGet, "/standalone/network.html", nil))
+	if wSt.Code != http.StatusOK || !strings.Contains(wSt.Body.String(), "window.ARK_STANDALONE = true") {
+		t.Fatalf("expected /standalone/network.html 200 standalone bundle, got %d", wSt.Code)
+	}
+
+	// 2. /api/network/scan blocks remote LAN clients (403) and public IPs (400), allows private loopback host inspect
+	remScan := httptest.NewRequest(http.MethodPost, "/api/network/scan", strings.NewReader(`{"cidr":"192.168.1.0/24"}`))
+	remScan.RemoteAddr = "192.168.1.55:51000"
+	wRem := httptest.NewRecorder()
+	mux.ServeHTTP(wRem, remScan)
+	if wRem.Code != http.StatusForbidden {
+		t.Errorf("expected remote /api/network/scan to be 403, got %d", wRem.Code)
+	}
+
+	pubScan := httptest.NewRequest(http.MethodPost, "/api/network/scan", strings.NewReader(`{"cidr":"8.8.8.8/32"}`))
+	pubScan.RemoteAddr = "127.0.0.1:51001"
+	wPub := httptest.NewRecorder()
+	mux.ServeHTTP(wPub, pubScan)
+	if wPub.Code != http.StatusBadRequest {
+		t.Errorf("expected public IP /api/network/scan to be 400, got %d", wPub.Code)
+	}
+
+	locHost := httptest.NewRequest(http.MethodPost, "/api/network/host", strings.NewReader(`{"ip":"127.0.0.1","ports":"80"}`))
+	locHost.RemoteAddr = "127.0.0.1:51002"
+	wHost := httptest.NewRecorder()
+	mux.ServeHTTP(wHost, locHost)
+	if wHost.Code != http.StatusOK || !strings.Contains(wHost.Body.String(), `"ok":true`) {
+		t.Errorf("expected local /api/network/host 200 ok, got %d %s", wHost.Code, wHost.Body.String())
+	}
+
+	// 3. Remote client on /ask sees client-side AI Settings + thinking bar, never leaks host API key or host form
+	askReq := httptest.NewRequest(http.MethodGet, "/ask", nil)
+	askReq.RemoteAddr = "192.168.1.88:52000"
+	wAsk := httptest.NewRecorder()
+	mux.ServeHTTP(wAsk, askReq)
+	askBody := wAsk.Body.String()
+	for _, want := range []string{`id="ai-settings"`, `id="ask_client_model"`, `id="ask_client_ctx"`, `ai-think-bar`} {
+		if wAsk.Code != http.StatusOK || !strings.Contains(askBody, want) {
+			t.Errorf("expected remote /ask (status=%d) to contain %q", wAsk.Code, want)
+		}
+	}
+	for _, leak := range []string{`sk-host-secret-999`, `action="/settings/ai"`, `http://127.0.0.1:11434`} {
+		if strings.Contains(askBody, leak) {
+			t.Errorf("remote /ask must NOT leak host secret/config %q", leak)
+		}
+	}
+
+	// 4. /lan-drop renders collapsible Online panel + 250MB auto-preview + compact download button
+	ldReq := httptest.NewRequest(http.MethodGet, "/lan-drop", nil)
+	ldReq.RemoteAddr = "192.168.1.88:52001"
+	wLD := httptest.NewRecorder()
+	mux.ServeHTTP(wLD, ldReq)
+	ldBody := wLD.Body.String()
+	for _, want := range []string{`id="ld-online-panel"`, `Online (`, `AUTO_PREVIEW_MAX_BYTES`, `preload="metadata"`, `ld-dl-btn`} {
+		if wLD.Code != http.StatusOK || !strings.Contains(ldBody, want) {
+			t.Errorf("expected /lan-drop (status=%d) to contain %q", wLD.Code, want)
+		}
+	}
+}

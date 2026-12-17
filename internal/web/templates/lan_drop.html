@@ -80,19 +80,66 @@
       </div>
     </div>
 
-    <!-- Connected Devices Bar -->
-    <div id="ld-devices-bar" style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.9rem;padding:0.55rem 0.75rem;border-radius:8px;background:rgba(42,67,56,0.05);border:1px solid var(--color-border);">
-      <span class="secondary-text" style="font-size:12px;font-weight:600;margin-right:0.2rem;">Connected Devices:</span>
-      <button type="button" class="btn btn-primary ld-dev-btn" data-dev="" onclick="setLANDropDevice('')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;">All</button>
-      <button type="button" class="btn ld-dev-btn" data-dev="remote" onclick="setLANDropDevice('remote')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;">Remote LAN Only</button>
-      {{ range .ConnectedDevices }}
-      <button type="button" class="btn ld-dev-btn" data-dev="{{ .Addr }}" onclick="setLANDropDevice('{{ .Addr }}')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;display:inline-flex;align-items:center;gap:5px;">
-        <span style="width:7px;height:7px;border-radius:50%;background:{{ if .Online }}#16A34A{{ else }}#9CA3AF{{ end }};display:inline-block;"></span>
-        <span>{{ .Label }}</span>
-        {{ if gt .PostCount 0 }}<span class="secondary-text">({{ .PostCount }})</span>{{ end }}
-      </button>
-      {{ end }}
-    </div>
+    <!-- Unified Collapsible Online Panel (Everyone sees Online; Host also has inline Rename/Ban controls) -->
+    <details id="ld-online-panel" style="margin-bottom:0.9rem;padding:0.55rem 0.8rem;border-radius:8px;background:rgba(42,67,56,0.05);border:1px solid var(--color-border);">
+      <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;user-select:none;">
+        <span style="display:inline-flex;align-items:center;gap:0.45rem;font-size:13px;font-weight:600;">
+          <span style="width:8px;height:8px;border-radius:50%;background:#16A34A;display:inline-block;"></span>
+          <span>Online (<span id="ld-online-count">0</span>)</span>
+        </span>
+        <span class="secondary-text" style="font-size:12px;">Click to view who's online &amp; filter feed</span>
+      </summary>
+      <div style="margin-top:0.65rem;padding-top:0.65rem;border-top:1px solid var(--color-border);">
+        <div id="ld-devices-bar" style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary ld-dev-btn" data-dev="" onclick="setLANDropDevice('')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;">All</button>
+          <button type="button" class="btn ld-dev-btn" data-dev="remote" onclick="setLANDropDevice('remote')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;">Remote LAN Only</button>
+          {{ range .ConnectedDevices }}
+          <button type="button" class="btn ld-dev-btn" data-dev="{{ .Addr }}" data-online="{{ if .Online }}1{{ else }}0{{ end }}" onclick="setLANDropDevice('{{ .Addr }}')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;display:inline-flex;align-items:center;gap:5px;">
+            <span style="width:7px;height:7px;border-radius:50%;background:{{ if .Online }}#16A34A{{ else }}#9CA3AF{{ end }};display:inline-block;"></span>
+            <span>{{ .Label }}</span>
+            {{ if gt .PostCount 0 }}<span class="secondary-text">({{ .PostCount }})</span>{{ end }}
+          </button>
+          {{ end }}
+        </div>
+        {{ if .IsLocal }}
+        <div id="ld-host-controls" style="margin-top:0.75rem;padding-top:0.65rem;border-top:1px solid var(--color-border);">
+          <div class="secondary-text" style="font-size:12px;font-weight:600;margin-bottom:0.45rem;">Host Controls</div>
+          {{ if .LANClients }}
+          <div style="display:flex;flex-direction:column;gap:0.45rem;">
+            {{ range .LANClients }}
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.6rem;flex-wrap:wrap;padding:0.45rem 0.65rem;border:1px solid var(--color-border);border-radius:6px;background:var(--color-surface);">
+              <div style="min-width:150px;">
+                <div style="font-weight:600;font-size:13px;">{{ .IP }}{{ if .AssignedName }} ({{ .AssignedName }}){{ end }}</div>
+                <div class="secondary-text" style="font-size:11.5px;">
+                  {{ if .Banned }}Banned{{ else if .CanRename }}Rename allowed{{ else if .AssignedName }}Name locked{{ else }}Guest{{ end }}
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                <form action="/api/lan-drop/host/rename" method="POST" style="display:flex;gap:0.3rem;margin:0;">
+                  <input type="hidden" name="ip" value="{{ .IP }}">
+                  <input type="text" name="name" class="form-control" maxlength="64" placeholder="New name..." value="{{ .AssignedName }}" style="min-height:28px;padding:0.15rem 0.45rem;width:130px;font-size:12px;" required>
+                  <button type="submit" class="btn" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;">Rename</button>
+                </form>
+                <form action="/api/lan-drop/host/allow-rename" method="POST" style="margin:0;">
+                  <input type="hidden" name="ip" value="{{ .IP }}">
+                  <button type="submit" class="btn" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;" title="Allow client at {{ .IP }} to change their name on next post">Allow Rename</button>
+                </form>
+                <form action="/api/lan-drop/host/ban" method="POST" style="margin:0;">
+                  <input type="hidden" name="ip" value="{{ .IP }}">
+                  <input type="hidden" name="banned" value="{{ if .Banned }}0{{ else }}1{{ end }}">
+                  <button type="submit" class="btn {{ if not .Banned }}btn-danger{{ end }}" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;">{{ if .Banned }}Unban{{ else }}Ban{{ end }}</button>
+                </form>
+              </div>
+            </div>
+            {{ end }}
+          </div>
+          {{ else }}
+          <p class="secondary-text" style="margin:0;font-size:12.5px;">No client IPs recorded yet.</p>
+          {{ end }}
+        </div>
+        {{ end }}
+      </div>
+    </details>
 
     <div id="ld-feed" style="display:flex;flex-direction:column;gap:0.75rem;">
       {{ if not .LANDropPosts }}
@@ -115,9 +162,7 @@
         <div class="ld-post-msg ld-markdown" data-raw="{{ .Message }}" style="word-break:break-word;margin:0.25rem 0 0.4rem;">{{ .Message }}</div>
         {{ end }}
         {{ if .FileURL }}
-        <div class="ld-file-wrap" data-post-id="{{ .ID }}" data-file-url="{{ .FileURL }}" data-file-name="{{ .FileName }}" style="margin-top:0.45rem;display:flex;flex-direction:column;gap:0.5rem;align-items:flex-start;">
-          <a href="{{ .FileURL }}" class="btn" style="min-height:34px;padding:0.3rem 0.75rem;font-size:13px;">&#8595; {{ .FileName }}{{ if .FileSize }} ({{ .FileSize }}){{ end }}</a>
-        </div>
+        <div class="ld-file-wrap" data-post-id="{{ .ID }}" data-file-url="{{ .FileURL }}" data-file-name="{{ .FileName }}" data-file-size="{{ .FileSize }}" data-file-bytes="{{ .FileBytes }}" style="margin-top:0.5rem;"></div>
         {{ end }}
       </div>
       {{ end }}
@@ -129,46 +174,6 @@
       <button type="button" id="ld-page-next" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;">Next &rarr;</button>
     </div>
   </div>
-
-  {{ if .IsLocal }}
-  <section id="ld-host-controls" class="card" aria-label="Host User Controls" style="margin-bottom:0;">
-    <div class="card-header" style="margin-bottom:0.75rem;">
-      <h2 style="margin:0;">Host User Controls</h2>
-    </div>
-    {{ if .LANClients }}
-    <div style="display:flex;flex-direction:column;gap:0.6rem;">
-      {{ range .LANClients }}
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;padding:0.6rem 0.75rem;border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg);">
-        <div style="min-width:180px;">
-          <div style="font-weight:600;">{{ .IP }}{{ if .AssignedName }} ({{ .AssignedName }}){{ end }}</div>
-          <div class="secondary-text" style="font-size:12px;">
-            {{ if .Banned }}Banned from posting{{ else if .CanRename }}Rename allowed on next post{{ else if .AssignedName }}Name locked{{ else }}Guest{{ end }}
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
-          <form action="/api/lan-drop/host/rename" method="POST" style="display:flex;gap:0.35rem;margin:0;">
-            <input type="hidden" name="ip" value="{{ .IP }}">
-            <input type="text" name="name" class="form-control" maxlength="64" placeholder="New name..." value="{{ .AssignedName }}" style="min-height:32px;padding:0.2rem 0.55rem;width:150px;font-size:13px;" required>
-            <button type="submit" class="btn" style="min-height:32px;padding:0.2rem 0.65rem;font-size:13px;">Rename</button>
-          </form>
-          <form action="/api/lan-drop/host/allow-rename" method="POST" style="margin:0;">
-            <input type="hidden" name="ip" value="{{ .IP }}">
-            <button type="submit" class="btn" style="min-height:32px;padding:0.2rem 0.65rem;font-size:13px;" title="Allow client at {{ .IP }} to change their name on next post">Allow Rename</button>
-          </form>
-          <form action="/api/lan-drop/host/ban" method="POST" style="margin:0;">
-            <input type="hidden" name="ip" value="{{ .IP }}">
-            <input type="hidden" name="banned" value="{{ if .Banned }}0{{ else }}1{{ end }}">
-            <button type="submit" class="btn {{ if not .Banned }}btn-danger{{ end }}" style="min-height:32px;padding:0.2rem 0.65rem;font-size:13px;">{{ if .Banned }}Unban{{ else }}Ban{{ end }}</button>
-          </form>
-        </div>
-      </div>
-      {{ end }}
-    </div>
-    {{ else }}
-    <p class="secondary-text" style="margin:0;">No client IPs recorded yet.</p>
-    {{ end }}
-  </section>
-  {{ end }}
 </div>
 
 <style>
@@ -180,15 +185,34 @@
   .ld-markdown pre code { background: none; padding: 0; }
   .ld-markdown blockquote { border-left: 3px solid var(--color-border); margin: 0.35rem 0; padding-left: 0.75rem; color: var(--color-text-secondary); }
   .ld-markdown h1, .ld-markdown h2, .ld-markdown h3, .ld-markdown h4 { margin: 0.4rem 0 0.25rem; font-size: 1.05em; }
-  .ld-preview-tile {
-    border: 1px solid var(--color-border);
-    border-radius: 8px;
-    padding: 0.65rem 0.8rem;
-    background: var(--color-bg);
+  .ld-media-row {
     display: inline-flex;
-    flex-direction: column;
-    align-items: flex-start;
+    align-items: flex-end;
     gap: 0.5rem;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .ld-action-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .ld-dl-btn {
+    min-height: 26px !important;
+    padding: 0.14rem 0.5rem !important;
+    font-size: 11.5px !important;
+    opacity: 0.62;
+    transition: opacity 0.15s ease;
+    white-space: nowrap;
+  }
+  .ld-dl-btn:hover { opacity: 1; }
+  .ld-preview-tile {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    flex-wrap: wrap;
     max-width: 100%;
   }
 </style>
@@ -258,9 +282,17 @@
 
   var escHtml = window.arkEscapeHTML;
   var loadedPreviews = {};
+  var AUTO_PREVIEW_MAX_BYTES = 250 * 1024 * 1024;
+  var lastFeedSig = '';
 
-  function isImageFilename(name) {
-    return /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(String(name || ''));
+  function mediaKindForFile(name) {
+    var n = String(name || '');
+    if (/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(n)) return 'image';
+    if (/\.(mp4|webm|mov|ogv|m4v)$/i.test(n)) return 'video';
+    if (/\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(n)) return 'audio';
+    if (/\.pdf$/i.test(n)) return 'pdf';
+    if (/\.(txt|md|log|csv|json)$/i.test(n)) return 'text';
+    return 'other';
   }
 
   function renderBulletinMarkdown(raw) {
@@ -268,7 +300,6 @@
     if (window.marked && typeof window.marked.parse === 'function') {
       var tpl = document.createElement('template');
       tpl.innerHTML = window.marked.parse(safe, { breaks: true, gfm: true });
-      // Walk rendered DOM to strip dangerous tags, event handlers, and non-http(s)/mailto links.
       var blocked = { SCRIPT: 1, IFRAME: 1, OBJECT: 1, EMBED: 1, STYLE: 1, FORM: 1 };
       tpl.content.querySelectorAll('*').forEach(function(el) {
         if (blocked[el.tagName]) { el.remove(); return; }
@@ -286,29 +317,80 @@
     return safe.replace(/\n/g, '<br>');
   }
 
-  function buildImagePreviewTile(postId, fileUrl, fileName) {
-    if (!isImageFilename(fileName)) return '';
-    var previewUrl = fileUrl + (fileUrl.indexOf('?') === -1 ? '?preview=1' : '&preview=1');
-    if (loadedPreviews[postId]) {
-      return '<div class="ld-preview-tile" data-post-id="' + escHtml(postId) + '">' +
-        '<img src="' + escHtml(previewUrl) + '" alt="' + escHtml(fileName) + '" style="max-width:100%;max-height:280px;border-radius:6px;display:block;object-fit:contain;">' +
+  function renderMediaElement(kind, previewUrl, fileName) {
+    var u = escHtml(previewUrl);
+    var n = escHtml(fileName || 'Attachment');
+    if (kind === 'image') {
+      return '<img src="' + u + '" alt="' + n + '" loading="lazy" style="max-width:100%;max-height:300px;border-radius:6px;display:block;object-fit:contain;border:1px solid var(--color-border);">';
+    }
+    if (kind === 'video') {
+      return '<video controls preload="metadata" playsinline style="max-width:100%;max-height:320px;border-radius:6px;display:block;background:#000;border:1px solid var(--color-border);"><source src="' + u + '"></video>';
+    }
+    if (kind === 'audio') {
+      return '<audio controls preload="metadata" style="max-width:100%;display:block;"><source src="' + u + '"></audio>';
+    }
+    if (kind === 'pdf') {
+      return '<iframe src="' + u + '" title="' + n + '" style="width:min(560px,100%);height:340px;border:1px solid var(--color-border);border-radius:6px;background:#fff;"></iframe>';
+    }
+    if (kind === 'text') {
+      return '<iframe src="' + u + '" title="' + n + '" sandbox="" style="width:min(560px,100%);height:200px;border:1px solid var(--color-border);border-radius:6px;background:var(--color-bg);"></iframe>';
+    }
+    return '';
+  }
+
+  function buildDownloadBtn(fileUrl, fileName, fileSize) {
+    var label = 'Download' + (fileSize ? ' (' + fileSize + ')' : '');
+    return '<a href="' + escHtml(fileUrl) + '" class="btn ld-dl-btn" title="' + escHtml(fileName || 'Download file') + '">' + escHtml(label) + '</a>';
+  }
+
+  function buildFileAttachmentHTML(postId, fileUrl, fileName, fileSize, fileBytes) {
+    if (!fileUrl) return '';
+    var kind = mediaKindForFile(fileName);
+    var qParam = (kind === 'image') ? 'preview=1' : 'inline=1';
+    var previewUrl = fileUrl + (fileUrl.indexOf('?') === -1 ? ('?' + qParam) : ('&' + qParam));
+    var bytes = Number(fileBytes || 0);
+    var autoMedia = (kind === 'image' || kind === 'video' || kind === 'audio') && bytes > 0 && bytes < AUTO_PREVIEW_MAX_BYTES;
+    var dlBtn = buildDownloadBtn(fileUrl, fileName, fileSize);
+
+    if (autoMedia || loadedPreviews[postId]) {
+      return '<div class="ld-media-row" data-post-id="' + escHtml(postId) + '">' +
+        renderMediaElement(kind, previewUrl, fileName) +
+        dlBtn +
       '</div>';
     }
-    return '<div class="ld-preview-tile" data-post-id="' + escHtml(postId) + '">' +
-      '<button type="button" class="btn ld-preview-btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;" data-post-id="' + escHtml(postId) + '" data-preview-url="' + escHtml(previewUrl) + '" data-file-name="' + escHtml(fileName) + '" onclick="loadLANDropPreview(this)">Preview</button>' +
+    if (kind !== 'other') {
+      return '<div class="ld-action-row" data-post-id="' + escHtml(postId) + '">' +
+        '<button type="button" class="btn ld-preview-btn" style="min-height:30px;padding:0.2rem 0.7rem;font-size:12.5px;" data-post-id="' + escHtml(postId) + '" data-kind="' + escHtml(kind) + '" data-preview-url="' + escHtml(previewUrl) + '" data-file-url="' + escHtml(fileUrl) + '" data-file-name="' + escHtml(fileName || '') + '" data-file-size="' + escHtml(fileSize || '') + '" onclick="loadLANDropPreview(this)">Preview ' + escHtml(fileName || '') + '</button>' +
+        dlBtn +
+      '</div>';
+    }
+    return '<div class="ld-action-row">' +
+      '<span class="secondary-text" style="font-size:12.5px;">' + escHtml(fileName || 'File') + '</span>' +
+      dlBtn +
     '</div>';
   }
 
   window.loadLANDropPreview = function(btn) {
     if (!btn) return;
     var postId = btn.getAttribute('data-post-id') || '';
-    var url = btn.getAttribute('data-preview-url') || '';
-    var name = btn.getAttribute('data-file-name') || 'Image preview';
-    var tile = btn.closest('.ld-preview-tile');
-    if (!tile || !url) return;
+    var kind = btn.getAttribute('data-kind') || 'image';
+    var previewUrl = btn.getAttribute('data-preview-url') || '';
+    var fileUrl = btn.getAttribute('data-file-url') || '';
+    var fileName = btn.getAttribute('data-file-name') || 'Preview';
+    var fileSize = btn.getAttribute('data-file-size') || '';
+    var row = btn.closest('.ld-action-row');
+    if (!row || !previewUrl) return;
     if (postId) loadedPreviews[postId] = true;
-    tile.innerHTML = '<img src="' + escHtml(url) + '" alt="' + escHtml(name) + '" style="max-width:100%;max-height:280px;border-radius:6px;display:block;object-fit:contain;">';
+    row.className = 'ld-media-row';
+    row.innerHTML = renderMediaElement(kind, previewUrl, fileName) + buildDownloadBtn(fileUrl, fileName, fileSize);
   };
+
+  function updateOnlineCountFromDOM() {
+    var cntEl = document.getElementById('ld-online-count');
+    if (!cntEl) return;
+    var n = document.querySelectorAll('#ld-devices-bar .ld-dev-btn[data-online="1"]').length;
+    cntEl.textContent = String(n);
+  }
 
   function hydrateInitialFeed() {
     document.querySelectorAll('.ld-post-msg').forEach(function(el) {
@@ -319,11 +401,11 @@
       var id = wrap.getAttribute('data-post-id') || '';
       var url = wrap.getAttribute('data-file-url') || '';
       var name = wrap.getAttribute('data-file-name') || '';
-      var tileHTML = buildImagePreviewTile(id, url, name);
-      if (tileHTML) {
-        wrap.insertAdjacentHTML('beforeend', tileHTML);
-      }
+      var sz = wrap.getAttribute('data-file-size') || '';
+      var bytes = wrap.getAttribute('data-file-bytes') || '0';
+      wrap.innerHTML = buildFileAttachmentHTML(id, url, name, sz, bytes);
     });
+    updateOnlineCountFromDOM();
   }
   hydrateInitialFeed();
 
@@ -401,29 +483,34 @@
   function renderDevicesBar(devices) {
     var bar = document.getElementById('ld-devices-bar');
     if (!bar) return;
-    var html = '<span class="secondary-text" style="font-size:12px;font-weight:600;margin-right:0.2rem;">Connected Devices:</span>';
-    var mkBtn = function(dev, labelHtml, titleText) {
+    var html = '';
+    var mkBtn = function(dev, labelHtml, isOnline) {
       var cls = (selectedDevice === dev) ? 'btn btn-primary ld-dev-btn' : 'btn ld-dev-btn';
-      var titleAttr = titleText ? (' title="' + escHtml(titleText) + '"') : '';
-      return '<button type="button" class="' + cls + '" data-dev="' + escHtml(dev) + '"' + titleAttr + ' onclick="setLANDropDevice(this.dataset.dev)" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;display:inline-flex;align-items:center;gap:5px;">' + labelHtml + '</button>';
+      var onlineAttr = isOnline ? ' data-online="1"' : ' data-online="0"';
+      return '<button type="button" class="' + cls + '" data-dev="' + escHtml(dev) + '"' + onlineAttr + ' onclick="setLANDropDevice(this.dataset.dev)" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;display:inline-flex;align-items:center;gap:5px;">' + labelHtml + '</button>';
     };
-    html += mkBtn('', 'All');
-    html += mkBtn('remote', 'Remote LAN Only');
+    html += mkBtn('', 'All', false);
+    html += mkBtn('remote', 'Remote LAN Only', false);
+    var onlineCount = 0;
     (devices || []).forEach(function(d) {
+      if (d.online) onlineCount++;
       var dot = '<span style="width:7px;height:7px;border-radius:50%;background:' + (d.online ? '#16A34A' : '#9CA3AF') + ';display:inline-block;"></span>';
       var cnt = d.post_count > 0 ? ' <span class="secondary-text">(' + d.post_count + ')</span>' : '';
-      html += mkBtn(d.addr, dot + '<span>' + escHtml(d.label || d.addr) + '</span>' + cnt);
+      html += mkBtn(d.addr, dot + '<span>' + escHtml(d.label || d.addr) + '</span>' + cnt, !!d.online);
     });
     bar.innerHTML = html;
+    var cntEl = document.getElementById('ld-online-count');
+    if (cntEl) cntEl.textContent = String(onlineCount);
   }
 
   window.setLANDropDevice = function(dev) {
     selectedDevice = dev || '';
     currentPage = 1;
+    lastFeedSig = '';
     refreshLANDropFeed();
   };
 
-  window.refreshLANDropFeed = function() {
+  window.refreshLANDropFeed = function(force) {
     var reqUrl = '/api/lan-drop/posts' + (selectedDevice ? ('?device=' + encodeURIComponent(selectedDevice)) : '');
     fetch(reqUrl)
       .then(function(r) { return r.json(); })
@@ -433,6 +520,12 @@
         if (d.devices) renderDevicesBar(d.devices);
         if (d.me) syncAuthorState(d.me.assigned_name || '', !!d.me.assigned_name && !d.me.can_rename, !!d.me.can_rename, !!d.me.banned);
         var posts = d.posts || [];
+        var sig = selectedDevice + '|' + posts.map(function(p) { return p.id + ':' + (p.author || ''); }).join(',');
+        if (!force && lastFeedSig && sig === lastFeedSig) {
+          updateAllPostAges();
+          return;
+        }
+        lastFeedSig = sig;
         if (posts.length === 0) {
           feed.innerHTML = '<p class="secondary-text" id="ld-empty">' + (selectedDevice ? 'No posts from this device filter yet.' : 'No messages or files dropped yet. Expand "Post Note or Drop File" above to post.') + '</p>';
           applyPaginationAndFilter();
@@ -454,7 +547,7 @@
               '</div>' +
             '</div>' +
             (p.message ? '<div class="ld-post-msg ld-markdown" style="word-break:break-word;margin:0.25rem 0 0.4rem;">' + renderBulletinMarkdown(p.message) + '</div>' : '') +
-            (p.file_url ? '<div class="ld-file-wrap" style="margin-top:0.45rem;display:flex;flex-direction:column;gap:0.5rem;align-items:flex-start;"><a href="' + escHtml(p.file_url) + '" class="btn" style="min-height:34px;padding:0.3rem 0.75rem;font-size:13px;">&#8595; ' + escHtml(p.file_name || 'Download') + (p.file_size ? ' (' + escHtml(p.file_size) + ')' : '') + '</a>' + buildImagePreviewTile(p.id, p.file_url, p.file_name) + '</div>' : '') +
+            (p.file_url ? '<div class="ld-file-wrap" style="margin-top:0.5rem;">' + buildFileAttachmentHTML(p.id, p.file_url, p.file_name, p.file_size, p.file_bytes) + '</div>' : '') +
           '</div>';
         });
         feed.innerHTML = html;
@@ -504,7 +597,7 @@
         }
         currentPage = 1;
         if (st) st.textContent = 'Posted to board.';
-        refreshLANDropFeed();
+        refreshLANDropFeed(true);
       }).catch(function(e) {
         if (st) st.textContent = 'Upload failed: ' + (e && e.message ? e.message : 'network error');
       }).finally(function() {

@@ -911,14 +911,36 @@ dialog.app-modal::backdrop {
   background: rgba(27, 46, 38, 0.45);
 }
 
-/* Cards & Surfaces */
+/* Open Editorial Sections (Non-Container Layout on Wood-Grain Canvas) */
 .card {
+  background-color: transparent;
+  border: none;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  padding: 1.35rem 0;
+  margin-bottom: 0.25rem;
+  box-shadow: none;
+}
+
+.container > .card:first-of-type,
+.container > div > .card:first-of-type {
+  border-top: none;
+  padding-top: 0.25rem;
+}
+
+/* Tactile surfaces kept for standalone interactive panels/cards */
+.calc-panel,
+.map-canvas-card,
+article.card {
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius);
-  padding: 1.35rem 1.5rem;
-  margin-bottom: 1.35rem;
-  box-shadow: 0 1px 2px rgba(28, 31, 29, 0.04);
+  padding: 1.15rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.ld-post-card {
+  background-color: var(--color-surface);
 }
 
 .card-header {
@@ -1064,7 +1086,7 @@ tr:hover td {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.75rem;
-  background-color: var(--color-surface);
+  background-color: transparent;
 }
 
 /* Responsive Breakpoints */
@@ -1090,10 +1112,38 @@ tr:hover td {
     display: block;
   }
   .container {
-    padding: 1.25rem 1rem;
+    padding: 1.15rem 1rem;
   }
   .footer {
     padding: 0.85rem 1rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .page-title,
+  .card > h1,
+  .card > h2,
+  .card-header > div:first-child {
+    text-align: center;
+    width: 100%;
+  }
+  .card-header {
+    justify-content: center;
+    text-align: center;
+  }
+  .card-header > div {
+    justify-content: center;
+  }
+  .app-tile {
+    align-items: center;
+    text-align: center;
+  }
+  .search-container {
+    align-items: center;
+  }
+  .footer {
+    justify-content: center;
+    text-align: center;
   }
 }
 
@@ -1235,6 +1285,60 @@ tr:hover td {
   letter-spacing: 0.02em;
   text-transform: uppercase;
   margin-bottom: 0.2rem;
+}
+
+/* Live Minimal AI Thinking Strip (visible only while thinking) */
+.ai-think-bar {
+  margin: 0.2rem 0 0.45rem;
+  border-left: 2px solid var(--color-border);
+  padding: 0.2rem 0 0.2rem 0.65rem;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.ai-think-bar > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  user-select: none;
+  min-width: 0;
+}
+.ai-think-bar > summary::-webkit-details-marker { display: none; }
+.ai-think-line {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  font-style: italic;
+  -webkit-mask-image: linear-gradient(to right, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 35%, rgba(0,0,0,0) 98%);
+  mask-image: linear-gradient(to right, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 35%, rgba(0,0,0,0) 98%);
+}
+.ai-think-bar[open] .ai-think-line {
+  -webkit-mask-image: none;
+  mask-image: none;
+  font-style: normal;
+  font-weight: 600;
+}
+.ai-think-timer {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+.ai-think-body {
+  margin-top: 0.4rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow-y: auto;
+  color: var(--color-text-secondary);
 }
 
 .ask-att-chip {

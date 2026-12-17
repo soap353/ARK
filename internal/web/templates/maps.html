@@ -597,7 +597,7 @@
 
     var spInit = new URLSearchParams(window.location.search);
     var hasExplicitView = (!isNaN(parseFloat(spInit.get('lat'))) && !isNaN(parseFloat(spInit.get('lng')))) ||
-      spInit.get('focus') === 'mesh' || !!spInit.get('place');
+      spInit.get('focus') === 'mesh';
     var hasSavedView = typeof prefs.lat === 'number' && typeof prefs.lng === 'number' &&
       !isNaN(prefs.lat) && !isNaN(prefs.lng) && prefs.lat >= -90 && prefs.lat <= 90 && prefs.lng >= -180 && prefs.lng <= 180;
     var restoredViewport = !hasExplicitView && hasSavedView;
@@ -633,6 +633,7 @@
     });
 
     var mapLoaded = false;
+    var userMoved = false;
     map.on('load', function() {
       addTownspotImage(map);
       var sp = new URLSearchParams(window.location.search);
@@ -644,7 +645,7 @@
       } else if (sp.get('focus') === 'mesh') {
         pendingFocusMesh = true;
         fitAllInstalled();
-      } else if (!restoredViewport) {
+      } else if (!restoredViewport && !userMoved) {
         if (activeArchive) {
           fitToBounds(activeArchive, true);
         } else {
@@ -656,11 +657,16 @@
       loadMeshOverlay();
       setInterval(loadMeshOverlay, 15000);
     });
+    map.on('dragstart', function() { userMoved = true; });
+    map.on('zoomstart', function() { userMoved = true; });
     map.on('mousemove', function(e) { updateCoordsReadout(e.lngLat); });
     map.on('zoom', function() { updateCoordsReadout(); });
     map.on('moveend', function() {
       updateCoordsReadout();
-      if (mapLoaded) saveCurrentViewport();
+      if (mapLoaded || userMoved) saveCurrentViewport();
+    });
+    document.addEventListener('visibilitychange', function() {
+      if (document.hidden && (mapLoaded || userMoved)) saveCurrentViewport();
     });
     window.addEventListener('pagehide', saveCurrentViewport);
     window.addEventListener('beforeunload', saveCurrentViewport);
@@ -702,14 +708,6 @@
 
     var sel = document.getElementById('map-place-select');
     if (sel) sel.value = next.name;
-
-    try {
-      var u = new URL(window.location.href);
-      u.searchParams.set('place', next.name);
-      u.searchParams.delete('map');
-      window.history.replaceState(null, '', u.toString());
-    } catch (e) {}
-
     fitToBounds(next, false);
   };
 

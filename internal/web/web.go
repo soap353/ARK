@@ -212,6 +212,7 @@ type PageData struct {
 	LastStartedUnix            int64
 	BGSeed                     uint32
 	ClientIP                   string
+	LocalSubnetsJSON           template.JS
 }
 
 // DownloadedFileView represents a downloaded content file listed on /system.
@@ -240,6 +241,7 @@ type LANDropPostView struct {
 	FileName      string `json:"file_name,omitempty"`
 	FileURL       string `json:"file_url,omitempty"`
 	FileSize      string `json:"file_size,omitempty"`
+	FileBytes     int64  `json:"file_bytes,omitempty"`
 	RemoteAddr    string `json:"remote_addr,omitempty"`
 	CreatedAt     string `json:"created_at"`
 	CreatedAtUnix int64  `json:"created_at_unix"`
@@ -354,6 +356,7 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 		"mesh.html",
 		"lan_drop.html",
 		"tools.html",
+		"network.html",
 	}
 
 	funcMap := template.FuncMap{
@@ -508,6 +511,9 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/read/zim", s.handleZIMReader)
 	mux.HandleFunc("/read/zim/", s.handleZIMReader)
 	mux.HandleFunc("/tools", s.handleToolsPage)
+	mux.HandleFunc("/network", s.handleNetworkPage)
+	mux.HandleFunc("/api/network/scan", s.localOnly(s.handleAPINetworkScan))
+	mux.HandleFunc("/api/network/host", s.localOnly(s.handleAPINetworkHost))
 	mux.HandleFunc("/standalone/", s.handleStandaloneDownload)
 	mux.HandleFunc("/lan-drop", s.handleLANDropPage)
 	mux.HandleFunc("/opds", s.handleOPDSRouter)
@@ -809,6 +815,19 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Sanitize settings for Ask AI so non-host clients never receive server secrets or URLs.
+	askSettings := map[string]string{
+		"ai_chat_model":     settingsMap["ai_chat_model"],
+		"ai_context_length": settingsMap["ai_context_length"],
+		"ai_embed_model":    settingsMap["ai_embed_model"],
+	}
+	if s.isAdminRequest(r) {
+		askSettings["ai_server_url"] = settingsMap["ai_server_url"]
+		if settingsMap["ai_api_key"] != "" {
+			askSettings["ai_api_key"] = "saved"
+		}
+	}
+
 	data := PageData{
 		Title:             "Ask AI",
 		ActiveNav:         "ask",
@@ -821,7 +840,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		AskPreloadTitle:   preTitle,
 		AskPreloadQuery:   preQ,
 		RAGDocs:           ragDocs,
-		Settings:          settingsMap,
+		Settings:          askSettings,
 		FlashMsg:          strings.TrimSpace(r.URL.Query().Get("msg")),
 		FlashErr:          strings.TrimSpace(r.URL.Query().Get("err")),
 	}

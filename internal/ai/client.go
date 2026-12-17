@@ -512,6 +512,12 @@ func (c Conn) Embed(ctx context.Context, texts []string) ([][]float32, error) {
 // ChatStream sends messages to POST /v1/chat/completions with streaming enabled,
 // calling onToken for each incremental text chunk and returning the full response.
 func (c Conn) ChatStream(ctx context.Context, msgs []Msg, onToken func(string)) (string, error) {
+	return c.ChatStreamWithThinking(ctx, msgs, onToken, nil)
+}
+
+// ChatStreamWithThinking sends messages to POST /v1/chat/completions with streaming enabled,
+// routing reasoning_content / <think>...</think> spans to onThinking and answer tokens to onToken.
+func (c Conn) ChatStreamWithThinking(ctx context.Context, msgs []Msg, onToken func(string), onThinking func(string)) (string, error) {
 	model := strings.TrimSpace(c.ChatModel)
 	if model == "" {
 		return "", errors.New("chat model is not configured")
@@ -564,6 +570,7 @@ func (c Conn) ChatStream(ctx context.Context, msgs []Msg, onToken func(string)) 
 	}
 
 	var full strings.Builder
+	var thinkState thinkSplitState
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for scanner.Scan() {
@@ -581,10 +588,14 @@ func (c Conn) ChatStream(ctx context.Context, msgs []Msg, onToken func(string)) 
 		var chunk struct {
 			Choices []struct {
 				Delta struct {
-					Content string `json:"content"`
+					Content          string `json:"content"`
+					ReasoningContent string `json:"reasoning_content"`
+					Reasoning        string `json:"reasoning"`
 				} `json:"delta"`
 				Message struct {
-					Content string `json:"content"`
+					Content          string `json:"content"`
+					ReasoningContent string `json:"reasoning_content"`
+					Reasoning        string `json:"reasoning"`
 				} `json:"message"`
 			} `json:"choices"`
 		}
@@ -592,15 +603,38 @@ func (c Conn) ChatStream(ctx context.Context, msgs []Msg, onToken func(string)) 
 			continue
 		}
 		if len(chunk.Choices) > 0 {
+			rTok := chunk.Choices[0].Delta.ReasoningContent
+			if rTok == "" {
+				rTok = chunk.Choices[0].Delta.Reasoning
+			}
+			if rTok == "" {
+				rTok = chunk.Choices[0].Message.ReasoningContent
+			}
+			if rTok == "" {
+				rTok = chunk.Choices[0].Message.Reasoning
+			}
+			if rTok != "" && onThinking != nil {
+				onThinking(rTok)
+			}
 			tok := chunk.Choices[0].Delta.Content
 			if tok == "" {
 				tok = chunk.Choices[0].Message.Content
 			}
 			if tok != "" {
-				full.WriteString(tok)
-				if onToken != nil {
-					onToken(tok)
-				}
+				// Split inline <think>...</think> tags if emitted inside content.
+				emitContentWithThinkSplit(tok, &thinkState, &full, onToken, onThinking)
+			}
+		}
+	}
+	if thinkState.pending != "" {
+		if thinkState.inThink {
+			if onThinking != nil {
+				onThinking(thinkState.pending)
+			}
+		} else {
+			full.WriteString(thinkState.pending)
+			if onToken != nil {
+				onToken(thinkState.pending)
 			}
 		}
 	}
@@ -608,6 +642,86 @@ func (c Conn) ChatStream(ctx context.Context, msgs []Msg, onToken func(string)) 
 		return full.String(), err
 	}
 	return full.String(), nil
+}
+
+type thinkSplitState struct {
+	inThink bool
+	pending string
+}
+
+// emitContentWithThinkSplit routes inline <think>...</think> spans to onThinking
+// and non-thinking content to full + onToken, buffering partial tag prefixes safely.
+func emitContentWithThinkSplit(tok string, st *thinkSplitState, full *strings.Builder, onToken, onThinking func(string)) {
+	buf := st.pending + tok
+	st.pending = ""
+	for len(buf) > 0 {
+		if !st.inThink {
+			idx := strings.Index(buf, "<think>")
+			if idx >= 0 {
+				if idx > 0 {
+					chunk := buf[:idx]
+					full.WriteString(chunk)
+					if onToken != nil {
+						onToken(chunk)
+					}
+				}
+				st.inThink = true
+				buf = buf[idx+len("<think>"):]
+				continue
+			}
+			// Hold trailing partial "<think" prefix if present
+			if keep := trailingTagPrefix(buf, "<think>"); keep > 0 {
+				head := buf[:len(buf)-keep]
+				if head != "" {
+					full.WriteString(head)
+					if onToken != nil {
+						onToken(head)
+					}
+				}
+				st.pending = buf[len(buf)-keep:]
+				return
+			}
+			full.WriteString(buf)
+			if onToken != nil {
+				onToken(buf)
+			}
+			return
+		}
+		idx := strings.Index(buf, "</think>")
+		if idx >= 0 {
+			if idx > 0 && onThinking != nil {
+				onThinking(buf[:idx])
+			}
+			st.inThink = false
+			buf = buf[idx+len("</think>"):]
+			continue
+		}
+		if keep := trailingTagPrefix(buf, "</think>"); keep > 0 {
+			head := buf[:len(buf)-keep]
+			if head != "" && onThinking != nil {
+				onThinking(head)
+			}
+			st.pending = buf[len(buf)-keep:]
+			return
+		}
+		if onThinking != nil {
+			onThinking(buf)
+		}
+		return
+	}
+}
+
+func trailingTagPrefix(s, tag string) int {
+	maxCheck := len(tag) - 1
+	if maxCheck > len(s) {
+		maxCheck = len(s)
+	}
+	for k := maxCheck; k >= 1; k-- {
+		if strings.HasSuffix(s, tag[:k]) {
+			return k
+		}
+	}
+	return 0
 }
 
 // DetectServers probes common local OpenAI-compatible ports (Ollama 11434,

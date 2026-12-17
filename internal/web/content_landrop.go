@@ -191,6 +191,7 @@ func (s *Server) fetchLANDropPosts(limit int) []LANDropPostView {
 		if fileRel != "" {
 			p.FileURL = "/api/lan-drop/file/" + url.PathEscape(p.ID)
 			p.FileSize = formatHumanBytes(fileSize)
+			p.FileBytes = fileSize
 		}
 		posts = append(posts, p)
 	}
@@ -482,7 +483,6 @@ func (s *Server) handleLANDropPage(w http.ResponseWriter, r *http.Request) {
 		ClientBanned:     me.Banned,
 		LastDowntimeSec:  int64(downtime.Downtime.Seconds()),
 		LastStartedUnix:  lastStartedUnix,
-		Settings:         s.fetchSettings(),
 		FlashMsg:         strings.TrimSpace(r.URL.Query().Get("msg")),
 		FlashErr:         strings.TrimSpace(r.URL.Query().Get("err")),
 	}
@@ -702,6 +702,7 @@ func (s *Server) handleAPILANDropPost(w http.ResponseWriter, r *http.Request) {
 		if fileRel != "" {
 			post.FileURL = "/api/lan-drop/file/" + url.PathEscape(id)
 			post.FileSize = formatHumanBytes(fileSize)
+			post.FileBytes = fileSize
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "post": post})
 		return
@@ -866,8 +867,38 @@ func (s *Server) handleAPILANDropFile(w http.ResponseWriter, r *http.Request) {
 		s.serveLANDropImagePreview(w, r, fullPath, dispName)
 		return
 	}
+	if r.URL.Query().Get("inline") == "1" {
+		s.serveLANDropInlinePreview(w, r, fullPath, dispName)
+		return
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, strings.ReplaceAll(dispName, `"`, "")))
 	http.ServeFile(w, r, fullPath)
+}
+
+func (s *Server) serveLANDropInlinePreview(w http.ResponseWriter, r *http.Request, fullPath, dispName string) {
+	ext := strings.ToLower(filepath.Ext(dispName))
+	if ext == "" {
+		ext = strings.ToLower(filepath.Ext(fullPath))
+	}
+	switch ext {
+	case ".mp4", ".webm", ".mov", ".ogv", ".m4v", ".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac", ".pdf":
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "sandbox")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, strings.ReplaceAll(dispName, `"`, "")))
+		http.ServeFile(w, r, fullPath)
+		return
+	case ".txt", ".md", ".log", ".csv", ".json":
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "sandbox")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, strings.ReplaceAll(dispName, `"`, "")))
+		http.ServeFile(w, r, fullPath)
+		return
+	default:
+		http.Error(w, "Inline preview not supported for this file type", http.StatusUnsupportedMediaType)
+		return
+	}
 }
 
 func (s *Server) serveLANDropImagePreview(w http.ResponseWriter, r *http.Request, fullPath, dispName string) {

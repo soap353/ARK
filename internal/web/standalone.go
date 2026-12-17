@@ -115,6 +115,18 @@ window.arkEscapeHTML = function(s){ return String(s==null?'':s).replace(/[&<>"']
 		bodyHTML = standaloneLoRaHTML
 		extraScripts = "<script>\n" + string(engJS) + "\n</script>\n<script>\n" + string(setJS) + "\n</script>\n" + standaloneLoRaScript
 
+	case "network.html":
+		title = "Ark Network Scanner (Standalone)"
+		filename = "ark-network-scanner.html"
+		extraHead = `<script>window.ARK_STANDALONE = true; window.ARK_IS_LOCAL = false;
+window.arkEscapeHTML = function(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); };
+</script>`
+		var buf bytes.Buffer
+		if tmpl, ok := s.templates["network.html"]; ok {
+			_ = tmpl.ExecuteTemplate(&buf, "content", PageData{Title: title, StandaloneAllowed: false})
+		}
+		bodyHTML = buf.String()
+
 	case "library.html":
 		title = "Ark Offline ZIM & Document Reader (Standalone)"
 		filename = "ark-zim-reader.html"
@@ -176,13 +188,14 @@ const standaloneManifestJSON = `{
   ]
 }`
 
-const standaloneSWJS = `const CACHE_NAME = 'ark-offline-v1';
+const standaloneSWJS = `const CACHE_NAME = 'ark-offline-v2';
 const ASSETS = [
   '/standalone/offline.html',
   '/standalone/manifest.json',
   '/standalone/tools.html?inline=1',
   '/standalone/field-guide.html?inline=1',
   '/standalone/lora.html?inline=1',
+  '/standalone/network.html?inline=1',
   '/standalone/library.html?inline=1',
   '/static/ark-logo.png'
 ];
@@ -269,6 +282,14 @@ body{margin:0;padding:1.25rem;background:var(--color-bg);color:var(--color-text)
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
         <a href="/standalone/lora.html?inline=1" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;">Open Offline</a>
         <a href="/standalone/lora.html" download="ark-lora-radio.html" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;">&#8595; .html</a>
+      </div>
+    </div>
+    <div class="card" style="margin:0;">
+      <h3 style="margin:0 0 0.25rem;">Network Scanner</h3>
+      <p class="secondary-text" style="font-size:13px;margin:0 0 0.75rem;">Browser LAN IP/port sweep, IPv4 subnet/CIDR calculator, and offline port &amp; MAC vendor lookup.</p>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+        <a href="/standalone/network.html?inline=1" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;">Open Offline</a>
+        <a href="/standalone/network.html" download="ark-network-scanner.html" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;">.html</a>
       </div>
     </div>
     <div class="card" style="margin:0;">

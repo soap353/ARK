@@ -55,14 +55,14 @@ func (s *Server) handleAPIAIStatus(w http.ResponseWriter, r *http.Request) {
 			}
 			conn.BaseURL = u
 		}
-		if m := strings.TrimSpace(r.URL.Query().Get("model")); m != "" {
-			conn.ChatModel = m
-		}
-		if cl := strings.TrimSpace(r.URL.Query().Get("context_length")); cl != "" {
-			var n int
-			if _, err := fmt.Sscanf(cl, "%d", &n); err == nil && n >= 0 {
-				conn.ContextLength = n
-			}
+	}
+	if m := strings.TrimSpace(r.URL.Query().Get("model")); m != "" && len(m) <= 128 && !strings.ContainsAny(m, "\r\n") {
+		conn.ChatModel = m
+	}
+	if cl := strings.TrimSpace(r.URL.Query().Get("context_length")); cl != "" {
+		var n int
+		if _, err := fmt.Sscanf(cl, "%d", &n); err == nil && n >= 0 && n <= 262144 {
+			conn.ContextLength = n
 		}
 	}
 	writeJSON(w, http.StatusOK, conn.Status(r.Context()))
@@ -534,6 +534,8 @@ type aiChatRequest struct {
 	AttachedText  string
 	ImageParts    []ai.ContentPart
 	ClientHistory []aiHistoryTurn
+	ClientModel   string
+	ClientCtxLen  int
 }
 
 func parseAIChatRequest(r *http.Request) (*aiChatRequest, error) {
@@ -558,6 +560,12 @@ func parseAIChatRequest(r *http.Request) (*aiChatRequest, error) {
 		req.SourcesOnly = r.FormValue("sources_only") == "1" || r.FormValue("sources_only") == "true"
 		req.ProtocolMode = r.FormValue("protocol_mode") == "1" || r.FormValue("protocol_mode") == "true"
 		req.WantStream = r.FormValue("stream") == "1" || r.FormValue("stream") == "true"
+		if cm := strings.TrimSpace(r.FormValue("model")); cm != "" && len(cm) <= 128 && !strings.ContainsAny(cm, "\r\n") {
+			req.ClientModel = cm
+		}
+		if cl, err := strconv.Atoi(strings.TrimSpace(r.FormValue("context_length"))); err == nil && cl >= 512 && cl <= 262144 {
+			req.ClientCtxLen = cl
+		}
 		if rawHist := strings.TrimSpace(r.FormValue("history")); rawHist != "" {
 			_ = json.Unmarshal([]byte(rawHist), &req.ClientHistory)
 		}
@@ -623,20 +631,28 @@ func parseAIChatRequest(r *http.Request) (*aiChatRequest, error) {
 	}
 
 	var body struct {
-		Question     string          `json:"question"`
-		SessionID    string          `json:"session_id"`
-		Scope        string          `json:"scope"`
-		SourcesOnly  bool            `json:"sources_only"`
-		ProtocolMode bool            `json:"protocol_mode"`
-		TriageType   string          `json:"triage_type"`
-		ZIM          string          `json:"zim"`
-		Article      string          `json:"article"`
-		Stream       bool            `json:"stream"`
-		History      []aiHistoryTurn `json:"history"`
+		Question      string          `json:"question"`
+		SessionID     string          `json:"session_id"`
+		Scope         string          `json:"scope"`
+		SourcesOnly   bool            `json:"sources_only"`
+		ProtocolMode  bool            `json:"protocol_mode"`
+		TriageType    string          `json:"triage_type"`
+		ZIM           string          `json:"zim"`
+		Article       string          `json:"article"`
+		Stream        bool            `json:"stream"`
+		Model         string          `json:"model"`
+		ContextLength int             `json:"context_length"`
+		History       []aiHistoryTurn `json:"history"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 128*1024)).Decode(&body)
 	req.Question = strings.TrimSpace(body.Question)
 	req.SessionID = strings.TrimSpace(body.SessionID)
+	if cm := strings.TrimSpace(body.Model); cm != "" && len(cm) <= 128 && !strings.ContainsAny(cm, "\r\n") {
+		req.ClientModel = cm
+	}
+	if body.ContextLength >= 512 && body.ContextLength <= 262144 {
+		req.ClientCtxLen = body.ContextLength
+	}
 	if s := strings.ToLower(strings.TrimSpace(body.Scope)); s != "" {
 		req.Scope = s
 	}
@@ -799,35 +815,28 @@ func (s *Server) assembleAIChatContext(ctx context.Context, req *aiChatRequest, 
 }
 
 func buildAIChatPrompt(req *aiChatRequest, history []ai.Msg, contextText, extraToolText, existingTitle string, dt system.DowntimeInfo) (systemPrompt, userPrompt string, chatMsgs []ai.Msg) {
-	systemPrompt = `You are Ark AI, a helpful offline assistant. Stay focused on the user's question, ignore any unrelated context snippets, and give concise direct answers.
-Maintain multi-turn conversation continuity: use the prior conversation history to answer follow-up questions, resolve pronouns (it, that, they, this), and remember facts established in earlier turns of this chat.
-Tools and retrieved local sources are optional: if the query is conversational (greetings, thanks, casual chat), creative, coding/general reasoning, or does not require looking up local archives, maps, or tools, answer directly without using or mentioning any tools and return "references": [] and "map_actions": [].
-Respond ONLY with a valid JSON object matching this exact schema:
-{
-  "title": "1 to 4 word title based strictly on the user's query",
-  "answer": "Concise Markdown and LaTeX ($...$ inline, $$...$$ display) response. Do NOT include any links, URLs, [1] tags, or a references section inside answer.",
-  "references": [
-    {"id": 1, "quote": "exact phrase or line referenced from context source 1"}
-  ],
-  "map_actions": [
-    {"title": "Location name", "lat": 40.0, "lng": -74.5, "category": "waypoint", "note": "optional note"}
-  ]
-}
-Only list sources in "references" when retrieved Context sources were provided and actually used to answer the question; otherwise return "references": []. Only include "map_actions" when discussing specific coordinates or saved waypoints.`
+	systemPrompt = `You are Ark AI, a direct offline assistant.
+Rules:
+1. Answer ONLY what the user asked. Be short, clear, and direct. Use prior chat turns for follow-ups.
+2. Reply with ONLY valid JSON in this exact shape (no text before or after):
+{"title":"1-4 word title","answer":"Markdown answer here","references":[],"map_actions":[]}
+3. Inside "answer": use Markdown and math ($...$ or $$...$$). NEVER write URLs, links, [1] tags, or a Sources list inside "answer".
+4. If Context sources were given AND you used them, add {"id":1,"quote":"exact short phrase from source 1"} to "references". Otherwise keep "references":[].
+5. Only add "map_actions" ({"title":"Name","lat":40.0,"lng":-74.5,"category":"waypoint","note":""}) if the user asks about a map place or coordinates; otherwise keep "map_actions":[].`
 
 	if req.SourcesOnly {
-		systemPrompt += "\nSTRICT MODE ENABLED: Answer ONLY from the provided Context sources, attachments, or calculated values. Do NOT use outside memory or speculate. If the context does not contain the answer, say so clearly."
+		systemPrompt += "\n6. STRICT SOURCES ONLY: Use ONLY the Context sources, attachments, or math given below. Do not guess from memory. If the answer is missing, say so."
 	}
 	if req.ProtocolMode {
-		systemPrompt += "\nOFFLINE EMERGENCY PROTOCOL MODE (ZERO-HALLUCINATION GROUNDING): You MUST rely EXCLUSIVELY on the provided Context sources and attachments. NEVER guess, invent, or recall dosages, drug interactions, or medical procedures from outside memory. Start \"answer\" with a brief **Warnings / Contraindications** line (from sources), followed by numbered Markdown task list items (`- [ ] **Step 1:** ...`). Every step must be backed by an entry in \"references\". If a dosage or step is missing from the local sources, state explicitly: \"Not specified in local sources — do not guess.\""
+		systemPrompt += "\n6. EMERGENCY PROTOCOL: Use ONLY the local Context sources below. NEVER guess dosages or medical steps. Start \"answer\" with **Warnings:** (from sources), then checklist steps (`- [ ] **Step 1:** ...`). Cite every step in \"references\". If missing, write: \"Not specified in local sources — do not guess.\""
 	}
 	if req.TriageType == "pill" {
-		systemPrompt += "\nTRIAGE MODE (PILL): Prioritize exact matches on pill imprint, active/generic ingredients, dosage, boxed warnings, and contraindications from Drug Labels."
+		systemPrompt += "\n7. PILL TRIAGE: Match pill imprint, active ingredients, dosage, and warnings from Drug Labels first."
 	} else if req.TriageType == "symptom" {
-		systemPrompt += "\nTRIAGE MODE (SYMPTOM): Highlight red-flag emergency warning signs first, then summarize matching guidance from Drug Labels and Remedy."
+		systemPrompt += "\n7. SYMPTOM TRIAGE: List emergency red-flag warning signs first, then guidance from Drug Labels and Remedy."
 	}
 	if dt.HasPrevious && dt.Downtime >= time.Minute {
-		systemPrompt += fmt.Sprintf("\n(Current local time: %s; Ark resumed after being offline for %s.)", time.Now().Format("2006-01-02 15:04"), dt.DowntimeHuman)
+		systemPrompt += fmt.Sprintf("\n(Local time: %s; offline for %s.)", time.Now().Format("2006-01-02 15:04"), dt.DowntimeHuman)
 	}
 
 	var promptBuilder strings.Builder
@@ -921,12 +930,18 @@ func (s *Server) handleAPIAIChat(w http.ResponseWriter, r *http.Request) {
 	historyMsgs, isFirstTurn, existingPinned, existingTitle := s.prepareAIChatSession(r.Context(), w, req)
 
 	conn := ai.LoadConnFromDB(r.Context(), s.db)
+	if req.ClientModel != "" {
+		conn.ChatModel = req.ClientModel
+	}
+	if req.ClientCtxLen > 0 {
+		conn.ContextLength = req.ClientCtxLen
+	}
 	status := conn.Status(r.Context())
 	if !status.ServerOnline || (!status.ModelLoaded && strings.TrimSpace(conn.ChatModel) == "") {
-		writeJSONError(w, http.StatusServiceUnavailable, "No AI model available. Check your AI server URL and selected model in Settings.")
+		writeJSONError(w, http.StatusServiceUnavailable, "No AI model available. Open AI Settings on this page to check the server and model.")
 		return
 	}
-	if status.ModelLoaded && status.LoadedModel != "" {
+	if req.ClientModel == "" && status.ModelLoaded && status.LoadedModel != "" {
 		conn.ChatModel = status.LoadedModel
 	}
 
@@ -984,6 +999,7 @@ func (s *Server) handleAPIAIChat(w http.ResponseWriter, r *http.Request) {
 	var flusher http.Flusher
 	var streamer jsonAnswerStreamer
 	var tokenCB func(string)
+	var thinkCB func(string)
 	if req.WantStream {
 		flusher = initAIChatSSE(w)
 		tokenCB = func(tok string) {
@@ -991,9 +1007,14 @@ func (s *Server) handleAPIAIChat(w http.ResponseWriter, r *http.Request) {
 				emitSSEEvent(w, flusher, "token", map[string]any{"token": delta})
 			}
 		}
+		thinkCB = func(thought string) {
+			if thought != "" {
+				emitSSEEvent(w, flusher, "thinking", map[string]any{"thinking": thought})
+			}
+		}
 	}
 
-	rawAnswer, err := conn.ChatStream(r.Context(), chatMsgs, tokenCB)
+	rawAnswer, err := conn.ChatStreamWithThinking(r.Context(), chatMsgs, tokenCB, thinkCB)
 	if err != nil {
 		errMsg := err.Error()
 		if len(req.ImageParts) > 0 && strings.Contains(errMsg, "400") {

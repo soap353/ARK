@@ -23,10 +23,10 @@
     </p>
     <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
       {{ if .IsLocal }}
-      <a href="/settings#ai" class="btn btn-primary">Connect AI Server</a>
+      <button type="button" class="btn btn-primary" onclick="var d=document.getElementById('ai-settings');if(d){d.open=true;d.scrollIntoView({behavior:'smooth'});}">Connect AI Server</button>
       <a href="/apps" class="btn">Install Ollama / Qdrant</a>
       {{ else }}
-      <span class="secondary-text">Ask the host device to connect an AI server in Settings.</span>
+      <span class="secondary-text">Ask the host device to connect an AI server in AI Settings below.</span>
       {{ end }}
     </div>
   </div>
@@ -53,6 +53,7 @@
           <option value="">+ New Chat (Saved 2d)</option>
         </select>
         <button type="button" class="btn" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px;" onclick="startNewChat()">New Chat</button>
+        <button type="button" class="btn" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px;" onclick="var d=document.getElementById('ai-settings');if(d){d.open=!d.open;if(d.open)d.scrollIntoView({behavior:'smooth'});}">AI Settings</button>
         <button type="button" id="ask-pin-btn" class="btn" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px; display: none;" onclick="togglePinSession()">Keep Permanently</button>
         {{ if .IsLocal }}<button type="button" id="ask-del-btn" class="btn btn-danger" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px; display: none;" onclick="deleteCurrentSession()">Delete</button>{{ end }}
       </div>
@@ -105,6 +106,91 @@
     </form>
   </div>
 {{ end }}
+
+<!-- AI Settings (Client-Sided Overrides + Host Defaults) -->
+<details class="card" id="ai-settings" {{ if not .AIConnected }}open{{ end }}>
+  <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;user-select:none;">
+    <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+      <h2 style="margin:0;">AI Settings</h2>
+      <span id="ask-ai-override-badge" class="badge" style="font-size:12px;">Using Host Default</span>
+    </div>
+    <span class="secondary-text" style="font-size:13px;">Saved on this device &bull; Defaults in Settings</span>
+  </summary>
+
+  <div style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1.25rem;">
+    <!-- Client-Side Preferences (Everyone) -->
+    <div>
+      <h3 style="margin:0 0 0.5rem;font-size:16px;">This Device</h3>
+      <p class="secondary-text" style="font-size:13px;margin:0 0 0.85rem;">Pick your preferred chat model and context window on this browser without changing the host defaults.</p>
+      <div class="form-group">
+        <label for="ask_client_model" class="form-label">Chat Model</label>
+        <select id="ask_client_model" class="form-control" data-default="{{ index .Settings "ai_chat_model" }}">
+          <option value="">Use Host Default{{ if index .Settings "ai_chat_model" }} ({{ index .Settings "ai_chat_model" }}){{ end }}</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="ask_client_ctx" class="form-label">Context Length (Tokens)</label>
+        <select id="ask_client_ctx" class="form-control" data-default="{{ index .Settings "ai_context_length" }}">
+          <option value="0">Use Host Default</option>
+          <option value="2048">2,048 (Low RAM)</option>
+          <option value="4096">4,096</option>
+          <option value="8192">8,192</option>
+          <option value="16384">16,384</option>
+          <option value="32768">32,768</option>
+          <option value="65536">65,536</option>
+          <option value="131072">131,072 (128k)</option>
+        </select>
+      </div>
+      <div id="ask-ai-props" class="secondary-text" style="font-size:12.5px;margin-bottom:0.75rem;"></div>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" style="min-height:36px;font-size:13px;" onclick="saveAskClientPrefs()">Apply on This Device</button>
+        <button type="button" class="btn" style="min-height:36px;font-size:13px;" onclick="resetAskClientPrefs()">Reset to Default</button>
+      </div>
+    </div>
+
+    {{ if .IsLocal }}
+    <!-- Host Defaults (Host Only) -->
+    <div style="border-left:1px solid var(--color-border);padding-left:1.25rem;">
+      <h3 style="margin:0 0 0.5rem;font-size:16px;">Host Server &amp; Defaults</h3>
+      <p class="secondary-text" style="font-size:13px;margin:0 0 0.85rem;">Configure the central OpenAI-compatible AI server and default settings for all connected devices.</p>
+      <form action="/settings/ai" method="POST">
+        <input type="hidden" name="redirect" value="/ask">
+        <div class="form-group">
+          <label for="ask_host_url" class="form-label">Server Address</label>
+          <div style="display:flex;gap:0.45rem;">
+            <input type="text" id="ask_host_url" name="ai_server_url" class="form-control" value="{{ index .Settings "ai_server_url" }}" placeholder="http://127.0.0.1:11434">
+            <button type="button" class="btn" style="white-space:nowrap;" onclick="askDetectAI()">Detect</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="ask_host_key" class="form-label">API Key (optional)</label>
+          <input type="password" id="ask_host_key" name="ai_api_key" class="form-control" placeholder="{{ if index .Settings "ai_api_key" }}Saved (leave blank to keep){{ else }}Bearer key if required{{ end }}">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.65rem;">
+          <div class="form-group">
+            <label for="ask_host_model" class="form-label">Default Model</label>
+            <input type="text" id="ask_host_model" name="ai_chat_model" list="ask-models-datalist" class="form-control" value="{{ index .Settings "ai_chat_model" }}" placeholder="llama3.2">
+          </div>
+          <div class="form-group">
+            <label for="ask_host_ctx" class="form-label">Default Context</label>
+            <input type="number" id="ask_host_ctx" name="ai_context_length" min="0" step="512" class="form-control tabular" value="{{ index .Settings "ai_context_length" }}" placeholder="0 = Auto">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="ask_host_embed" class="form-label">Embedding Model</label>
+          <input type="text" id="ask_host_embed" name="ai_embed_model" list="ask-models-datalist" class="form-control" value="{{ index .Settings "ai_embed_model" }}" placeholder="nomic-embed-text">
+        </div>
+        <datalist id="ask-models-datalist"></datalist>
+        <div id="ask-host-test-res" class="secondary-text" style="font-size:12.5px;margin-bottom:0.65rem;"></div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary" style="min-height:36px;font-size:13px;">Save Host Defaults</button>
+          <button type="button" class="btn" style="min-height:36px;font-size:13px;" onclick="askTestAI()">Test Connection</button>
+        </div>
+      </form>
+    </div>
+    {{ end }}
+  </div>
+</details>
 
 <!-- Knowledge Index -->
 <div class="card" id="knowledge">
@@ -459,11 +545,167 @@ function applyAIStatus(st) {
   }
 }
 
+function getAskClientPrefs() {
+  var model = '', ctx = 0;
+  try {
+    model = (localStorage.getItem('ark_ai_model') || '').trim();
+    ctx = parseInt(localStorage.getItem('ark_ai_ctx') || '0', 10) || 0;
+  } catch (e) {}
+  return { model: model, ctx: ctx };
+}
+
+function updateAskOverrideBadge() {
+  var prefs = getAskClientPrefs();
+  var badge = document.getElementById('ask-ai-override-badge');
+  if (!badge) return;
+  if (prefs.model || prefs.ctx > 0) {
+    var parts = [];
+    if (prefs.model) parts.push(prefs.model);
+    if (prefs.ctx > 0) parts.push(prefs.ctx.toLocaleString() + ' tok');
+    badge.textContent = 'This device: ' + parts.join(' • ');
+    badge.className = 'badge badge-accent';
+  } else {
+    badge.textContent = 'Using Host Default';
+    badge.className = 'badge';
+  }
+}
+
+function syncAskSettingsUI(st) {
+  var sel = document.getElementById('ask_client_model');
+  var ctxSel = document.getElementById('ask_client_ctx');
+  var propsEl = document.getElementById('ask-ai-props');
+  var dl = document.getElementById('ask-models-datalist');
+  var prefs = getAskClientPrefs();
+  if (sel && st && Array.isArray(st.models)) {
+    var hostDef = (sel.getAttribute('data-default') || st.configured_model || '').trim();
+    var currentVal = prefs.model || '';
+    sel.innerHTML = '';
+    var defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = hostDef ? ('Use Host Default (' + hostDef + ')') : 'Use Host Default';
+    sel.appendChild(defOpt);
+    var seen = {};
+    st.models.forEach(function(m) {
+      var id = (m && m.id) ? m.id : (typeof m === 'string' ? m : '');
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      var opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = id + (m && m.state === 'loaded' ? ' (Loaded)' : '');
+      sel.appendChild(opt);
+    });
+    if (currentVal && !seen[currentVal]) {
+      var customOpt = document.createElement('option');
+      customOpt.value = currentVal;
+      customOpt.textContent = currentVal;
+      sel.appendChild(customOpt);
+    }
+    sel.value = currentVal;
+  }
+  if (dl && st && Array.isArray(st.models)) {
+    dl.innerHTML = '';
+    st.models.forEach(function(m) {
+      var id = (m && m.id) ? m.id : (typeof m === 'string' ? m : '');
+      if (!id) return;
+      var o = document.createElement('option');
+      o.value = id;
+      dl.appendChild(o);
+    });
+  }
+  if (ctxSel) {
+    ctxSel.value = prefs.ctx > 0 ? String(prefs.ctx) : '0';
+  }
+  if (propsEl && st) {
+    if (!st.server_online) {
+      propsEl.textContent = 'Host AI server is offline or unreachable.';
+    } else {
+      var parts = [st.model_loaded ? ('Loaded: ' + (st.loaded_model || st.configured_model)) : 'Standby'];
+      if (st.context_length) parts.push('Context: ' + st.context_length.toLocaleString());
+      if (st.max_context_length) parts.push('Max: ' + st.max_context_length.toLocaleString());
+      parts.push(st.supports_vision ? 'Vision' : 'Text-only');
+      propsEl.textContent = parts.join(' • ');
+    }
+  }
+  updateAskOverrideBadge();
+}
+
+function saveAskClientPrefs() {
+  var sel = document.getElementById('ask_client_model');
+  var ctxSel = document.getElementById('ask_client_ctx');
+  try {
+    var m = sel ? sel.value.trim() : '';
+    var c = ctxSel ? (parseInt(ctxSel.value, 10) || 0) : 0;
+    if (m) localStorage.setItem('ark_ai_model', m); else localStorage.removeItem('ark_ai_model');
+    if (c > 0) localStorage.setItem('ark_ai_ctx', String(c)); else localStorage.removeItem('ark_ai_ctx');
+  } catch (e) {}
+  updateAskOverrideBadge();
+  pollAIStatus();
+}
+
+function resetAskClientPrefs() {
+  try {
+    localStorage.removeItem('ark_ai_model');
+    localStorage.removeItem('ark_ai_ctx');
+  } catch (e) {}
+  updateAskOverrideBadge();
+  pollAIStatus();
+}
+
+function askDetectAI() {
+  var out = document.getElementById('ask-host-test-res');
+  if (out) out.textContent = 'Probing local ports (11434, 1234, 8000, 8081)...';
+  fetch('/api/ai/detect', { method: 'POST' })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      var list = d.servers || [];
+      if (!list.length) {
+        if (out) out.textContent = 'No local AI server detected.';
+        return;
+      }
+      var first = list[0];
+      var uEl = document.getElementById('ask_host_url');
+      if (uEl) uEl.value = first.url;
+      var mEl = document.getElementById('ask_host_model');
+      if (mEl && !mEl.value && first.models && first.models.length) mEl.value = first.models[0];
+      if (out) out.textContent = 'Detected ' + first.name + ' at ' + first.url + ' (' + (first.models || []).length + ' model(s)).';
+    })
+    .catch(function(e) { if (out) out.textContent = 'Detect error: ' + e; });
+}
+
+function askTestAI() {
+  var out = document.getElementById('ask-host-test-res');
+  var url = (document.getElementById('ask_host_url') || {}).value || '';
+  var key = (document.getElementById('ask_host_key') || {}).value || '';
+  if (out) out.textContent = 'Testing connection...';
+  fetch('/api/ai/test', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'ai_server_url=' + encodeURIComponent(url) + '&ai_api_key=' + encodeURIComponent(key)
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d.ok) {
+        if (out) out.textContent = 'Connection failed: ' + (d.error || 'unreachable');
+        return;
+      }
+      if (out) out.textContent = 'Connected! Found ' + (d.models || []).length + ' model(s): ' + (d.models || []).slice(0, 6).join(', ');
+    })
+    .catch(function(e) { if (out) out.textContent = 'Test error: ' + e; });
+}
+
 function pollAIStatus() {
-  if (!document.getElementById('ark-ai-status-badge')) return;
-  fetch('/api/ai/status')
+  var prefs = getAskClientPrefs();
+  var qs = [];
+  if (prefs.model) qs.push('model=' + encodeURIComponent(prefs.model));
+  if (prefs.ctx > 0) qs.push('context_length=' + encodeURIComponent(String(prefs.ctx)));
+  fetch('/api/ai/status' + (qs.length ? ('?' + qs.join('&')) : ''))
     .then(function(r) { return r.ok ? r.json() : null; })
-    .then(function(st) { if (st) applyAIStatus(st); })
+    .then(function(st) {
+      if (st) {
+        applyAIStatus(st);
+        syncAskSettingsUI(st);
+      }
+    })
     .catch(function() {});
 }
 
@@ -780,6 +1022,11 @@ function deleteCurrentSession() {
 
 document.addEventListener('DOMContentLoaded', function() {
   applyAIStatus(initialAIStatus);
+  syncAskSettingsUI(initialAIStatus);
+  if (location.hash === '#ai-settings') {
+    var ds = document.getElementById('ai-settings');
+    if (ds) ds.open = true;
+  }
   var urlSid = new URLSearchParams(location.search).get('session') || '';
   if (urlSid) {
     loadAskSessions(urlSid);
@@ -790,8 +1037,8 @@ document.addEventListener('DOMContentLoaded', function() {
   updateSessionButtons();
   updateContextGauge(0, defaultContextMax);
   renderPreloadZIMChip();
+  setTimeout(pollAIStatus, 60);
   if (document.getElementById('ark-ai-status-badge')) {
-    setTimeout(pollAIStatus, 60);
     setInterval(pollAIStatus, 4000);
     window.addEventListener('focus', pollAIStatus);
   }
@@ -870,11 +1117,79 @@ async function sendAsk(ev) {
   const waitLabel = (!window._arkAIModelLoaded && window._arkAIActiveModel)
     ? ('Loading ' + window._arkAIActiveModel + '...')
     : 'Thinking...';
-  botDiv.innerHTML = '<div class="ai-msg-role">Ark AI</div><div class="ans ai-markdown"></div><div class="ai-ref-list" style="display:none;"></div>';
-  botDiv.querySelector('.ans').textContent = waitLabel;
-  box.appendChild(botDiv);
+  botDiv.innerHTML =
+    '<div class="ai-msg-role">Ark AI</div>' +
+    '<details class="ai-think-bar">' +
+      '<summary>' +
+        '<span class="ai-think-line"></span>' +
+        '<span class="ai-think-timer">0.0s</span>' +
+      '</summary>' +
+      '<div class="ai-think-body"></div>' +
+    '</details>' +
+    '<div class="ans ai-markdown"></div>' +
+    '<div class="ai-ref-list" style="display:none;"></div>';
+  const thinkBar = botDiv.querySelector('.ai-think-bar');
+  const thinkLine = botDiv.querySelector('.ai-think-line');
+  const thinkTimer = botDiv.querySelector('.ai-think-timer');
+  const thinkBody = botDiv.querySelector('.ai-think-body');
   const ansSpan = botDiv.querySelector('.ans');
   const refList = botDiv.querySelector('.ai-ref-list');
+  thinkLine.textContent = waitLabel;
+  thinkBody.textContent = waitLabel;
+  box.appendChild(botDiv);
+  box.scrollTop = box.scrollHeight;
+
+  let thinkText = '';
+  const thinkStartMs = performance.now();
+  const thinkTick = setInterval(function() {
+    if (thinkTimer) {
+      thinkTimer.textContent = ((performance.now() - thinkStartMs) / 1000).toFixed(1) + 's';
+    }
+  }, 100);
+  function finishThinkingUI() {
+    clearInterval(thinkTick);
+    if (thinkBar && thinkBar.parentNode) {
+      thinkBar.remove();
+    }
+  }
+  function pushThinkingDelta(chunk) {
+    if (!chunk || !thinkBar || !thinkBar.parentNode) return;
+    thinkText += chunk;
+    if (thinkBody) {
+      thinkBody.textContent = thinkText;
+      if (thinkBar.open) {
+        thinkBody.scrollTop = thinkBody.scrollHeight;
+      }
+    }
+    if (thinkLine) {
+      if (thinkBar.open) {
+        thinkLine.textContent = 'Thinking...';
+      } else {
+        const lines = thinkText.split(/\r?\n/);
+        let cur = '';
+        for (let i = lines.length - 1; i >= 0; i--) {
+          if (lines[i].trim()) { cur = lines[i].trim(); break; }
+        }
+        thinkLine.textContent = cur || 'Thinking...';
+      }
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+  thinkBar.addEventListener('toggle', function() {
+    if (thinkBar.open) {
+      thinkLine.textContent = 'Thinking...';
+      thinkBody.scrollTop = thinkBody.scrollHeight;
+    } else if (thinkText) {
+      const lines = thinkText.split(/\r?\n/);
+      let cur = '';
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (lines[i].trim()) { cur = lines[i].trim(); break; }
+      }
+      thinkLine.textContent = cur || waitLabel;
+    } else {
+      thinkLine.textContent = waitLabel;
+    }
+  });
 
   input.value = '';
   pendingAskFiles = [];
@@ -883,6 +1198,7 @@ async function sendAsk(ev) {
 
   const sourcesOnly = !!(document.getElementById('ask-sources-only') && document.getElementById('ask-sources-only').checked);
   const protocolMode = !!(document.getElementById('ask-protocol-mode') && document.getElementById('ask-protocol-mode').checked);
+  const clientPrefs = getAskClientPrefs();
 
   try {
     let resp;
@@ -897,6 +1213,8 @@ async function sendAsk(ev) {
       fd.append('zim', preloadZIM);
       fd.append('article', preloadArticle);
       fd.append('stream', '1');
+      if (clientPrefs.model) fd.append('model', clientPrefs.model);
+      if (clientPrefs.ctx > 0) fd.append('context_length', String(clientPrefs.ctx));
       fd.append('history', JSON.stringify(priorHistory));
       if (activeSessionID) fd.append('session_id', activeSessionID);
       filesToSend.forEach(f => fd.append('files', f, f.name));
@@ -915,6 +1233,8 @@ async function sendAsk(ev) {
           triage_type: activeTriageType,
           zim: preloadZIM,
           article: preloadArticle,
+          model: clientPrefs.model,
+          context_length: clientPrefs.ctx,
           stream: true
         })
       });
@@ -942,13 +1262,18 @@ async function sendAsk(ev) {
         if (!evData) return;
         try {
           const parsed = JSON.parse(evData);
-          if (evType === 'token' && parsed.token) {
+          if (evType === 'thinking' && parsed.thinking) {
+            pushThinkingDelta(parsed.thinking);
+          } else if (evType === 'token' && parsed.token) {
+            finishThinkingUI();
             liveText += parsed.token;
             ansSpan.textContent = liveText;
             box.scrollTop = box.scrollHeight;
           } else if (evType === 'done') {
+            finishThinkingUI();
             finalPayload = parsed;
           } else if (evType === 'error') {
+            finishThinkingUI();
             ansSpan.textContent = parsed.error || 'Stream error';
           }
         } catch (e) {}
@@ -1009,8 +1334,10 @@ async function sendAsk(ev) {
       }
     }
   } catch (err) {
+    finishThinkingUI();
     ansSpan.textContent = 'Connection error: ' + err.message;
   } finally {
+    finishThinkingUI();
     btn.disabled = (window._arkAICanSend === false);
     pollAIStatus();
     box.scrollTop = box.scrollHeight;
