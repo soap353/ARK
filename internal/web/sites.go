@@ -623,6 +623,7 @@ func (s *Server) handleSiteEditorPage(w http.ResponseWriter, r *http.Request) {
 		Theme:       theme,
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	if err := tmpl.Execute(w, data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
