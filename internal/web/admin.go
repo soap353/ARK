@@ -541,6 +541,27 @@ func stripEnvKey(env []string, key string) []string {
 	return out
 }
 
+func resolveRestartExecutable(rawExe string) string {
+	exe := strings.TrimSpace(rawExe)
+	if exe == "" {
+		return ""
+	}
+	// On Linux, replacing a running binary can leave " (deleted)" on /proc/self/exe.
+	if trimmed, ok := strings.CutSuffix(exe, " (deleted)"); ok {
+		if _, err := os.Stat(trimmed); err == nil {
+			exe = trimmed
+		}
+	}
+	// After ApplyUpdate / Rollback renames the running binary to ark.exe.old,
+	// os.Executable() still points to the .old file; launch the updated binary instead.
+	if trimmed, ok := strings.CutSuffix(exe, ".old"); ok {
+		if _, err := os.Stat(trimmed); err == nil {
+			exe = trimmed
+		}
+	}
+	return exe
+}
+
 func (s *Server) handleSettingsRestart(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
@@ -557,28 +578,37 @@ func (s *Server) handleSettingsRestart(w http.ResponseWriter, r *http.Request) {
 		returnPath = "/settings"
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = fmt.Fprintf(w, "<!DOCTYPE html><html><body style='font-family:system-ui;padding:2rem;background:#F5F2EB;color:#1C1F1D'><h2>Restarting Ark...</h2><p id='st'>Stopping services and relaunching. This page will reload automatically.</p><p id='alt' style='display:none'></p><script>(function(){var targetScheme=%q;var targetPort=%q;var returnPath=%q;var curPort=location.port||(location.protocol==='https:'?'443':'80');if(location.protocol!==targetScheme||curPort!==targetPort){var targetUrl=targetScheme+'//'+location.hostname+':'+targetPort+returnPath;var alt=document.getElementById('alt');alt.style.display='block';alt.textContent='Switching to ';var a=document.createElement('a');a.href=targetUrl;a.textContent=targetUrl;alt.appendChild(a);setTimeout(function(){location.href=targetUrl;},1800);return;}var tries=0;function poll(){tries++;fetch('/healthz',{cache:'no-store'}).then(function(r){if(r.ok&&tries>=2){location.href=returnPath;}else{setTimeout(poll,600);}}).catch(function(){setTimeout(poll,600);});}setTimeout(poll,1200);})();</script></body></html>", targetScheme, targetPort, returnPath)
+	_, _ = fmt.Fprintf(w, "<!DOCTYPE html><html><body style='font-family:system-ui;padding:2rem;background:#F5F2EB;color:#1C1F1D'><h2>Restarting Ark...</h2><p id='st'>Stopping services and relaunching the updated Ark binary. This page will reload automatically.</p><p id='alt' style='display:none'></p><script>(function(){var targetScheme=%q;var targetPort=%q;var returnPath=%q;var curPort=location.port||(location.protocol==='https:'?'443':'80');if(location.protocol!==targetScheme||curPort!==targetPort){var targetUrl=targetScheme+'//'+location.hostname+':'+targetPort+returnPath;var alt=document.getElementById('alt');alt.style.display='block';alt.textContent='Switching to ';var a=document.createElement('a');a.href=targetUrl;a.textContent=targetUrl;alt.appendChild(a);setTimeout(function(){location.href=targetUrl;},1800);return;}var sawDown=false;var tries=0;function poll(){tries++;fetch('/healthz',{cache:'no-store'}).then(function(r){if(r.ok&&(sawDown||tries>=4)){location.href=returnPath;}else{setTimeout(poll,650);}}).catch(function(){sawDown=true;setTimeout(poll,650);});}setTimeout(poll,1400);})();</script></body></html>", targetScheme, targetPort, returnPath)
 	if flusher, ok := w.(http.Flusher); ok {
 		flusher.Flush()
 	}
-	if s.onRestart != nil {
+
+	// Relaunch the executable on disk so binary updates and rollbacks take effect immediately.
+	relaunched := false
+	if os.Getenv("ARK_IN_CONTAINER") != "1" {
+		if rawExe, err := os.Executable(); err == nil {
+			exe := resolveRestartExecutable(rawExe)
+			lowExe := strings.ToLower(exe)
+			if exe != "" && !strings.HasSuffix(lowExe, ".test") && !strings.HasSuffix(lowExe, ".test.exe") {
+				cmd := exec.Command(exe, stripPortArgs(os.Args[1:])...)
+				cmd.Env = append(stripEnvKey(os.Environ(), "ARK_PORT"), "ARK_RESTART=1", "ARK_NO_BROWSER=1")
+				prepareRestartCmd(cmd)
+				if err := cmd.Start(); err != nil {
+					log.Printf("[Ark] Restart relaunch failed (%s): %v", exe, err)
+				} else {
+					_ = cmd.Process.Release()
+					relaunched = true
+				}
+			}
+		}
+	}
+	if !relaunched && s.onRestart != nil {
 		s.bgSeed.Store(newBGSeed())
 		go func() {
 			time.Sleep(250 * time.Millisecond)
 			s.onRestart()
 		}()
 		return
-	}
-	// Fallback: relaunch binary when no in-process restart callback is registered.
-	if exe, err := os.Executable(); err == nil && os.Getenv("ARK_IN_CONTAINER") != "1" {
-		cmd := exec.Command(exe, stripPortArgs(os.Args[1:])...)
-		cmd.Env = append(stripEnvKey(os.Environ(), "ARK_PORT"), "ARK_RESTART=1", "ARK_NO_BROWSER=1")
-		prepareRestartCmd(cmd)
-		if err := cmd.Start(); err != nil {
-			log.Printf("[Ark] Restart relaunch failed: %v", err)
-		} else {
-			_ = cmd.Process.Release()
-		}
 	}
 	go func() {
 		time.Sleep(350 * time.Millisecond)
