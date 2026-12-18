@@ -1,4 +1,20 @@
 {{ define "content" }}
+<style>
+  .calc-panel .form-control,
+  #calc-tabs select.form-control,
+  #gc-preset-sel {
+    background-image: none;
+    text-overflow: clip;
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+  .calc-panel select.form-control,
+  #calc-tabs select.form-control,
+  #gc-preset-sel {
+    padding-right: 1.85rem;
+    white-space: nowrap;
+  }
+</style>
 <div class="card">
   <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
     <div>
@@ -6,7 +22,7 @@
       <p class="secondary-text" style="margin:0.3rem 0 0;">Instant calculators for graphing, battery runtime, Ohm's law &amp; wire gauge, fuel/generator, everyday math, medical dosing, solar sizing, RF, coordinates, unit conversions, and celestial tracking.</p>
     </div>
     <div id="calc-tabs" data-session-token="{{ .SessionToken }}" style="min-width:240px;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
-      <select id="calc-select" class="form-control" aria-label="Select calculator" title="Select calculator tool" style="flex:1;min-width:200px;" onchange="showCalcTab(this.value)">
+      <select id="calc-select" class="form-control" aria-label="Select calculator" title="Select calculator tool" style="flex:1;min-width:240px;" onchange="showCalcTab(this.value)">
         <option value="graph" selected>Graphing Calculator</option>
         <option value="battery">Battery Runtime</option>
         <option value="ohms">Ohm's Law &amp; Wire Gauge</option>
@@ -45,7 +61,7 @@
       <button type="button" id="gc-sidebar-toggle" class="btn" style="min-height:30px;padding:0.2rem 0.6rem;font-size:13px;background:#2A4338;color:#F5F2EB;border-color:#436153;" onclick="gcToggleSidebar()">&laquo;</button>
     </div>
     <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
-      <select id="gc-preset-sel" style="min-height:30px;padding:0.2rem 0.55rem;font-size:12px;width:auto;border-radius:6px;border:1px solid #436153;background:#2A4338;color:#F5F2EB;cursor:pointer;" onchange="if(this.value){gcLoadPreset(this.value);this.value='';}">
+      <select id="gc-preset-sel" style="min-height:30px;padding:0.2rem 1.85rem 0.2rem 0.55rem;font-size:12px;width:auto;min-width:190px;border-radius:6px;border:1px solid #436153;background:#2A4338;color:#F5F2EB;cursor:pointer;" onchange="if(this.value){gcLoadPreset(this.value);this.value='';}">
         <option value="">Examples...</option>
         <option value="trig" title="Damped sine wave with adjustable slider">Damped Wave + Slider</option>
         <option value="intersect" title="Parabola and intersecting line system">Parabola &amp; Line</option>
@@ -78,16 +94,16 @@
       <!-- Compact Calculus & Intersections Strip -->
       <div id="gc-calc-strip" style="flex:0 0 auto;padding:0.5rem 0.65rem;border-top:1px solid var(--color-border);background:var(--color-bg);color:var(--color-text);font-size:12px;">
         <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;margin-bottom:0.35rem;">
-          <select id="gc-analyze-target" class="form-control" style="flex:1;min-width:95px;min-height:28px;padding:0.15rem 0.35rem;font-size:12px;" onchange="gcRenderTable()"></select>
+          <select id="gc-analyze-target" class="form-control" style="flex:1;min-width:140px;min-height:28px;padding:0.15rem 1.65rem 0.15rem 0.4rem;font-size:12px;" onchange="gcRenderTable()"></select>
           <button type="button" class="btn" title="Find where the curve crosses the axes and its local high/low peaks" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;" onclick="gcAnalyzeSelected()">Key Pts</button>
           <button type="button" class="btn" title="Find exact coordinates where two graphed curves cross each other" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;" onclick="gcFindIntersections()">Intersect</button>
           <button type="button" class="btn" title="Show a table of x and y values for the selected equation" style="min-height:28px;padding:0.15rem 0.45rem;font-size:11px;" onclick="gcToggleTableModal()">Table</button>
         </div>
         <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;">
           <span>&int;</span>
-          <input id="gc-int-a" type="number" step="any" value="0" class="form-control tabular" title="Start of shaded area along the x-axis" style="width:54px;min-height:26px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcUpdateIntegral()">
+          <input id="gc-int-a" type="number" step="any" value="0" class="form-control tabular" title="Start of shaded area along the x-axis" style="width:78px;min-height:26px;padding:0.1rem 0.35rem;font-size:11px;" oninput="gcUpdateIntegral()">
           <span>..</span>
-          <input id="gc-int-b" type="number" step="any" value="3.14159" class="form-control tabular" title="End of shaded area along the x-axis" style="width:62px;min-height:26px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcUpdateIntegral()">
+          <input id="gc-int-b" type="number" step="any" value="3.14159" class="form-control tabular" title="End of shaded area along the x-axis" style="width:78px;min-height:26px;padding:0.1rem 0.35rem;font-size:11px;" oninput="gcUpdateIntegral()">
           <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;" title="Calculate and shade the area under the curve between the start and end x values"><input id="gc-int-show" type="checkbox" onchange="gcUpdateIntegral()"> Area</label>
         </div>
         <div id="gc-analysis-out" class="tabular" style="margin-top:0.3rem;color:var(--color-text);line-height:1.45;max-height:74px;overflow-y:auto;"></div>
@@ -141,10 +157,10 @@
           <strong style="font-size:12px;">Values Table</strong>
           <button type="button" onclick="gcToggleTableModal()" style="border:none;background:none;font-size:16px;cursor:pointer;color:var(--color-text-secondary);">&times;</button>
         </div>
-        <div style="display:flex;gap:0.35rem;align-items:center;margin-bottom:0.4rem;font-size:11px;">
-          <label>Start <input id="gc-tbl-start" type="number" step="any" value="-3" class="form-control tabular" style="display:inline-block;width:54px;min-height:24px;padding:0.1rem 0.25rem;font-size:11px;" oninput="gcRenderTable()"></label>
-          <label>Step <input id="gc-tbl-step" type="number" step="any" value="1" min="0.0001" class="form-control tabular" style="display:inline-block;width:48px;min-height:24px;padding:0.1rem 0.25rem;font-size:11px;" oninput="gcRenderTable()"></label>
-          <label>Rows <input id="gc-tbl-count" type="number" step="1" min="2" max="40" value="9" class="form-control tabular" style="display:inline-block;width:44px;min-height:24px;padding:0.1rem 0.25rem;font-size:11px;" oninput="gcRenderTable()"></label>
+        <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;margin-bottom:0.4rem;font-size:11px;">
+          <label>Start <input id="gc-tbl-start" type="number" step="any" value="-3" class="form-control tabular" style="display:inline-block;width:72px;min-height:24px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcRenderTable()"></label>
+          <label>Step <input id="gc-tbl-step" type="number" step="any" value="1" min="0.0001" class="form-control tabular" style="display:inline-block;width:68px;min-height:24px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcRenderTable()"></label>
+          <label>Rows <input id="gc-tbl-count" type="number" step="1" min="2" max="40" value="9" class="form-control tabular" style="display:inline-block;width:64px;min-height:24px;padding:0.1rem 0.3rem;font-size:11px;" oninput="gcRenderTable()"></label>
         </div>
         <div id="gc-table-wrap"></div>
       </div>
@@ -188,12 +204,12 @@
 
 <!-- 1. Dosage -->
 <div id="tab-dosage" class="card calc-panel" style="display:none;">
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:1rem;">
     <div class="form-group">
       <label class="form-label" for="dose-weight">Patient Weight</label>
-      <div style="display:flex;gap:0.4rem;">
-        <input id="dose-weight" type="number" step="any" min="0" value="70" class="form-control tabular" oninput="calcDosage()">
-        <select id="dose-wt-unit" class="form-control" style="width:90px;" onchange="calcDosage()">
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+        <input id="dose-weight" type="number" step="any" min="0" value="70" class="form-control tabular" style="flex:1;min-width:80px;" oninput="calcDosage()">
+        <select id="dose-wt-unit" class="form-control" style="width:140px;flex-shrink:0;" onchange="calcDosage()">
           <option value="kg">kg</option>
           <option value="lb">lb</option>
         </select>
@@ -209,9 +225,9 @@
     </div>
     <div class="form-group">
       <label class="form-label" for="dose-conc">Suspension / Tablet Strength</label>
-      <div style="display:flex;gap:0.4rem;">
-        <input id="dose-conc" type="number" step="any" min="0" value="200" class="form-control tabular" title="Strength printed on the bottle or box (e.g. 200 mg per tablet or 100 mg per 5 mL)" oninput="calcDosage()">
-        <select id="dose-conc-type" class="form-control" style="width:125px;" onchange="calcDosage()">
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+        <input id="dose-conc" type="number" step="any" min="0" value="200" class="form-control tabular" style="flex:1;min-width:80px;" title="Strength printed on the bottle or box (e.g. 200 mg per tablet or 100 mg per 5 mL)" oninput="calcDosage()">
+        <select id="dose-conc-type" class="form-control" style="width:155px;flex-shrink:0;" onchange="calcDosage()">
           <option value="tab">mg / tablet</option>
           <option value="ml">mg / mL</option>
           <option value="5ml">mg / 5 mL</option>
@@ -321,7 +337,7 @@
 
 <!-- 5. Unit Converter -->
 <div id="tab-units" class="card calc-panel" style="display:none;">
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:0.85rem;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:0.85rem;">
     <div class="form-group">
       <label class="form-label" for="unit-cat">Category</label>
       <select id="unit-cat" class="form-control" onchange="populateUnits()">
@@ -361,7 +377,7 @@
 <div id="tab-battery" class="card calc-panel" style="display:none;">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;">
     <h3 style="margin:0;">Battery Runtime Estimator</h3>
-    <select id="bat-preset" class="form-control" style="width:auto;min-width:210px;min-height:34px;font-size:13px;" onchange="applyBatPreset(this.value)">
+    <select id="bat-preset" class="form-control" style="width:auto;min-width:265px;min-height:34px;font-size:13px;" onchange="applyBatPreset(this.value)">
       <option value="">Quick Battery Preset...</option>
       <option value="20000,mAh,3.7,0.85,0.85">Powerbank (20,000 mAh @ 3.7V)</option>
       <option value="3500,mAh,3.7,0.85,0.92">18650 Li-Ion Cell (3,500 mAh @ 3.7V)</option>
@@ -371,12 +387,12 @@
       <option value="1024,Wh,51.2,0.90,0.86">1 kWh Portable Power Station</option>
     </select>
   </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.85rem;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.85rem;">
     <div class="form-group">
       <label class="form-label" for="bat-cap">Capacity</label>
-      <div style="display:flex;gap:0.4rem;">
-        <input id="bat-cap" type="number" step="any" min="0" value="20000" class="form-control tabular" oninput="calcBattery()">
-        <select id="bat-unit" class="form-control" style="width:82px;flex-shrink:0;" onchange="calcBattery()">
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+        <input id="bat-cap" type="number" step="any" min="0" value="20000" class="form-control tabular" style="flex:1;min-width:80px;" oninput="calcBattery()">
+        <select id="bat-unit" class="form-control" style="width:140px;flex-shrink:0;" onchange="calcBattery()">
           <option value="mAh" selected>mAh</option>
           <option value="Ah">Ah</option>
           <option value="Wh">Wh</option>
@@ -404,9 +420,9 @@
     </div>
     <div class="form-group">
       <label class="form-label" for="bat-load">Device Load</label>
-      <div style="display:flex;gap:0.4rem;">
-        <input id="bat-load" type="number" step="any" min="0" value="10" class="form-control tabular" oninput="calcBattery()">
-        <select id="bat-load-unit" class="form-control" style="width:72px;flex-shrink:0;" onchange="calcBattery()">
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+        <input id="bat-load" type="number" step="any" min="0" value="10" class="form-control tabular" style="flex:1;min-width:80px;" oninput="calcBattery()">
+        <select id="bat-load-unit" class="form-control" style="width:140px;flex-shrink:0;" onchange="calcBattery()">
           <option value="W" selected>W</option>
           <option value="A">A</option>
           <option value="mA">mA</option>
@@ -438,14 +454,14 @@
   <div id="ohm-out" style="margin:0.5rem 0 1.25rem;padding:0.9rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.75rem;"></div>
 
   <h3 style="margin:0 0 0.5rem;">DC Copper Wire Gauge (AWG) &amp; Voltage Drop</h3>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:0.85rem;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:0.85rem;">
     <div class="form-group"><label class="form-label" for="wg-v">System Voltage (V)</label><input id="wg-v" type="number" step="any" min="1" value="12" class="form-control tabular" oninput="calcWireGauge()"></div>
     <div class="form-group"><label class="form-label" for="wg-a">Load Current (A)</label><input id="wg-a" type="number" step="any" min="0.1" value="15" class="form-control tabular" oninput="calcWireGauge()"></div>
     <div class="form-group">
       <label class="form-label" for="wg-len">One-Way Length</label>
-      <div style="display:flex;gap:0.4rem;">
-        <input id="wg-len" type="number" step="any" min="0.1" value="20" class="form-control tabular" oninput="calcWireGauge()">
-        <select id="wg-unit" class="form-control" style="width:64px;flex-shrink:0;" onchange="calcWireGauge()"><option value="ft">ft</option><option value="m">m</option></select>
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+        <input id="wg-len" type="number" step="any" min="0.1" value="20" class="form-control tabular" style="flex:1;min-width:80px;" oninput="calcWireGauge()">
+        <select id="wg-unit" class="form-control" style="width:140px;flex-shrink:0;" onchange="calcWireGauge()"><option value="ft">ft</option><option value="m">m</option></select>
       </div>
     </div>
     <div class="form-group"><label class="form-label" for="wg-drop">Max Drop (%)</label><input id="wg-drop" type="number" step="0.5" min="0.5" max="15" value="3" class="form-control tabular" oninput="calcWireGauge()"></div>
@@ -457,7 +473,7 @@
 <div id="tab-fuel" class="card calc-panel" style="display:none;">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;">
     <h3 style="margin:0;">Fuel &amp; Generator Runtime</h3>
-    <select id="fuel-preset" class="form-control" style="width:auto;min-width:210px;min-height:34px;font-size:13px;" onchange="applyFuelPreset(this.value)">
+    <select id="fuel-preset" class="form-control" style="width:auto;min-width:265px;min-height:34px;font-size:13px;" onchange="applyFuelPreset(this.value)">
       <option value="">Generator Preset...</option>
       <option value="1000,0.12">1000W Inverter (0.12 gal/hr @ 50%)</option>
       <option value="2200,0.20">2200W Inverter (0.20 gal/hr @ 50%)</option>
@@ -465,12 +481,12 @@
       <option value="7500,0.68">7500W Dual-Fuel (0.68 gal/hr @ 50%)</option>
     </select>
   </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.85rem;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.85rem;">
     <div class="form-group">
       <label class="form-label" for="fuel-qty">Fuel On Hand</label>
-      <div style="display:flex;gap:0.4rem;">
-        <input id="fuel-qty" type="number" step="any" min="0" value="5" class="form-control tabular" oninput="calcFuel()">
-        <select id="fuel-unit" class="form-control" style="width:74px;flex-shrink:0;" onchange="calcFuel()"><option value="gal">gal</option><option value="L">L</option></select>
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+        <input id="fuel-qty" type="number" step="any" min="0" value="5" class="form-control tabular" style="flex:1;min-width:80px;" oninput="calcFuel()">
+        <select id="fuel-unit" class="form-control" style="width:140px;flex-shrink:0;" onchange="calcFuel()"><option value="gal">gal</option><option value="L">L</option></select>
       </div>
     </div>
     <div class="form-group"><label class="form-label" for="fuel-rated">Generator Rated (W)</label><input id="fuel-rated" type="number" step="100" min="100" value="2200" class="form-control tabular" oninput="calcFuel()"></div>
@@ -516,7 +532,7 @@
 <div id="tab-celestial" class="card calc-panel" style="display:none;">
   <div style="display:flex;justify-content:flex-end;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.85rem;">
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
-      <select id="cel-pin-select" class="form-control" aria-label="Select a saved map pin" style="min-height:36px;padding:0.25rem 0.65rem;font-size:13px;width:auto;min-width:190px;" onchange="celSelectMapPin(this.value)">
+      <select id="cel-pin-select" class="form-control" aria-label="Select a saved map pin" style="min-height:36px;padding:0.25rem 1.85rem 0.25rem 0.65rem;font-size:13px;width:auto;min-width:220px;" onchange="celSelectMapPin(this.value)">
         <option value="">Select Map Pin...</option>
       </select>
     </div>
