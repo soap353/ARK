@@ -32,6 +32,7 @@ type Conn struct {
 	ChatModel     string
 	EmbedModel    string
 	ContextLength int
+	ThinkMode     string // "quick" (default) or "thinking"
 	HTTPClient    *http.Client
 }
 
@@ -527,6 +528,10 @@ func (c Conn) ChatStreamWithThinking(ctx context.Context, msgs []Msg, onToken fu
 		"model":    model,
 		"messages": msgs,
 		"stream":   true,
+	}
+	if strings.EqualFold(c.ThinkMode, "thinking") {
+		reqBody["reasoning_effort"] = "high"
+		reqBody["think"] = true
 	}
 	req, err := c.newRequest(ctx, http.MethodPost, "/chat/completions", reqBody)
 	if err != nil {

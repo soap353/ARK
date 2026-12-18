@@ -189,11 +189,9 @@ func extractBestSnippet(chunkText, query string) string {
 		best = norm
 	}
 	words := strings.Fields(best)
-	// Trim leading navigation/heading words into a clean 7-word phrase for ?ark_hl=.
-	if len(words) > 10 {
-		words = words[len(words)-7:]
-	} else if len(words) > 7 {
-		words = words[:7]
+	// Keep a readable excerpt (up to 24 words) for fallback ?ark_hl= highlighting.
+	if len(words) > 24 {
+		words = words[:24]
 	}
 	return strings.Trim(strings.Join(words, " "), `.,;:-"' `)
 }
@@ -343,7 +341,6 @@ func stripInlineLinksAndCiteBlocks(answer string) string {
 	}
 	answer = strings.TrimRight(trailingCiteSec.ReplaceAllString(answer, ""), "\r\n ")
 	answer = mdLinkRe.ReplaceAllString(answer, "$1")
-	answer = bareSourceTagRe.ReplaceAllString(answer, "")
 	return strings.TrimSpace(answer)
 }
 
@@ -353,10 +350,17 @@ func cleanQuoteSnippet(rawQuote, fallbackSnippet string) string {
 	if len(words) < 2 {
 		return fallbackSnippet
 	}
-	if len(words) > 8 {
-		words = words[:8]
+	// Allow quoting multi-sentence passages while staying well below a full page or URL limit.
+	if len(words) > 80 {
+		words = words[:80]
 	}
 	out := strings.Trim(strings.Join(words, " "), `.,;:-"' `)
+	if runes := []rune(out); len(runes) > 500 {
+		out = strings.TrimSpace(string(runes[:500]))
+		if sp := strings.LastIndexByte(out, ' '); sp > 60 {
+			out = strings.TrimSpace(out[:sp])
+		}
+	}
 	if len([]rune(out)) < 6 {
 		return fallbackSnippet
 	}
@@ -397,6 +401,7 @@ func (s *Server) parseStructuredAIResponseFull(rawOutput, query string, candidat
 	mapActions = validateMapActions(parsed.MapActions)
 
 	seenSource := make(map[int]bool)
+	remap := make(map[int]int)
 	for _, ref := range parsed.References {
 		if ref.ID < 1 || ref.ID > len(candidates) || seenSource[ref.ID] {
 			continue
@@ -411,7 +416,19 @@ func (s *Server) parseStructuredAIResponseFull(rawOutput, query string, candidat
 		base.Num = len(finalCites) + 1
 		base.URL = citeURL
 		base.Snippet = quote
+		remap[ref.ID] = base.Num
 		finalCites = append(finalCites, base)
+	}
+	if len(remap) > 0 {
+		cleanAnswer = bareSourceTagRe.ReplaceAllStringFunc(cleanAnswer, func(tok string) string {
+			inner := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(tok), "["), "]"))
+			if n, err := strconv.Atoi(inner); err == nil {
+				if mapped, ok := remap[n]; ok {
+					return fmt.Sprintf(" [%d]", mapped)
+				}
+			}
+			return tok
+		})
 	}
 
 	return cleanAnswer, parsedTitle, finalCites, mapActions
@@ -529,6 +546,7 @@ type aiChatRequest struct {
 	PreArticle    string
 	SourcesOnly   bool
 	ProtocolMode  bool
+	ThinkingMode  bool
 	WantStream    bool
 	AttachedNames []string
 	AttachedText  string
@@ -559,6 +577,7 @@ func parseAIChatRequest(r *http.Request) (*aiChatRequest, error) {
 		req.PreArticle = strings.TrimSpace(r.FormValue("article"))
 		req.SourcesOnly = r.FormValue("sources_only") == "1" || r.FormValue("sources_only") == "true"
 		req.ProtocolMode = r.FormValue("protocol_mode") == "1" || r.FormValue("protocol_mode") == "true"
+		req.ThinkingMode = r.FormValue("thinking_mode") == "1" || r.FormValue("thinking_mode") == "true" || strings.EqualFold(strings.TrimSpace(r.FormValue("mode")), "thinking")
 		req.WantStream = r.FormValue("stream") == "1" || r.FormValue("stream") == "true"
 		if cm := strings.TrimSpace(r.FormValue("model")); cm != "" && len(cm) <= 128 && !strings.ContainsAny(cm, "\r\n") {
 			req.ClientModel = cm
@@ -636,6 +655,8 @@ func parseAIChatRequest(r *http.Request) (*aiChatRequest, error) {
 		Scope         string          `json:"scope"`
 		SourcesOnly   bool            `json:"sources_only"`
 		ProtocolMode  bool            `json:"protocol_mode"`
+		ThinkingMode  bool            `json:"thinking_mode"`
+		Mode          string          `json:"mode"`
 		TriageType    string          `json:"triage_type"`
 		ZIM           string          `json:"zim"`
 		Article       string          `json:"article"`
@@ -658,6 +679,7 @@ func parseAIChatRequest(r *http.Request) (*aiChatRequest, error) {
 	}
 	req.SourcesOnly = body.SourcesOnly
 	req.ProtocolMode = body.ProtocolMode
+	req.ThinkingMode = body.ThinkingMode || strings.EqualFold(strings.TrimSpace(body.Mode), "thinking")
 	req.TriageType = strings.ToLower(strings.TrimSpace(body.TriageType))
 	req.PreZIM = strings.TrimSpace(body.ZIM)
 	req.PreArticle = strings.TrimSpace(body.Article)
@@ -767,10 +789,16 @@ func (s *Server) assembleAIChatContext(ctx context.Context, req *aiChatRequest, 
 		}
 	}
 
+	topK := 3
+	liveZIMK := 2
+	if req.ThinkingMode {
+		topK = 6
+		liveZIMK = 4
+	}
 	calcRes := evalAskMathTool(req.Question)
 	if queryNeedsLocalKnowledge(req.Question, req.Scope, req.TriageType, req.PreZIM, req.SourcesOnly, calcRes != "") && req.Scope != "attached" {
 		if req.Scope == "all" || req.Scope == "notes" || req.Scope == "zim" {
-			hits, _ := ai.SearchKnowledge(ctx, s.db, ragQuery, 3)
+			hits, _ := ai.SearchKnowledge(ctx, s.db, ragQuery, topK)
 			for _, h := range hits {
 				isZIM := strings.Contains(strings.ToLower(h.SourcePath), ".zim")
 				if (req.Scope == "notes" && isZIM) || (req.Scope == "zim" && !isZIM) {
@@ -782,7 +810,7 @@ func (s *Server) assembleAIChatContext(ctx context.Context, req *aiChatRequest, 
 			}
 		}
 		if req.Scope == "all" || req.Scope == "zim" {
-			for _, h := range s.searchLiveZIMs(ragQuery, 2) {
+			for _, h := range s.searchLiveZIMs(ragQuery, liveZIMK) {
 				addCandidate(h.Title, h.CleanTitle, h.SourcePath, h.URL, h.Text, h.Snippet)
 			}
 		}
@@ -817,12 +845,18 @@ func (s *Server) assembleAIChatContext(ctx context.Context, req *aiChatRequest, 
 func buildAIChatPrompt(req *aiChatRequest, history []ai.Msg, contextText, extraToolText, existingTitle string, dt system.DowntimeInfo) (systemPrompt, userPrompt string, chatMsgs []ai.Msg) {
 	systemPrompt = `You are Ark AI, a direct offline assistant.
 Rules:
-1. Answer ONLY what the user asked. Be short, clear, and direct. Use prior chat turns for follow-ups.
+1. Answer ONLY what the user asked. Use prior chat turns for follow-ups.
 2. Reply with ONLY valid JSON in this exact shape (no text before or after):
 {"title":"1-4 word title","answer":"Markdown answer here","references":[],"map_actions":[]}
-3. Inside "answer": use Markdown and math ($...$ or $$...$$). NEVER write URLs, links, [1] tags, or a Sources list inside "answer".
-4. If Context sources were given AND you used them, add {"id":1,"quote":"exact short phrase from source 1"} to "references". Otherwise keep "references":[].
+3. Inside "answer": use Markdown and math ($...$ or $$...$$). Place inline reference numbers like [1] or [2] immediately after each quote or paraphrase that uses a Context source. NEVER write raw URLs, markdown links, or a trailing Sources/References list inside "answer".
+4. If Context sources were given AND you used them, add {"id":1,"quote":"exact quote or passage from source 1"} to "references". You may quote as many words as needed (a phrase, sentence, or short passage), just not the whole page. Otherwise keep "references":[].
 5. Only add "map_actions" ({"title":"Name","lat":40.0,"lng":-74.5,"category":"waypoint","note":""}) if the user asks about a map place or coordinates; otherwise keep "map_actions":[].`
+
+	if req.ThinkingMode {
+		systemPrompt += "\n6. THINKING MODE: Take all the reasoning space you need to think carefully step by step, cross-check every Context source, verify math and edge cases, and give a thorough, high-accuracy answer."
+	} else {
+		systemPrompt += "\n6. QUICK MODE: Be concise, fast, and direct."
+	}
 
 	if req.SourcesOnly {
 		systemPrompt += "\n6. STRICT SOURCES ONLY: Use ONLY the Context sources, attachments, or math given below. Do not guess from memory. If the answer is missing, say so."
@@ -936,6 +970,11 @@ func (s *Server) handleAPIAIChat(w http.ResponseWriter, r *http.Request) {
 	if req.ClientCtxLen > 0 {
 		conn.ContextLength = req.ClientCtxLen
 	}
+	if req.ThinkingMode {
+		conn.ThinkMode = "thinking"
+	} else {
+		conn.ThinkMode = "quick"
+	}
 	status := conn.Status(r.Context())
 	if !status.ServerOnline || (!status.ModelLoaded && strings.TrimSpace(conn.ChatModel) == "") {
 		writeJSONError(w, http.StatusServiceUnavailable, "No AI model available. Open AI Settings on this page to check the server and model.")
@@ -947,6 +986,9 @@ func (s *Server) handleAPIAIChat(w http.ResponseWriter, r *http.Request) {
 
 	ctxMax := status.ContextLength
 	maxChunkRunes := 1200
+	if req.ThinkingMode {
+		maxChunkRunes = 2000
+	}
 	if ctxMax > 0 && ctxMax <= 4096 {
 		maxChunkRunes = 650
 		if len(historyMsgs) > 4 {

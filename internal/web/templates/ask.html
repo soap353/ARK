@@ -3,6 +3,84 @@
 <script src="/static/vendor/marked.min.js"></script>
 <script src="/static/vendor/katex.min.js"></script>
 <script src="/static/vendor/auto-render.min.js"></script>
+<style>
+  .ai-think-bar {
+    background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    padding: 0.35rem 0.65rem;
+    margin: 0.25rem 0 0.5rem;
+  }
+  .ai-code-wrap {
+    position: relative;
+    margin: 0.5rem 0;
+  }
+  .ai-code-wrap pre {
+    margin: 0;
+    padding-top: 2rem;
+  }
+  .ai-code-copy-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    min-height: 24px;
+    padding: 0.1rem 0.5rem;
+    font-size: 11.5px;
+    font-weight: 600;
+    border-radius: 4px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    opacity: 0.85;
+  }
+  .ai-code-copy-btn:hover { opacity: 1; border-color: var(--color-accent); }
+  .ai-inline-ref {
+    display: inline-block;
+    font-size: 0.78em;
+    font-weight: 700;
+    vertical-align: super;
+    line-height: 1;
+    padding: 0.08rem 0.28rem;
+    margin: 0 0.08rem;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+    color: var(--color-accent);
+    text-decoration: none;
+  }
+  .ai-inline-ref:hover { text-decoration: underline; }
+  .ai-ref-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 12.5px;
+  }
+  .ai-ref-dest {
+    color: var(--color-text-secondary);
+    font-size: 12.5px;
+  }
+  .ai-mode-seg {
+    display: inline-flex;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--color-bg);
+  }
+  .ai-mode-seg button {
+    border: none;
+    background: transparent;
+    color: var(--color-text-secondary);
+    padding: 0.15rem 0.6rem;
+    min-height: 26px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ai-mode-seg button.active {
+    background: var(--color-accent);
+    color: #ffffff;
+  }
+</style>
 
 {{ if .FlashErr }}
 <div class="card" style="border-color: var(--color-error); padding: 0.85rem 1.25rem;">
@@ -24,7 +102,6 @@
     <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
       {{ if .IsLocal }}
       <button type="button" class="btn btn-primary" onclick="var d=document.getElementById('ai-settings');if(d){d.open=true;d.scrollIntoView({behavior:'smooth'});}">Connect AI Server</button>
-      <a href="/apps" class="btn">Install Ollama / Qdrant</a>
       {{ else }}
       <span class="secondary-text">Ask the host device to connect an AI server in AI Settings below.</span>
       {{ end }}
@@ -34,7 +111,7 @@
   <div class="card ai-chat-card" style="display: flex; flex-direction: column; min-height: 620px; height: 72vh;">
     <div class="card-header" style="margin-bottom: 0.75rem; gap: 0.65rem; flex-wrap: wrap;">
       <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
-        <h2 style="margin: 0;">RAG Chat</h2>
+        <h2 style="margin: 0;">ARK Chat</h2>
         <span id="ark-ai-status-badge" class="badge {{ if .AIStatus.ModelLoaded }}badge-success{{ else if and .AIStatus.ServerOnline (ne .AIStatus.ConfiguredModel "") }}badge-warning{{ else }}badge-error{{ end }}">
           {{- if .AIStatus.ModelLoaded -}}{{ .AIStatus.LoadedModel }}
           {{- else if and .AIStatus.ServerOnline (ne .AIStatus.ConfiguredModel "") -}}{{ .AIStatus.ConfiguredModel }}
@@ -53,7 +130,6 @@
           <option value="">+ New Chat (Saved 2d)</option>
         </select>
         <button type="button" class="btn" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px;" onclick="startNewChat()">New Chat</button>
-        <button type="button" class="btn" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px;" onclick="var d=document.getElementById('ai-settings');if(d){d.open=!d.open;if(d.open)d.scrollIntoView({behavior:'smooth'});}">AI Settings</button>
         <button type="button" id="ask-pin-btn" class="btn" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px; display: none;" onclick="togglePinSession()">Keep Permanently</button>
         {{ if .IsLocal }}<button type="button" id="ask-del-btn" class="btn btn-danger" style="min-height: 34px; padding: 0.2rem 0.65rem; font-size: 13px; display: none;" onclick="deleteCurrentSession()">Delete</button>{{ end }}
       </div>
@@ -87,6 +163,10 @@
       <button type="button" class="btn ask-scope-pill" data-scope="notes" title="Search only personal notes and documents you manually indexed for AI" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('notes',this)">My Notes</button>
       <button type="button" class="btn ask-scope-pill" data-scope="attached" title="Answer using only the image or document attached to this message" style="min-height:26px;padding:0.1rem 0.55rem;font-size:12px;border-radius:999px;" onclick="setAskScope('attached',this)">Attachment Only</button>
       <span style="flex:1;"></span>
+      <div class="ai-mode-seg" role="group" aria-label="AI response mode">
+        <button type="button" id="ask-mode-quick" class="active" title="Fast, concise answers with tight local context" onclick="setAskThinkMode(false)">Quick</button>
+        <button type="button" id="ask-mode-thinking" title="Extended step-by-step thinking with deeper local context for higher quality answers" onclick="setAskThinkMode(true)">Thinking</button>
+      </div>
       <label title="Forces the AI to answer strictly from files found on Ark—if nothing local matches, it refuses to guess from memory" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 7px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
         <input type="checkbox" id="ask-sources-only" style="margin:0;">
         <span>Sources Only</span>
@@ -192,13 +272,14 @@
   </div>
 </details>
 
-<!-- Knowledge Index -->
-<div class="card" id="knowledge">
-  <div class="card-header" style="margin-bottom: 1rem;">
+<!-- Knowledge Index (Collapsed by Default) -->
+<details class="card" id="knowledge">
+  <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;user-select:none;">
     <h2 style="margin: 0;">Knowledge Index</h2>
     <span class="secondary-text">{{ len .RAGDocs }} source(s) indexed</span>
-  </div>
+  </summary>
 
+  <div style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--color-border);">
   <form id="ask-index-form" action="/api/ai/index" method="POST" style="display: flex; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
     <input type="hidden" name="redirect" value="/ask#knowledge">
     <input type="text" name="path" class="form-control" placeholder="File path inside Ark data or workspace (e.g. README.md, guide.html, manual.pdf)" style="flex: 1; min-width: 240px;" required>
@@ -288,7 +369,8 @@
   {{ else }}
   <p class="secondary-text">No documents indexed yet. Open any Kiwix article and click <strong>+ Add to AI</strong>, or enter a document path above.</p>
   {{ end }}
-</div>
+  </div>
+</details>
 
 <script>
 function protectMathForMarkdown(text) {
@@ -407,7 +489,7 @@ function sanitizeRenderedDOM(root) {
   walk(root);
 }
 
-function renderMarkdownAndMath(targetEl, rawText) {
+function renderMarkdownAndMath(targetEl, rawText, citations) {
   const src = String(rawText || '');
   if (typeof window.marked === 'undefined') {
     targetEl.textContent = src;
@@ -422,6 +504,30 @@ function renderMarkdownAndMath(targetEl, rawText) {
   targetEl.querySelectorAll('input[type="checkbox"]').forEach(function(cb) {
     cb.disabled = false;
     if (!cb.title) cb.title = 'Task item checkbox';
+  });
+
+  // Add Copy button to every generated code snippet
+  targetEl.querySelectorAll('pre').forEach(function(pre) {
+    if (pre.parentNode && pre.parentNode.classList && pre.parentNode.classList.contains('ai-code-wrap')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'ai-code-wrap';
+    pre.parentNode.insertBefore(wrap, pre);
+    wrap.appendChild(pre);
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'ai-code-copy-btn';
+    copyBtn.textContent = 'Copy';
+    copyBtn.onclick = function() {
+      const codeEl = pre.querySelector('code');
+      const txt = (codeEl ? codeEl.textContent : pre.textContent) || '';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(function() {
+          copyBtn.textContent = 'Copied!';
+          setTimeout(function() { copyBtn.textContent = 'Copy'; }, 1600);
+        }).catch(function() {});
+      }
+    };
+    wrap.appendChild(copyBtn);
   });
 
   if (mathTokens.length > 0) {
@@ -452,6 +558,46 @@ function renderMarkdownAndMath(targetEl, rawText) {
       throwOnError: false
     });
   }
+
+  // Turn inline [1], [2] reference numbers into clickable local source links
+  if (Array.isArray(citations) && citations.length > 0) {
+    const citeMap = {};
+    citations.forEach(function(c, i) { citeMap[String(c.num || (i + 1))] = c; });
+    const rw = document.createTreeWalker(targetEl, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    let n;
+    while ((n = rw.nextNode())) {
+      const pTag = n.parentNode && n.parentNode.tagName ? n.parentNode.tagName.toUpperCase() : '';
+      if (pTag === 'CODE' || pTag === 'PRE' || pTag === 'A' || pTag === 'SCRIPT' || pTag === 'STYLE') continue;
+      if (n.nodeValue && /\[\d+\]/.test(n.nodeValue)) nodes.push(n);
+    }
+    nodes.forEach(function(tn) {
+      const parts = tn.nodeValue.split(/(\[\d+\])/g);
+      if (parts.length <= 1) return;
+      const frag = document.createDocumentFragment();
+      parts.forEach(function(part) {
+        const m = part.match(/^\[(\d+)\]$/);
+        if (m && citeMap[m[1]]) {
+          const c = citeMap[m[1]];
+          const name = c.clean_title || c.title || ('Source ' + m[1]);
+          const tip = name + (c.snippet ? ' — "' + c.snippet + '"' : '');
+          const el = c.url ? document.createElement('a') : document.createElement('span');
+          if (c.url) {
+            el.href = c.url;
+            el.target = '_blank';
+            el.rel = 'noopener noreferrer';
+          }
+          el.className = 'ai-inline-ref';
+          el.title = tip;
+          el.textContent = part;
+          frag.appendChild(el);
+        } else if (part) {
+          frag.appendChild(document.createTextNode(part));
+        }
+      });
+      tn.parentNode.replaceChild(frag, tn);
+    });
+  }
 }
 
 var pendingAskFiles = [];
@@ -459,6 +605,17 @@ var activeSessionID = '';
 var activeSessionPinned = false;
 var activeAskScope = 'all';
 var activeTriageType = '';
+var activeThinkMode = (localStorage.getItem('ark_ai_think_mode') === '1');
+var activeAskAbort = null;
+function setAskThinkMode(on) {
+  activeThinkMode = !!on;
+  localStorage.setItem('ark_ai_think_mode', activeThinkMode ? '1' : '0');
+  var qBtn = document.getElementById('ask-mode-quick');
+  var tBtn = document.getElementById('ask-mode-thinking');
+  if (qBtn) qBtn.classList.toggle('active', !activeThinkMode);
+  if (tBtn) tBtn.classList.toggle('active', activeThinkMode);
+}
+setAskThinkMode(activeThinkMode);
 var activeChatHistory = [];
 var lastContextUsed = 0;
 var preloadZIM = {{ .AskPreloadZIM }};
@@ -878,6 +1035,8 @@ function renderReferencesAndMapActions(refEl, citations, mapActions) {
       var label = '[' + num + ']';
       var name = c.clean_title || c.title || ('Source ' + num);
       var tip = name + (c.snippet ? ' — "' + c.snippet + '"' : '');
+      var wrap = document.createElement('span');
+      wrap.className = 'ai-ref-item';
       var el;
       if (c.url) {
         el = document.createElement('a');
@@ -890,7 +1049,12 @@ function renderReferencesAndMapActions(refEl, citations, mapActions) {
       el.className = 'ai-ref-badge';
       el.title = tip;
       el.textContent = label;
-      refEl.appendChild(el);
+      wrap.appendChild(el);
+      var dest = document.createElement('span');
+      dest.className = 'ai-ref-dest';
+      dest.textContent = name;
+      wrap.appendChild(dest);
+      refEl.appendChild(wrap);
     });
   }
   if (hasMaps) {
@@ -968,11 +1132,13 @@ function switchAskSession(id) {
           bDiv.className = 'ai-msg-open';
           bDiv.innerHTML = '<div class="ai-msg-role">Ark AI</div><div class="ans ai-markdown"></div><div class="ai-ref-list" style="display:none;"></div>';
           box.appendChild(bDiv);
-          renderMarkdownAndMath(bDiv.querySelector('.ans'), m.content || '');
+          var parsedCites = [];
           if (m.attachments && m.attachments.charAt(0) === '[') {
-            try {
-              renderReferencesAndMapActions(bDiv.querySelector('.ai-ref-list'), JSON.parse(m.attachments), []);
-            } catch (e) {}
+            try { parsedCites = JSON.parse(m.attachments); } catch (e) {}
+          }
+          renderMarkdownAndMath(bDiv.querySelector('.ans'), m.content || '', parsedCites);
+          if (parsedCites.length > 0) {
+            renderReferencesAndMapActions(bDiv.querySelector('.ai-ref-list'), parsedCites, []);
           }
         }
       });
@@ -1092,6 +1258,10 @@ function handleAskFilesSelected(fileList) {
 
 async function sendAsk(ev) {
   ev.preventDefault();
+  if (activeAskAbort) {
+    activeAskAbort.abort();
+    return false;
+  }
   const input = document.getElementById('ask-input');
   const btn = document.getElementById('ask-submit');
   const box = document.getElementById('chat-messages');
@@ -1194,11 +1364,16 @@ async function sendAsk(ev) {
   input.value = '';
   pendingAskFiles = [];
   renderAttachmentChips();
-  btn.disabled = true;
+  activeAskAbort = new AbortController();
+  btn.disabled = false;
+  btn.textContent = 'Stop';
+  btn.classList.remove('btn-primary');
+  btn.classList.add('btn-danger');
 
   const sourcesOnly = !!(document.getElementById('ask-sources-only') && document.getElementById('ask-sources-only').checked);
   const protocolMode = !!(document.getElementById('ask-protocol-mode') && document.getElementById('ask-protocol-mode').checked);
   const clientPrefs = getAskClientPrefs();
+  let liveText = '';
 
   try {
     let resp;
@@ -1209,6 +1384,7 @@ async function sendAsk(ev) {
       fd.append('scope', activeAskScope);
       fd.append('sources_only', sourcesOnly ? '1' : '0');
       fd.append('protocol_mode', protocolMode ? '1' : '0');
+      fd.append('thinking_mode', activeThinkMode ? '1' : '0');
       fd.append('triage_type', activeTriageType);
       fd.append('zim', preloadZIM);
       fd.append('article', preloadArticle);
@@ -1218,11 +1394,12 @@ async function sendAsk(ev) {
       fd.append('history', JSON.stringify(priorHistory));
       if (activeSessionID) fd.append('session_id', activeSessionID);
       filesToSend.forEach(f => fd.append('files', f, f.name));
-      resp = await fetch('/api/ai/chat', { method: 'POST', body: fd });
+      resp = await fetch('/api/ai/chat', { method: 'POST', body: fd, signal: activeAskAbort.signal });
     } else {
       resp = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: activeAskAbort.signal,
         body: JSON.stringify({
           question: q,
           session_id: activeSessionID,
@@ -1230,6 +1407,7 @@ async function sendAsk(ev) {
           scope: activeAskScope,
           sources_only: sourcesOnly,
           protocol_mode: protocolMode,
+          thinking_mode: activeThinkMode,
           triage_type: activeTriageType,
           zim: preloadZIM,
           article: preloadArticle,
@@ -1250,7 +1428,6 @@ async function sendAsk(ev) {
       const reader = resp.body.getReader();
       const decoder = new TextDecoder();
       let sseBuf = '';
-      let liveText = '';
       let finalPayload = null;
       const processSSEEvent = (ev) => {
         let evType = 'message';
@@ -1302,7 +1479,7 @@ async function sendAsk(ev) {
         activeChatHistory.push({ role: 'assistant', content: finalAns });
       }
       if (finalPayload) {
-        renderMarkdownAndMath(ansSpan, finalAns);
+        renderMarkdownAndMath(ansSpan, finalAns, finalPayload.citations || []);
         renderReferencesAndMapActions(refList, finalPayload.citations || [], finalPayload.map_actions || []);
         updateContextGauge(finalPayload.context_used || 0, finalPayload.context_max || defaultContextMax);
         if (finalPayload.session_id) {
@@ -1322,7 +1499,7 @@ async function sendAsk(ev) {
           activeChatHistory.push({ role: 'user', content: q || '[Attachment]' });
           activeChatHistory.push({ role: 'assistant', content: finalAns });
         }
-        renderMarkdownAndMath(ansSpan, finalAns);
+        renderMarkdownAndMath(ansSpan, finalAns, data.citations || []);
         renderReferencesAndMapActions(refList, data.citations || [], data.map_actions || []);
         updateContextGauge(data.context_used || 0, data.context_max || defaultContextMax);
         if (data.session_id) {
@@ -1335,9 +1512,21 @@ async function sendAsk(ev) {
     }
   } catch (err) {
     finishThinkingUI();
-    ansSpan.textContent = 'Connection error: ' + err.message;
+    if (err && err.name === 'AbortError') {
+      if (liveText) {
+        renderMarkdownAndMath(ansSpan, liveText + '\n\n*(Stopped)*', []);
+      } else {
+        ansSpan.textContent = 'Generation stopped.';
+      }
+    } else {
+      ansSpan.textContent = 'Connection error: ' + err.message;
+    }
   } finally {
     finishThinkingUI();
+    activeAskAbort = null;
+    btn.textContent = 'Send';
+    btn.classList.remove('btn-danger');
+    btn.classList.add('btn-primary');
     btn.disabled = (window._arkAICanSend === false);
     pollAIStatus();
     box.scrollTop = box.scrollHeight;
