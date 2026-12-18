@@ -324,22 +324,38 @@
   </p>
 
   <!-- GitHub Releases Self-Update -->
-  <div style="border: 1px solid var(--color-border); border-radius: var(--border-radius); padding: 1rem 1.15rem; background: var(--color-bg); margin-bottom: 1.35rem; max-width: 720px;">
+  <style>
+    @keyframes ghSpin { to { transform: rotate(360deg); } }
+    .gh-spinner {
+      width: 15px;
+      height: 15px;
+      border: 2px solid var(--color-border);
+      border-top-color: var(--color-accent);
+      border-radius: 50%;
+      animation: ghSpin 0.75s linear infinite;
+      flex-shrink: 0;
+    }
+  </style>
+  <div id="gh-self-update-box" style="position: relative; border: 1px solid var(--color-border); border-radius: var(--border-radius); padding: 1rem 1.15rem; background: var(--color-bg); margin-bottom: 1.35rem; max-width: 720px;">
     <h3 style="margin: 0 0 0.5rem; font-size: 17px;">GitHub Releases Self-Update</h3>
-    <form action="/settings/update-github" method="POST" style="display: flex; flex-direction: column; gap: 0.75rem;">
+    <form id="gh-update-form" action="/settings/update-github" method="POST" style="display: flex; flex-direction: column; gap: 0.75rem;">
       <div>
         <label for="github_repo" class="form-label">GitHub Repository (<code>owner/repo</code>)</label>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
           <input type="text" id="github_repo" name="github_repo" class="form-control" style="flex: 1; min-width: 220px;" value="{{ .GitHubRepo }}" placeholder="soap353/ARK">
-          <button type="button" class="btn" onclick="checkGitHubRelease()">Check Releases</button>
+          <button type="button" id="gh-check-btn" class="btn" onclick="checkGitHubRelease()">Check Releases</button>
         </div>
       </div>
       <div id="gh-release-status" class="secondary-text" style="font-size: 14px;">Click <strong>Check Releases</strong> to query the latest release tag on GitHub.</div>
-      <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+      <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; padding-right: 11.5rem;">
         <button type="submit" id="gh-update-btn" class="btn btn-primary">Download &amp; Install Latest Release</button>
         <button type="submit" formaction="/settings/restart" class="btn">Restart Ark Service</button>
       </div>
     </form>
+    <div id="gh-update-loader" aria-live="polite" style="display: none; position: absolute; right: 1.15rem; bottom: 1rem; align-items: center; gap: 0.45rem; font-size: 13px; color: var(--color-text-secondary);">
+      <span class="gh-spinner" aria-hidden="true"></span>
+      <span id="gh-update-loader-text">Downloading release...</span>
+    </div>
   </div>
 
   <!-- Local / USB Bundle Update -->
@@ -586,9 +602,32 @@ function applyUSBProfile(includeDocker, includeConfig, ...cats) {
 
 const escapeSettingsHTML = window.arkEscapeHTML;
 
+function setGHLoader(visible, text) {
+  const loader = document.getElementById('gh-update-loader');
+  const lbl = document.getElementById('gh-update-loader-text');
+  if (lbl && text) lbl.textContent = text;
+  if (loader) loader.style.display = visible ? 'inline-flex' : 'none';
+}
+
+(function() {
+  const form = document.getElementById('gh-update-form');
+  const updateBtn = document.getElementById('gh-update-btn');
+  if (!form || !updateBtn) return;
+  form.addEventListener('submit', function(ev) {
+    if (ev.submitter && ev.submitter !== updateBtn) return;
+    setGHLoader(true, 'Downloading release...');
+    const st = document.getElementById('gh-release-status');
+    if (st) st.textContent = 'Downloading and installing the latest release from GitHub...';
+    setTimeout(function() { updateBtn.disabled = true; }, 0);
+  });
+})();
+
 function checkGitHubRelease() {
   const repo = (document.getElementById('github_repo') || {}).value || '';
   const st = document.getElementById('gh-release-status');
+  const checkBtn = document.getElementById('gh-check-btn');
+  if (checkBtn) checkBtn.disabled = true;
+  setGHLoader(true, 'Checking releases...');
   st.textContent = 'Checking github.com/' + repo + '/releases/latest...';
   fetch('/api/update/check?repo=' + encodeURIComponent(repo))
     .then(r => r.json())
@@ -606,6 +645,10 @@ function checkGitHubRelease() {
     })
     .catch(err => {
       st.textContent = 'Release check failed: ' + err.message;
+    })
+    .finally(() => {
+      setGHLoader(false);
+      if (checkBtn) checkBtn.disabled = false;
     });
 }
 toggleCustomUSBPath();
