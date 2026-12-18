@@ -4870,15 +4870,22 @@ func TestNetworkScannerAskSettingsAndFeedUpgrades(t *testing.T) {
 		}
 	}
 
-	// Dedicated /sites/<id> IDE page renders cleanly for host and rejects remote clients
+	// Dedicated /sites/<id> IDE page renders cleanly with offline Ace Editor
 	reqEditor := httptest.NewRequest(http.MethodGet, "/sites/site-camp-info", nil)
 	reqEditor.RemoteAddr = "127.0.0.1:53014"
 	wEditor := httptest.NewRecorder()
 	mux.ServeHTTP(wEditor, reqEditor)
 	editorBody := wEditor.Body.String()
-	for _, want := range []string{`id="se-textarea"`, `id="se-highlight-code"`, `id="se-preview-frame"`, `id="se-port-modal"`, `id="se-findbar"`, `Camp Info`} {
+	for _, want := range []string{`id="se-ace-editor"`, `/static/vendor/ace/ace.js`, `/static/vendor/ace/ext-language_tools.js`, `id="se-preview-frame"`, `id="se-port-modal"`, `Camp Info`} {
 		if wEditor.Code != http.StatusOK || !strings.Contains(editorBody, want) {
 			t.Errorf("expected /sites/site-camp-info to return 200 containing %q (got %d)", want, wEditor.Code)
+		}
+	}
+	for _, asset := range []string{"/static/vendor/ace/ace.js", "/static/vendor/ace/worker-javascript.js", "/static/vendor/ace/mode-html.js"} {
+		wAsset := httptest.NewRecorder()
+		mux.ServeHTTP(wAsset, httptest.NewRequest(http.MethodGet, asset, nil))
+		if wAsset.Code != http.StatusOK || wAsset.Body.Len() == 0 {
+			t.Errorf("expected vendored Ace asset %s to return 200 non-empty, got %d (%d bytes)", asset, wAsset.Code, wAsset.Body.Len())
 		}
 	}
 
