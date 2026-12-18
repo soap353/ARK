@@ -197,24 +197,68 @@
   var rng = makeRNG(fnv1a(clientFingerprint));
   var isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 760;
 
+  function pick(lo, hi) { return lo + (hi - lo) * rng(); }
+  function pickInt(lo, hi) { return Math.floor(pick(lo, hi + 1)); }
+
   var canvas = document.getElementById('nf-canvas');
   var ctx = canvas.getContext('2d');
   var scoreEl = document.getElementById('nf-score');
 
-  // Shared math-generated universe
+  // 100% client-seeded procedural universe (zero hardcoded gameplay constants)
   var baseHue = Math.floor(rng() * 360);
+  var astMinR = isMobile ? pick(13, 19) : pick(17, 24);
   var U = {
     hueA: baseHue,
     hueB: (baseHue + 137.508) % 360, // golden angle
     hueC: (baseHue + 222.492) % 360,
-    starCount: 70 + Math.floor(rng() * 60),
-    nebulaPhase: rng() * Math.PI * 2,
-    nebulaFreq: 0.25 + rng() * 0.4,
-    shipNose: 14 + rng() * 6,
-    shipWingR: 11 + rng() * 6,
-    shipWingAngle: 2.15 + rng() * 0.45,
-    shipNotch: 4 + rng() * 5,
-    coreHarmonic: 3 + Math.floor(rng() * 4),
+    starCount: pickInt(65, 140),
+    nebulaPhase: pick(0, Math.PI * 2),
+    nebulaFreq: pick(0.2, 0.65),
+    nebulaAmp: pick(0.12, 0.24),
+    shipNose: pick(13, 21),
+    shipWingR: pick(10, 18),
+    shipWingAngle: pick(2.1, 2.65),
+    shipNotch: pick(3, 9),
+    coreRadius: pick(10, 15),
+    coreHarmonic: pickInt(3, 8),
+    coreAmp: pick(0.08, 0.22),
+    coreFreq: pick(3.0, 6.0),
+    coreSegs: pickInt(20, 36),
+    topSpeed: pick(700, 960),
+    desktopDrag: pick(0.14, 0.32),
+    mobileDrag: pick(0.18, 0.40),
+    thrustAccel: pick(660, 920),
+    turnRate: pick(4.2, 6.2),
+    aimLerp: pick(15, 24),
+    mobilePull: pick(1650, 2350),
+    bulletSpeed: pick(720, 980),
+    bulletInherit: pick(0.25, 0.45),
+    bulletLife: pick(0.95, 1.45),
+    bulletRadius: pick(2.2, 3.8),
+    bulletCap: pickInt(140, 220),
+    trailLen: pickInt(28, 52),
+    trailLife: pick(0.32, 0.55),
+    initAsteroids: pickInt(3, 6),
+    maxAsteroids: isMobile ? pickInt(10, 15) : pickInt(13, 20),
+    orbTarget: pickInt(2, 4),
+    orbRadius: pick(7, 12),
+    orbSpeed: pick(14, 34),
+    orbScore: pickInt(70, 150),
+    astMinR: astMinR,
+    astSpanR: pick(10, 20),
+    astBaseSpeed: pick(42, 68),
+    astRampSpeed: pick(85, 145),
+    astRampScale: pick(650, 1150),
+    spawnMin: pick(0.45, 0.72),
+    spawnMax: pick(1.6, 2.45),
+    spawnScale: pick(600, 1000),
+    maxSplitGen: pickInt(2, 3),
+    splitCount: pickInt(2, 3),
+    splitRatio: pick(0.52, 0.66),
+    splitSpread: pick(0.35, 0.72),
+    splitBoost: pick(1.12, 1.34),
+    astBaseScore: pickInt(80, 160),
+    invulnTime: pick(1.2, 2.0),
     w: 600,
     h: 400
   };
@@ -229,11 +273,11 @@
   for (var si = 0; si < U.starCount; si++) {
     stars.push({
       nx: rng(), ny: rng(),
-      depth: 0.2 + rng() * 0.8,
-      size: 0.7 + rng() * 1.9,
-      phase: rng() * Math.PI * 2,
-      freq: 0.8 + rng() * 3.0,
-      hueShift: (rng() - 0.5) * 50
+      depth: pick(0.2, 1.0),
+      size: pick(0.7, 2.6),
+      phase: pick(0, Math.PI * 2),
+      freq: pick(0.8, 3.8),
+      hueShift: pick(-25, 25)
     });
   }
 
@@ -312,7 +356,7 @@
   function spawnEdgeAsteroid() {
     var w = U.w, h = U.h;
     var edge = Math.floor(rng() * 4);
-    var radius = isMobile ? (16 + rng() * 14) : (20 + rng() * 20);
+    var radius = U.astMinR + rng() * U.astSpanR;
     var x = 0, y = 0;
     if (edge === 0) { x = rng() * w; y = -radius; }
     else if (edge === 1) { x = w + radius; y = rng() * h; }
@@ -322,19 +366,21 @@
     var tx = player.x + (rng() - 0.5) * w * 0.55;
     var ty = player.y + (rng() - 0.5) * h * 0.55;
     var ang = Math.atan2(ty - y, tx - x);
-    var speed = (48 + 105 * (1 - Math.exp(-score / 900))) * (0.8 + rng() * 0.45);
+    var speed = (U.astBaseSpeed + U.astRampSpeed * (1 - Math.exp(-score / U.astRampScale))) * pick(0.8, 1.25);
     asteroids.push(makeAsteroid(x, y, radius, Math.cos(ang) * speed, Math.sin(ang) * speed, 1));
   }
 
   function spawnOrb() {
-    var pad = 42;
+    var pad = U.orbRadius * 4;
     var x = pad + rng() * Math.max(40, U.w - pad * 2);
     var y = pad + rng() * Math.max(40, U.h - pad * 2);
+    var a = rng() * Math.PI * 2;
+    var sp = pick(U.orbSpeed * 0.5, U.orbSpeed);
     orbs.push({
-      x: x, y: y, r: 9,
+      x: x, y: y, r: U.orbRadius,
       phase: rng() * Math.PI * 2,
-      vx: (rng() - 0.5) * 18,
-      vy: (rng() - 0.5) * 18
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp
     });
   }
 
@@ -364,27 +410,25 @@
   }
 
   function fireBullet() {
-    var speed = 780;
     bullets.push({
       x: (player.x + Math.cos(player.angle) * U.shipNose + U.w) % U.w,
       y: (player.y + Math.sin(player.angle) * U.shipNose + U.h) % U.h,
-      vx: Math.cos(player.angle) * speed + player.vx * 0.35,
-      vy: Math.sin(player.angle) * speed + player.vy * 0.35,
-      life: 1.15
+      vx: Math.cos(player.angle) * U.bulletSpeed + player.vx * U.bulletInherit,
+      vy: Math.sin(player.angle) * U.bulletSpeed + player.vy * U.bulletInherit,
+      life: U.bulletLife
     });
-    if (bullets.length > 180) bullets.shift();
+    if (bullets.length > U.bulletCap) bullets.shift();
   }
 
   // Seed initial entities immediately so there's no start screen
-  for (var initA = 0; initA < 4; initA++) spawnEdgeAsteroid();
+  for (var initA = 0; initA < U.initAsteroids; initA++) spawnEdgeAsteroid();
   if (isMobile) {
-    spawnOrb();
-    spawnOrb();
+    for (var initO = 0; initO < U.orbTarget; initO++) spawnOrb();
   }
 
   function step(dt) {
     var w = U.w, h = U.h;
-    var topSpeed = 760;
+    var topSpeed = U.topSpeed;
     time += dt;
     if (shake > 0) shake *= Math.exp(-10 * dt);
     if (shake < 0.05) shake = 0;
@@ -396,12 +440,12 @@
         var d = wrappedDelta(player.x, player.y, pointer.x, pointer.y, w, h);
         var dist = Math.hypot(d[0], d[1]);
         if (dist > 2) {
-          var pull = Math.min(1850, dist * 16);
+          var pull = Math.min(U.mobilePull, dist * 16);
           player.vx += (d[0] / dist) * pull * dt;
           player.vy += (d[1] / dist) * pull * dt;
         }
       }
-      var mDrag = Math.exp(-0.35 * dt);
+      var mDrag = Math.exp(-U.mobileDrag * dt);
       player.vx *= mDrag;
       player.vy *= mDrag;
       var mSpd = Math.hypot(player.vx, player.vy);
@@ -412,38 +456,39 @@
       player.x = (player.x + player.vx * dt + w) % w;
       player.y = (player.y + player.vy * dt + h) % h;
 
-      trail.push({ x: player.x, y: player.y, life: 0.4 });
-      if (trail.length > 40) trail.shift();
+      trail.push({ x: player.x, y: player.y, life: U.trailLife });
+      if (trail.length > U.trailLen) trail.shift();
       for (var ti = trail.length - 1; ti >= 0; ti--) {
         trail[ti].life -= dt;
         if (trail[ti].life <= 0) trail.splice(ti, 1);
       }
 
       // Energy orbs
-      while (orbs.length < 2) spawnOrb();
+      while (orbs.length < U.orbTarget) spawnOrb();
       for (var oi = orbs.length - 1; oi >= 0; oi--) {
         var ob = orbs[oi];
         ob.x = (ob.x + ob.vx * dt + w) % w;
         ob.y = (ob.y + ob.vy * dt + h) % h;
         var od = wrappedDelta(player.x, player.y, ob.x, ob.y, w, h);
-        if (od[0] * od[0] + od[1] * od[1] <= 26 * 26) {
+        var collectR = U.coreRadius + ob.r + 4;
+        if (od[0] * od[0] + od[1] * od[1] <= collectR * collectR) {
           orbs.splice(oi, 1);
-          setScore(score + 100);
+          setScore(score + U.orbScore);
           burst(ob.x, ob.y, U.hueB, 14, 150);
         }
       }
     } else {
       // Desktop: Smooth low-friction Beacon Defender with zero-cooldown firing
-      if (keys['ArrowLeft'] || keys['KeyA']) player.angle -= 4.8 * dt;
-      if (keys['ArrowRight'] || keys['KeyD']) player.angle += 4.8 * dt;
+      if (keys['ArrowLeft'] || keys['KeyA']) player.angle -= U.turnRate * dt;
+      if (keys['ArrowRight'] || keys['KeyD']) player.angle += U.turnRate * dt;
       if (pointer.active) {
         var targetAng = Math.atan2(pointer.y - player.y, pointer.x - player.x);
         var diff = Math.atan2(Math.sin(targetAng - player.angle), Math.cos(targetAng - player.angle));
-        player.angle += diff * (1 - Math.exp(-18 * dt));
+        player.angle += diff * (1 - Math.exp(-U.aimLerp * dt));
       }
       if (keys['ArrowUp'] || keys['KeyW']) {
-        player.vx += Math.cos(player.angle) * 720 * dt;
-        player.vy += Math.sin(player.angle) * 720 * dt;
+        player.vx += Math.cos(player.angle) * U.thrustAccel * dt;
+        player.vy += Math.sin(player.angle) * U.thrustAccel * dt;
         if (rng() < 0.75) {
           var backA = player.angle + Math.PI + (rng() - 0.5) * 0.45;
           particles.push({
@@ -457,7 +502,7 @@
       }
       if (keys['Space'] || pointer.down) fireBullet();
 
-      var drag = Math.exp(-0.28 * dt);
+      var drag = Math.exp(-U.desktopDrag * dt);
       player.vx *= drag;
       player.vy *= drag;
       var spd = Math.hypot(player.vx, player.vy);
@@ -470,9 +515,9 @@
     }
 
     // Continuous mathematical spawn curve
-    var spawnInterval = Math.max(0.55, 2.1 - 1.45 * (1 - Math.exp(-score / 750)));
+    var spawnInterval = Math.max(U.spawnMin, U.spawnMax - (U.spawnMax - U.spawnMin) * (1 - Math.exp(-score / U.spawnScale)));
     spawnAcc += dt;
-    if (spawnAcc >= spawnInterval && asteroids.length < (isMobile ? 12 : 16)) {
+    if (spawnAcc >= spawnInterval && asteroids.length < U.maxAsteroids) {
       spawnAcc = 0;
       spawnEdgeAsteroid();
     }
@@ -508,15 +553,16 @@
         }
         if (hit) {
           asteroids.splice(ai, 1);
-          setScore(score + Math.round(120 / a.gen));
+          setScore(score + Math.round(U.astBaseScore / a.gen));
           burst(a.x, a.y, a.hue, 12, 145);
           shake = Math.min(8, shake + 2.0);
-          if (a.gen < 3 && a.r > 13) {
+          if (a.gen < U.maxSplitGen && a.r * U.splitRatio > 8) {
             var splitAng = Math.atan2(a.vy, a.vx);
-            for (var s = -1; s <= 1; s += 2) {
-              var na = splitAng + s * (0.45 + rng() * 0.4);
-              var nsp = Math.hypot(a.vx, a.vy) * 1.22;
-              asteroids.push(makeAsteroid(a.x, a.y, a.r * 0.6, Math.cos(na) * nsp, Math.sin(na) * nsp, a.gen + 1));
+            for (var s = 0; s < U.splitCount; s++) {
+              var offset = ((s / Math.max(1, U.splitCount - 1)) - 0.5) * 2 * U.splitSpread + (rng() - 0.5) * 0.25;
+              var na = splitAng + offset;
+              var nsp = Math.hypot(a.vx, a.vy) * U.splitBoost;
+              asteroids.push(makeAsteroid(a.x, a.y, a.r * U.splitRatio, Math.cos(na) * nsp, Math.sin(na) * nsp, a.gen + 1));
             }
           }
           continue;
@@ -525,9 +571,9 @@
 
       if (player.invuln <= 0) {
         var sd = wrappedDelta(player.x, player.y, a.x, a.y, w, h);
-        var hitR = a.r + 10;
+        var hitR = a.r + (isMobile ? U.coreRadius * 0.85 : 10);
         if (sd[0] * sd[0] + sd[1] * sd[1] <= hitR * hitR) {
-          player.invuln = 1.6;
+          player.invuln = U.invulnTime;
           shake = 9;
           burst(player.x, player.y, U.hueB, 18, 175);
           setScore(0);
@@ -560,8 +606,8 @@
 
     // Mathematical nebula backdrop
     var neb = ctx.createRadialGradient(
-      w * (0.5 + 0.18 * Math.cos(time * U.nebulaFreq + U.nebulaPhase)),
-      h * (0.5 + 0.18 * Math.sin(time * U.nebulaFreq)),
+      w * (0.5 + U.nebulaAmp * Math.cos(time * U.nebulaFreq + U.nebulaPhase)),
+      h * (0.5 + U.nebulaAmp * Math.sin(time * U.nebulaFreq)),
       20, w * 0.5, h * 0.5, Math.max(w, h) * 0.75
     );
     neb.addColorStop(0, 'hsla(' + U.hueA + ', 55%, 16%, 0.96)');
@@ -649,7 +695,7 @@
     for (var bi = 0; bi < bullets.length; bi++) {
       var bl = bullets[bi];
       ctx.beginPath();
-      ctx.arc(bl.x, bl.y, 2.8, 0, Math.PI * 2);
+      ctx.arc(bl.x, bl.y, U.bulletRadius, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -669,10 +715,9 @@
         ctx.translate(player.x + pOffs[pk][0], player.y + pOffs[pk][1]);
         if (isMobile) {
           ctx.beginPath();
-          var segs = 28;
-          for (var k = 0; k <= segs; k++) {
-            var th = (k / segs) * Math.PI * 2;
-            var r = 12 * (1 + 0.14 * Math.sin(U.coreHarmonic * th + time * 4));
+          for (var k = 0; k <= U.coreSegs; k++) {
+            var th = (k / U.coreSegs) * Math.PI * 2;
+            var r = U.coreRadius * (1 + U.coreAmp * Math.sin(U.coreHarmonic * th + time * U.coreFreq));
             var cx = Math.cos(th) * r, cy = Math.sin(th) * r;
             if (k === 0) ctx.moveTo(cx, cy);
             else ctx.lineTo(cx, cy);
