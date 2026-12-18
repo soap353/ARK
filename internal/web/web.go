@@ -90,6 +90,7 @@ type AppView struct {
 	Description string
 	Image       string
 	Port        int
+	HostPort    int
 	Status      string // "not_installed", "running", "stopped", "error"
 	ProxyMode   string
 	OpenURL     string
@@ -347,7 +348,6 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 		"kiwix.html",
 		"get_content.html",
 		"field_guide.html",
-		"apps.html",
 		"ask.html",
 		"system.html",
 		"settings.html",
@@ -370,6 +370,11 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 			return nil, fmt.Errorf("failed to parse template layout with %s: %w", page, err)
 		}
 		tmplMap[page] = tmpl
+	}
+	if siteEditorTmpl, err := template.New("site_editor.html").Funcs(funcMap).ParseFS(embeddedFiles, "templates/site_editor.html"); err != nil {
+		return nil, fmt.Errorf("failed to parse site_editor.html: %w", err)
+	} else {
+		tmplMap["site_editor.html"] = siteEditorTmpl
 	}
 
 	if db != nil {
@@ -484,7 +489,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/kiwix", s.handleKiwixCatalogPage)
 	mux.HandleFunc("/get-content", s.handleGetContent)
 	mux.HandleFunc("/field-guide", s.handleFieldGuidePage)
-	mux.HandleFunc("/apps", s.handleApps)
+	mux.HandleFunc("/sites/", s.localOnly(s.handleSiteEditorPage))
 	mux.HandleFunc("/ask", s.handleAsk)
 	mux.HandleFunc("/jobs", s.localOnly(s.handleJobsRedirect))
 	mux.HandleFunc("/system", s.localOnly(s.handleSystem))
@@ -540,11 +545,13 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/apps/uninstall", s.localOnly(s.handleAPIAppUninstall))
 	mux.HandleFunc("/api/apps/custom", s.localOnly(s.handleAPICustomAppSave))
 	mux.HandleFunc("/api/apps/update", s.localOnly(s.handleAPIAppUpdateImage))
+	mux.HandleFunc("/api/apps/port", s.localOnly(s.handleAPIAppChangePort))
 	mux.HandleFunc("/api/sites/create", s.localOnly(s.handleAPISiteCreate))
 	mux.HandleFunc("/api/sites/files", s.localOnly(s.handleAPISiteFiles))
 	mux.HandleFunc("/api/sites/file", s.localOnly(s.handleAPISiteFile))
 	mux.HandleFunc("/api/sites/upload", s.localOnly(s.handleAPISiteUpload))
 	mux.HandleFunc("/api/sites/delete-file", s.localOnly(s.handleAPISiteDeleteFile))
+	mux.HandleFunc("/api/sites/rename-file", s.localOnly(s.handleAPISiteRenameFile))
 	mux.HandleFunc("/api/sites/settings", s.localOnly(s.handleAPISiteSettings))
 	mux.HandleFunc("/api/sites/delete", s.localOnly(s.handleAPISiteDelete))
 	mux.HandleFunc("/api/system/sse", s.localOnly(system.NewSSEFeed(s.dataDir).ServeHTTP))
@@ -768,23 +775,6 @@ func (s *Server) runtimeStatus(ctx context.Context) (online bool, label string, 
 		return true, rt + " Online", false
 	}
 	return false, "Native Mode", docker.CanInstallPodmanRuntime()
-}
-
-func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
-	installedApps, availableApps := s.fetchApps()
-	online, label, canInstall := s.runtimeStatus(r.Context())
-	data := PageData{
-		Title:             "Apps",
-		ActiveNav:         "apps",
-		InstalledApps:     installedApps,
-		AvailableApps:     availableApps,
-		DockerOnline:      online,
-		RuntimeLabel:      label,
-		CanInstallRuntime: canInstall,
-		FlashMsg:          strings.TrimSpace(r.URL.Query().Get("msg")),
-		FlashErr:          strings.TrimSpace(r.URL.Query().Get("err")),
-	}
-	s.render(w, r, "apps.html", data)
 }
 
 func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
@@ -1389,7 +1379,7 @@ func (s *Server) handleAPIAppInstall(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	http.Redirect(w, r, "/apps", http.StatusSeeOther)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (s *Server) startAppContainer(ctx context.Context, appID string) error {
@@ -1454,6 +1444,10 @@ func (s *Server) appsToRestore() []string {
 	return nil
 }
 
+func wantsJSON(r *http.Request) bool {
+	return strings.Contains(r.Header.Get("Accept"), "application/json") || r.URL.Query().Get("ajax") == "1"
+}
+
 func (s *Server) handleAPIAppStart(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
@@ -1462,7 +1456,7 @@ func (s *Server) handleAPIAppStart(w http.ResponseWriter, r *http.Request) {
 	appID := strings.TrimSpace(r.FormValue("id"))
 	redirect := r.FormValue("redirect")
 	if redirect == "" {
-		redirect = "/apps"
+		redirect = "/"
 	} else {
 		redirect = sanitizeLocalRedirect(redirect)
 	}
@@ -1473,6 +1467,10 @@ func (s *Server) handleAPIAppStart(w http.ResponseWriter, r *http.Request) {
 			log.Printf("[Ark] Failed to start app %s: %v", appID, err)
 			if s.db != nil {
 				_, _ = s.db.Exec("UPDATE app_states SET status = 'stopped', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?", appID)
+			}
+			if wantsJSON(r) {
+				writeJSONError(w, http.StatusInternalServerError, err.Error())
+				return
 			}
 			sep := "?"
 			if strings.Contains(redirect, "?") {
@@ -1485,6 +1483,18 @@ func (s *Server) handleAPIAppStart(w http.ResponseWriter, r *http.Request) {
 			_, _ = s.db.Exec("UPDATE app_states SET status = 'running', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?", appID)
 		}
 	}
+	if wantsJSON(r) {
+		openURL := ""
+		hostPort := 0
+		if m, err := s.loadAnyManifest(appID); err == nil {
+			if s.db != nil {
+				_ = s.db.QueryRow(`SELECT COALESCE(port, 0) FROM app_states WHERE id = ?`, appID).Scan(&hostPort)
+			}
+			openURL = resolveAppOpenURL(m, hostPort, "running")
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": appID, "status": "running", "host_port": hostPort, "open_url": openURL})
+		return
+	}
 	http.Redirect(w, r, redirect, http.StatusSeeOther)
 }
 
@@ -1496,12 +1506,16 @@ func (s *Server) handleAPIAppStop(w http.ResponseWriter, r *http.Request) {
 	appID := strings.TrimSpace(r.FormValue("id"))
 	redirect := r.FormValue("redirect")
 	if redirect == "" {
-		redirect = "/apps"
+		redirect = "/"
 	} else {
 		redirect = sanitizeLocalRedirect(redirect)
 	}
 	if appID != "" {
 		if m, err := s.loadAnyManifest(appID); err == nil && strings.HasPrefix(m.Image, "native/") {
+			if wantsJSON(r) {
+				writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": appID, "status": "running"})
+				return
+			}
 			http.Redirect(w, r, redirect, http.StatusSeeOther)
 			return
 		}
@@ -1510,6 +1524,10 @@ func (s *Server) handleAPIAppStop(w http.ResponseWriter, r *http.Request) {
 		if s.docker != nil && s.docker.IsAvailable(stopCtx) {
 			if err := s.docker.Stop(stopCtx, appID, 5); err != nil {
 				log.Printf("[Ark] Failed to stop container %s: %v", appID, err)
+				if wantsJSON(r) {
+					writeJSONError(w, http.StatusInternalServerError, "Failed to stop "+appID+": "+err.Error())
+					return
+				}
 				sep := "?"
 				if strings.Contains(redirect, "?") {
 					sep = "&"
@@ -1525,6 +1543,10 @@ func (s *Server) handleAPIAppStop(w http.ResponseWriter, r *http.Request) {
 			_, _ = s.db.Exec("UPDATE app_states SET status = 'stopped', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?", appID)
 		}
 	}
+	if wantsJSON(r) {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": appID, "status": "stopped"})
+		return
+	}
 	http.Redirect(w, r, redirect, http.StatusSeeOther)
 }
 
@@ -1533,7 +1555,7 @@ func (s *Server) handleAPIAppUninstall(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	appID := r.FormValue("id")
+	appID := strings.TrimSpace(r.FormValue("id"))
 	if appID != "" {
 		if s.docker != nil && s.docker.IsAvailable(r.Context()) {
 			_ = s.docker.Remove(r.Context(), appID, true)
@@ -1548,7 +1570,11 @@ func (s *Server) handleAPIAppUninstall(w http.ResponseWriter, r *http.Request) {
 			_ = apps.DeleteCustomManifest(s.dataDir, appID)
 		}
 	}
-	http.Redirect(w, r, "/apps", http.StatusSeeOther)
+	if wantsJSON(r) {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": appID})
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (s *Server) fetchApps() ([]AppView, []AppView) {
@@ -1565,19 +1591,20 @@ func (s *Server) fetchApps() ([]AppView, []AppView) {
 	}
 
 	type appStateRow struct {
-		status   string
-		hostPort int
+		status    string
+		hostPort  int
+		proxyMode string
 	}
 	installedMap := make(map[string]appStateRow)
 	if s.db != nil {
-		rows, err := s.db.Query(`SELECT id, status, COALESCE(port, 0) FROM app_states`)
+		rows, err := s.db.Query(`SELECT id, status, COALESCE(port, 0), COALESCE(proxy_mode, '') FROM app_states`)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var id, status string
+				var id, status, proxyMode string
 				var hostPort int
-				if err := rows.Scan(&id, &status, &hostPort); err == nil {
-					installedMap[id] = appStateRow{status: status, hostPort: hostPort}
+				if err := rows.Scan(&id, &status, &hostPort, &proxyMode); err == nil {
+					installedMap[id] = appStateRow{status: status, hostPort: hostPort, proxyMode: proxyMode}
 				}
 			}
 		}
@@ -1612,6 +1639,16 @@ func (s *Server) fetchApps() ([]AppView, []AppView) {
 		state, found := installedMap[m.ID]
 		effectiveStatus := state.status
 		effectivePort := state.hostPort
+		if effectivePort <= 0 && m.HostPort > 0 {
+			effectivePort = m.HostPort
+		}
+		effectiveManifest := *m
+		if state.proxyMode == "port" || state.proxyMode == "path" {
+			effectiveManifest.Proxy = state.proxyMode
+		}
+		if effectivePort > 0 && effectiveManifest.Proxy == "port" {
+			effectiveManifest.HostPort = effectivePort
+		}
 		if found && liveChecked {
 			if c, ok := liveMap[m.ID]; ok && c.Status == "running" {
 				effectiveStatus = "running"
@@ -1648,9 +1685,10 @@ func (s *Server) fetchApps() ([]AppView, []AppView) {
 			Description: m.Description,
 			Image:       m.Image,
 			Port:        m.Port,
+			HostPort:    effectivePort,
 			Status:      "not_installed",
-			ProxyMode:   m.Proxy,
-			OpenURL:     resolveAppOpenURL(m, effectivePort, effectiveStatus),
+			ProxyMode:   effectiveManifest.Proxy,
+			OpenURL:     resolveAppOpenURL(&effectiveManifest, effectivePort, effectiveStatus),
 			IsCustom:    customSet[m.ID],
 		}
 
@@ -1672,8 +1710,8 @@ func (s *Server) fetchApps() ([]AppView, []AppView) {
 }
 
 // resolveAppOpenURL returns the URL to open an app.
-// Stopped or uninstalled container apps always route through /a/<id>/ so Ark shows its
-// "App Not Active" status page instead of the browser's connection-refused / 404 error.
+// Port-proxied apps link directly to their host port (so stopped apps hit the browser's
+// native site-not-found page), while path-proxied apps route through /a/<id>/.
 func resolveAppOpenURL(m *apps.AppManifest, hostPort int, status string) string {
 	if m.OpenURL != "" {
 		return m.OpenURL
@@ -1685,11 +1723,11 @@ func resolveAppOpenURL(m *apps.AppManifest, hostPort int, status string) string 
 	if !strings.HasPrefix(suffix, "/") {
 		suffix = "/" + suffix
 	}
-	if status != "running" {
-		return fmt.Sprintf("/a/%s/", m.ID)
-	}
-	if m.Proxy == "port" {
+	if m.Proxy == "port" || m.HostPort > 0 {
 		p := hostPort
+		if p <= 0 {
+			p = m.HostPort
+		}
 		if p <= 0 {
 			p = m.Port
 		}

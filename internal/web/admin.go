@@ -916,28 +916,43 @@ func (s *Server) handleAPIStorageCheckSpace(w http.ResponseWriter, r *http.Reque
 }
 
 // ---------------------------------------------------------------------------
-// Custom Docker Apps & Manifest Lookup (/apps)
+// Custom Docker Apps, Manifest Lookup & Port Configuration
 // ---------------------------------------------------------------------------
 
 func (s *Server) loadAnyManifest(appID string) (*apps.AppManifest, error) {
+	var m *apps.AppManifest
+	var err error
 	catDir := findCatalogDir()
-	if m, err := apps.LoadManifest(filepath.Join(catDir, appID, "app.yaml")); err == nil {
-		return m, nil
+	if loaded, lerr := apps.LoadManifest(filepath.Join(catDir, appID, "app.yaml")); lerr == nil {
+		m = loaded
+	} else if loaded, lerr := apps.LoadManifestFS(catalog.FS, appID+"/app.yaml"); lerr == nil {
+		m = loaded
+	} else {
+		m, err = apps.LoadCustomManifest(s.dataDir, appID)
+		if err != nil {
+			return nil, err
+		}
 	}
-	if m, err := apps.LoadManifestFS(catalog.FS, appID+"/app.yaml"); err == nil {
-		return m, nil
+	if s.db != nil {
+		var savedPort int
+		var savedProxy string
+		if qerr := s.db.QueryRow(`SELECT COALESCE(port, 0), COALESCE(proxy_mode, '') FROM app_states WHERE id = ?`, appID).Scan(&savedPort, &savedProxy); qerr == nil {
+			if savedProxy == "port" || savedProxy == "path" {
+				m.Proxy = savedProxy
+			}
+			if savedPort > 0 && m.Proxy == "port" {
+				m.HostPort = savedPort
+			}
+		}
 	}
-	return apps.LoadCustomManifest(s.dataDir, appID)
+	return m, nil
 }
 
 func (s *Server) handleAPICustomAppSave(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
-	redirectBase := "/apps"
-	if strings.TrimSpace(r.FormValue("redirect")) == "/" {
-		redirectBase = "/"
-	}
+	redirectBase := "/"
 	name := strings.TrimSpace(r.FormValue("name"))
 	image := strings.TrimSpace(r.FormValue("image"))
 	portStr := strings.TrimSpace(r.FormValue("port"))
@@ -1012,15 +1027,15 @@ func (s *Server) handleAPIAppUpdateImage(w http.ResponseWriter, r *http.Request)
 	appID := strings.TrimSpace(r.FormValue("id"))
 	m, err := s.loadAnyManifest(appID)
 	if err != nil {
-		redirectWithQuery(w, r, "/apps", "err", "App not found: "+appID)
+		redirectWithQuery(w, r, "/", "err", "App not found: "+appID)
 		return
 	}
 	if strings.HasPrefix(m.Image, "native/") {
-		redirectWithQuery(w, r, "/apps", "msg", m.Name+" is a built-in native feature and updates with Ark.")
+		redirectWithQuery(w, r, "/", "msg", m.Name+" is a built-in native feature and updates with Ark.")
 		return
 	}
 	if s.docker == nil || !s.docker.IsAvailable(r.Context()) {
-		redirectWithQuery(w, r, "/apps", "err", "Docker/Podman engine unavailable")
+		redirectWithQuery(w, r, "/", "err", "Docker/Podman engine unavailable")
 		return
 	}
 	ctx := r.Context()
@@ -1030,18 +1045,154 @@ func (s *Server) handleAPIAppUpdateImage(w http.ResponseWriter, r *http.Request)
 	}
 	if !strings.HasPrefix(m.Image, "ark/") {
 		if err := s.docker.Pull(ctx, m.Image); err != nil {
-			redirectWithQuery(w, r, "/apps", "err", "Pull failed for "+m.Image+": "+err.Error())
+			redirectWithQuery(w, r, "/", "err", "Pull failed for "+m.Image+": "+err.Error())
 			return
 		}
 	}
 	_ = s.docker.Remove(ctx, appID, true)
 	if wasRunning {
 		if err := s.startAppContainer(ctx, appID); err != nil {
-			redirectWithQuery(w, r, "/apps", "err", "Restart after pull failed: "+err.Error())
+			redirectWithQuery(w, r, "/", "err", "Restart after pull failed: "+err.Error())
 			return
 		}
 	} else if s.db != nil {
 		_, _ = s.db.Exec(`UPDATE app_states SET status = 'stopped', auto_start = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, appID)
 	}
-	redirectWithQuery(w, r, "/apps", "msg", "Updated "+m.Name+" to latest "+m.Image)
+	redirectWithQuery(w, r, "/", "msg", "Updated "+m.Name+" to latest "+m.Image)
+}
+
+func (s *Server) arkListenPort() int {
+	if s.db != nil {
+		var raw string
+		if err := s.db.QueryRow(`SELECT value FROM settings WHERE key = 'port'`).Scan(&raw); err == nil {
+			if p, perr := strconv.Atoi(strings.TrimSpace(raw)); perr == nil && p > 0 && p <= 65535 {
+				return p
+			}
+		}
+	}
+	return 8080
+}
+
+func (s *Server) handleAPIAppChangePort(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	var appID string
+	var newPort int
+	if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
+		var body struct {
+			ID   string `json:"id"`
+			Port int    `json:"port"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid JSON payload")
+			return
+		}
+		appID = strings.TrimSpace(body.ID)
+		newPort = body.Port
+	} else {
+		appID = strings.TrimSpace(r.FormValue("id"))
+		pStr := strings.TrimSpace(r.FormValue("port"))
+		if pStr != "" {
+			p, err := strconv.Atoi(pStr)
+			if err != nil {
+				writeJSONError(w, http.StatusBadRequest, "Port must be a number (0 for auto, or 1024-65535).")
+				return
+			}
+			newPort = p
+		}
+	}
+	if appID == "" {
+		writeJSONError(w, http.StatusBadRequest, "app id is required")
+		return
+	}
+	m, err := s.loadAnyManifest(appID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "App not found: "+appID)
+		return
+	}
+	if strings.HasPrefix(m.Image, "native/") {
+		writeJSONError(w, http.StatusBadRequest, "Built-in native features share Ark's port and cannot be reassigned.")
+		return
+	}
+	if newPort != 0 && (newPort < 1024 || newPort > 65535) {
+		writeJSONError(w, http.StatusBadRequest, "Port must be 0 (Auto / Path Proxy) or between 1024 and 65535.")
+		return
+	}
+	if newPort > 0 && newPort == s.arkListenPort() {
+		writeJSONError(w, http.StatusConflict, fmt.Sprintf("Port %d is used by Ark itself. Choose another port.", newPort))
+		return
+	}
+	if newPort > 0 && s.db != nil {
+		var conflictID, conflictName string
+		if qerr := s.db.QueryRow(`SELECT id, COALESCE(name, id) FROM app_states WHERE port = ? AND id != ? AND proxy_mode = 'port' LIMIT 1`, newPort, appID).Scan(&conflictID, &conflictName); qerr == nil && conflictID != "" {
+			writeJSONError(w, http.StatusConflict, fmt.Sprintf("Port %d is already assigned to %s.", newPort, conflictName))
+			return
+		}
+	}
+
+	newProxy := "path"
+	if newPort > 0 {
+		newProxy = "port"
+	}
+
+	// Persist to custom manifest if one exists (hosted websites & custom Docker images).
+	if cm, cerr := apps.LoadCustomManifest(s.dataDir, appID); cerr == nil && cm != nil {
+		cm.HostPort = newPort
+		cm.Proxy = newProxy
+		if serr := apps.SaveCustomManifest(s.dataDir, cm); serr != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Failed to save manifest: "+serr.Error())
+			return
+		}
+	}
+
+	wasRunning := false
+	if s.db != nil {
+		var st string
+		if qerr := s.db.QueryRow(`SELECT COALESCE(status, 'stopped') FROM app_states WHERE id = ?`, appID).Scan(&st); qerr == nil {
+			wasRunning = strings.EqualFold(st, "running")
+		}
+		_, _ = s.db.Exec(`UPDATE app_states SET port = ?, proxy_mode = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, newPort, newProxy, appID)
+	}
+
+	ctx := r.Context()
+	if s.docker != nil && s.docker.IsAvailable(ctx) {
+		if existing, ferr := s.docker.FindContainerByAppID(ctx, appID); ferr == nil && existing != nil {
+			if strings.EqualFold(existing.State, "running") {
+				wasRunning = true
+			}
+			// Remove existing container so EnsureRunning recreates it with the new port binding.
+			_ = s.docker.Remove(ctx, appID, true)
+		}
+		if s.proxy != nil {
+			s.proxy.Unregister(appID)
+		}
+		if wasRunning {
+			startCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			if serr := s.startAppContainer(startCtx, appID); serr != nil {
+				if s.db != nil {
+					_, _ = s.db.Exec(`UPDATE app_states SET status = 'stopped', updated_at = CURRENT_TIMESTAMP WHERE id = ?`, appID)
+				}
+				writeJSONError(w, http.StatusInternalServerError, "Port saved, but container restart failed: "+serr.Error())
+				return
+			}
+		}
+	}
+
+	m.HostPort = newPort
+	m.Proxy = newProxy
+	effectiveStatus := "stopped"
+	if wasRunning {
+		effectiveStatus = "running"
+	}
+	openURL := resolveAppOpenURL(m, newPort, effectiveStatus)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"id":         appID,
+		"port":       newPort,
+		"proxy_mode": newProxy,
+		"status":     effectiveStatus,
+		"open_url":   openURL,
+	})
 }

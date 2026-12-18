@@ -455,7 +455,14 @@ func (c *Client) EnsureRunning(ctx context.Context, app *apps.AppManifest, dataD
 	containerPort := nat.Port(fmt.Sprintf("%d/tcp", app.Port))
 	portBindings := nat.PortMap{}
 
-	if app.Proxy == "port" {
+	if app.HostPort > 0 {
+		portBindings[containerPort] = []nat.PortBinding{
+			{
+				HostIP:   "0.0.0.0",
+				HostPort: strconv.Itoa(app.HostPort),
+			},
+		}
+	} else if app.Proxy == "port" {
 		// Avoid colliding with Ark's default port 8080 by assigning an ephemeral host port when container port is 8080.
 		hostPort := strconv.Itoa(app.Port)
 		if app.Port == 8080 {

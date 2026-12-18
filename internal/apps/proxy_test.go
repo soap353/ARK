@@ -106,7 +106,7 @@ func TestProxyManager_InjectsArkNavbar(t *testing.T) {
 	rec := httptest.NewRecorder()
 	pm.ServeHTTP(rec, req)
 	body := rec.Body.String()
-	if !strings.Contains(body, `id="ark-proxy-nav"`) || !strings.Contains(body, `href="/"`) || !strings.Contains(body, `href="/apps"`) {
-		t.Fatalf("expected shared Ark navigation bar injected into HTML response, got %q", body)
+	if !strings.Contains(body, `id="ark-proxy-nav"`) || !strings.Contains(body, `href="/"`) || strings.Contains(body, `href="/apps"`) {
+		t.Fatalf("expected shared Ark navigation bar (without /apps) injected into HTML response, got %q", body)
 	}
 }

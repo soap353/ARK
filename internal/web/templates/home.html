@@ -121,13 +121,13 @@
 
   <div class="app-grid">
     {{ range .InstalledApps }}
-    <a href="{{ .OpenURL }}" {{ if ne .ProxyMode "native" }}target="_blank" rel="noopener noreferrer"{{ end }} class="app-tile" data-app-id="{{ .ID }}" data-app-name="{{ .Name }}" data-app-status="{{ .Status }}" data-proxy="{{ .ProxyMode }}" data-open="{{ .OpenURL }}" aria-label="Open {{ .Name }}">
+    <a href="{{ .OpenURL }}" {{ if ne .ProxyMode "native" }}target="_blank" rel="noopener noreferrer"{{ end }} class="app-tile" data-app-id="{{ .ID }}" data-app-name="{{ .Name }}" data-app-status="{{ .Status }}" data-proxy="{{ .ProxyMode }}" data-port="{{ .Port }}" data-host-port="{{ .HostPort }}" data-open="{{ .OpenURL }}" data-custom="{{ if .IsCustom }}1{{ else }}0{{ end }}" aria-label="Open {{ .Name }}">
       <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
         {{ appIcon .ID }}
         {{ if eq .ProxyMode "native" }}
         <span class="badge badge-success" style="font-size: 11px;">Built-in</span>
         {{ else }}
-        <span class="badge {{ if eq .Status "running" }}badge-success{{ end }}" style="font-size: 11px; text-transform: capitalize;">{{ .Status }}</span>
+        <span class="badge app-status-badge {{ if eq .Status "running" }}badge-success{{ end }}" style="font-size: 11px; text-transform: capitalize;">{{ .Status }}</span>
         {{ end }}
       </div>
       <div>
@@ -291,31 +291,113 @@
   {{ end }}
 
   {{ if .InstalledApps }}
-  <!-- Right-click Context Menu for Home App Tiles -->
-  <div id="home-app-menu" class="context-menu" role="menu" aria-label="App actions">
+  <!-- Right-click Context Menu for Home App / Website Tiles -->
+  <div id="home-app-menu" class="context-menu" role="menu" aria-label="App actions" style="min-width: 205px;">
     <a id="app-ctx-open" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">Open App</a>
-    <a id="app-ctx-edit-site" href="#" role="menuitem" style="display:none;">Edit Website Files</a>
-    <button type="button" id="app-ctx-start" role="menuitem">Start App</button>
-    <button type="button" id="app-ctx-stop" class="ctx-danger" role="menuitem">Stop App</button>
+    <a id="app-ctx-edit-site" href="#" role="menuitem" style="display:none;">Edit Website</a>
+    <button type="button" id="app-ctx-start" role="menuitem">Start</button>
+    <button type="button" id="app-ctx-restart" role="menuitem" style="display:none;">Restart</button>
+    <button type="button" id="app-ctx-stop" class="ctx-danger" role="menuitem">Stop</button>
+    <button type="button" id="app-ctx-port" role="menuitem">Change Port&hellip;</button>
+    <button type="button" id="app-ctx-copy-url" role="menuitem">Copy LAN URL</button>
+    <button type="button" id="app-ctx-delete" class="ctx-danger" role="menuitem">Uninstall App</button>
   </div>
-  <form id="home-app-action-form" method="POST" style="display: none;">
-    <input type="hidden" id="home-app-action-id" name="id" value="">
-    <input type="hidden" name="redirect" value="/">
-  </form>
+
+  <!-- Change Port Modal -->
+  <dialog id="change-port-modal" class="app-modal" aria-labelledby="change-port-title" style="max-width: 440px;">
+    <div style="padding: 1.35rem 1.5rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem;">
+        <h3 id="change-port-title" style="margin: 0;">Change Port</h3>
+        <button type="button" class="btn" id="change-port-close" style="min-height: 32px; padding: 0.15rem 0.65rem;">&times;</button>
+      </div>
+      <p id="change-port-subtitle" class="secondary-text" style="font-size: 13px; margin: 0 0 1rem;"></p>
+      <form id="change-port-form">
+        <input type="hidden" id="change-port-id" value="">
+        <div class="form-group">
+          <label for="change-port-input" class="form-label">Host Port (1024&ndash;65535, or 0 for Auto / Path Proxy)</label>
+          <input type="number" id="change-port-input" class="form-control tabular" min="0" max="65535" placeholder="e.g. 8120 (or 0 for /a/<id>/)">
+          <div class="secondary-text" style="font-size: 12px; margin-top: 0.35rem;">
+            Setting a fixed port exposes this app directly on <code>http://&lt;host&gt;:&lt;port&gt;/</code>. Setting <code>0</code> routes through Ark at <code>/a/&lt;id&gt;/</code>. If running, the container restarts automatically.
+          </div>
+        </div>
+        <div id="change-port-err" style="display:none; color: var(--color-error); font-size: 13px; margin-bottom: 0.75rem;"></div>
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+          <button type="button" class="btn" id="change-port-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="change-port-submit">Save Port</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <div id="home-toast" role="status" aria-live="polite" style="display:none;position:fixed;bottom:1.25rem;right:1.25rem;z-index:10050;padding:0.65rem 1rem;border-radius:8px;background:var(--color-surface);border:1px solid var(--color-accent);box-shadow:0 8px 24px rgba(0,0,0,0.22);font-size:13.5px;font-weight:600;max-width:360px;"></div>
+
   <script>
   (function() {
     var menu = document.getElementById('home-app-menu');
     var openEl = document.getElementById('app-ctx-open');
     var editSiteEl = document.getElementById('app-ctx-edit-site');
     var startBtn = document.getElementById('app-ctx-start');
+    var restartBtn = document.getElementById('app-ctx-restart');
     var stopBtn = document.getElementById('app-ctx-stop');
-    var form = document.getElementById('home-app-action-form');
-    var idInput = document.getElementById('home-app-action-id');
+    var portBtn = document.getElementById('app-ctx-port');
+    var copyUrlBtn = document.getElementById('app-ctx-copy-url');
+    var deleteBtn = document.getElementById('app-ctx-delete');
+    var portModal = document.getElementById('change-port-modal');
+    var portForm = document.getElementById('change-port-form');
+    var portIdInput = document.getElementById('change-port-id');
+    var portInput = document.getElementById('change-port-input');
+    var portSub = document.getElementById('change-port-subtitle');
+    var portErr = document.getElementById('change-port-err');
+    var portSubmit = document.getElementById('change-port-submit');
+    var toastEl = document.getElementById('home-toast');
+    var toastTimer = null;
     var activeTile = null;
+    var portTargetTile = null;
+
+    function showToast(msg, isErr) {
+      if (!toastEl) return;
+      toastEl.textContent = msg;
+      toastEl.style.borderColor = isErr ? 'var(--color-error)' : 'var(--color-accent)';
+      toastEl.style.color = isErr ? 'var(--color-error)' : 'var(--color-text-primary)';
+      toastEl.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function() { toastEl.style.display = 'none'; }, 3800);
+    }
 
     function hideMenu() {
       menu.style.display = 'none';
       activeTile = null;
+    }
+
+    function updateTileUI(tile, status, openUrl, hostPort, proxyMode) {
+      if (!tile) return;
+      if (status) {
+        tile.setAttribute('data-app-status', status);
+        var badge = tile.querySelector('.app-status-badge');
+        if (badge) {
+          badge.textContent = status;
+          badge.classList.toggle('badge-success', status === 'running');
+        }
+      }
+      if (openUrl) {
+        tile.setAttribute('data-open', openUrl);
+        tile.setAttribute('href', openUrl);
+      }
+      if (typeof hostPort === 'number') {
+        tile.setAttribute('data-host-port', String(hostPort));
+      }
+      if (proxyMode) {
+        tile.setAttribute('data-proxy', proxyMode);
+      }
+    }
+
+    function resolveLanUrl(openUrl) {
+      if (!openUrl) return window.location.origin + '/';
+      if (/^https?:\/\/localhost:/i.test(openUrl)) {
+        return openUrl.replace(/^http:\/\/localhost:/i, window.location.protocol + '//' + window.location.hostname + ':');
+      }
+      if (openUrl.charAt(0) === '/') return window.location.origin + openUrl;
+      return openUrl;
     }
 
     document.querySelectorAll('.app-tile[data-app-id]').forEach(function(tile) {
@@ -325,18 +407,21 @@
         activeTile = tile;
         var st = tile.getAttribute('data-app-status');
         var aid = tile.getAttribute('data-app-id') || '';
+        var isSite = aid.indexOf('site-') === 0;
+        openEl.textContent = isSite ? 'Open Website' : 'Open App';
         openEl.href = tile.getAttribute('data-open') || '#';
-        openEl.style.display = st === 'running' ? 'block' : 'none';
+        openEl.style.display = 'block';
         if (editSiteEl) {
-          var isSite = aid.indexOf('site-') === 0;
           editSiteEl.style.display = isSite ? 'block' : 'none';
-          if (isSite) editSiteEl.href = '/apps?edit_site=' + encodeURIComponent(aid);
+          if (isSite) editSiteEl.href = '/sites/' + encodeURIComponent(aid);
         }
         startBtn.style.display = st === 'running' ? 'none' : 'block';
+        restartBtn.style.display = st === 'running' ? 'block' : 'none';
         stopBtn.style.display = st === 'running' ? 'block' : 'none';
+        deleteBtn.textContent = isSite ? 'Delete Website' : 'Uninstall App';
 
-        var x = Math.min(ev.clientX, window.innerWidth - 190);
-        var y = Math.min(ev.clientY, window.innerHeight - 130);
+        var x = Math.min(ev.clientX, window.innerWidth - 220);
+        var y = Math.min(ev.clientY, window.innerHeight - 250);
         menu.style.left = Math.max(8, x) + 'px';
         menu.style.top = Math.max(8, y) + 'px';
         menu.style.display = 'block';
@@ -350,20 +435,162 @@
       if (ev.key === 'Escape') hideMenu();
     });
 
+    function postAppAction(url, tile, pendingLabel, doneLabel) {
+      var aid = tile.getAttribute('data-app-id');
+      var name = tile.getAttribute('data-app-name') || aid;
+      showToast(pendingLabel + ' ' + name + '...');
+      var body = new URLSearchParams({ id: aid });
+      return fetch(url, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString()
+      }).then(function(r) {
+        return r.json().then(function(d) {
+          if (!r.ok || !d.ok) throw new Error((d && d.error) || ('Request failed (' + r.status + ')'));
+          return d;
+        });
+      }).then(function(d) {
+        updateTileUI(tile, d.status, d.open_url, typeof d.host_port === 'number' ? d.host_port : undefined);
+        showToast(doneLabel + ' ' + name + '.');
+        return d;
+      }).catch(function(err) {
+        showToast(err.message || 'Action failed', true);
+      });
+    }
+
     startBtn.addEventListener('click', function() {
-      if (!activeTile) return;
-      idInput.value = activeTile.getAttribute('data-app-id');
-      form.action = '/api/apps/start';
+      var tile = activeTile;
       hideMenu();
-      form.submit();
+      if (!tile) return;
+      postAppAction('/api/apps/start', tile, 'Starting', 'Started');
     });
+
     stopBtn.addEventListener('click', function() {
-      if (!activeTile) return;
-      idInput.value = activeTile.getAttribute('data-app-id');
-      form.action = '/api/apps/stop';
+      var tile = activeTile;
       hideMenu();
-      form.submit();
+      if (!tile) return;
+      postAppAction('/api/apps/stop', tile, 'Stopping', 'Stopped');
     });
+
+    restartBtn.addEventListener('click', function() {
+      var tile = activeTile;
+      hideMenu();
+      if (!tile) return;
+      postAppAction('/api/apps/stop', tile, 'Restarting', 'Stopped').then(function() {
+        return postAppAction('/api/apps/start', tile, 'Starting', 'Restarted');
+      });
+    });
+
+    copyUrlBtn.addEventListener('click', function() {
+      var tile = activeTile;
+      hideMenu();
+      if (!tile) return;
+      var url = resolveLanUrl(tile.getAttribute('data-open') || '');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function() {
+          showToast('Copied ' + url);
+        }).catch(function() { showToast(url); });
+      } else {
+        showToast(url);
+      }
+    });
+
+    deleteBtn.addEventListener('click', function() {
+      var tile = activeTile;
+      hideMenu();
+      if (!tile) return;
+      var aid = tile.getAttribute('data-app-id') || '';
+      var name = tile.getAttribute('data-app-name') || aid;
+      var isSite = aid.indexOf('site-') === 0;
+      if (!confirm((isSite ? 'Delete hosted website "' : 'Uninstall "') + name + '"?')) return;
+      var endpoint = isSite ? '/api/sites/delete' : '/api/apps/uninstall';
+      var params = { id: aid };
+      if (!isSite && tile.getAttribute('data-custom') === '1') params.delete_custom = '1';
+      fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams(params).toString()
+      }).then(function(r) {
+        return r.json().then(function(d) {
+          if (!r.ok || !d.ok) throw new Error((d && d.error) || 'Delete failed');
+          tile.remove();
+          showToast((isSite ? 'Deleted website ' : 'Uninstalled ') + name + '.');
+        });
+      }).catch(function(err) {
+        showToast(err.message || 'Delete failed', true);
+      });
+    });
+
+    function closePortModal() {
+      if (portModal && portModal.open) portModal.close();
+      portTargetTile = null;
+    }
+    if (document.getElementById('change-port-close')) {
+      document.getElementById('change-port-close').addEventListener('click', closePortModal);
+    }
+    if (document.getElementById('change-port-cancel')) {
+      document.getElementById('change-port-cancel').addEventListener('click', closePortModal);
+    }
+    if (portModal) {
+      portModal.addEventListener('click', function(ev) {
+        if (ev.target === portModal) closePortModal();
+      });
+    }
+
+    portBtn.addEventListener('click', function() {
+      var tile = activeTile;
+      hideMenu();
+      if (!tile || !portModal) return;
+      portTargetTile = tile;
+      var aid = tile.getAttribute('data-app-id') || '';
+      var name = tile.getAttribute('data-app-name') || aid;
+      var curHostPort = parseInt(tile.getAttribute('data-host-port') || '0', 10);
+      var curProxy = tile.getAttribute('data-proxy') || 'path';
+      portIdInput.value = aid;
+      portSub.textContent = name + ' — currently ' + (curProxy === 'port' && curHostPort > 0 ? ('port ' + curHostPort) : 'Auto (/a/' + aid + '/)');
+      portInput.value = (curProxy === 'port' && curHostPort > 0) ? String(curHostPort) : '';
+      portErr.style.display = 'none';
+      portErr.textContent = '';
+      portModal.showModal();
+      portInput.focus();
+    });
+
+    if (portForm) {
+      portForm.addEventListener('submit', function(ev) {
+        ev.preventDefault();
+        var aid = portIdInput.value;
+        var raw = portInput.value.trim();
+        var portNum = raw === '' ? 0 : parseInt(raw, 10);
+        if (isNaN(portNum) || (portNum !== 0 && (portNum < 1024 || portNum > 65535))) {
+          portErr.textContent = 'Enter 0 (Auto / Path Proxy) or a port between 1024 and 65535.';
+          portErr.style.display = 'block';
+          return;
+        }
+        portErr.style.display = 'none';
+        portSubmit.disabled = true;
+        portSubmit.textContent = 'Saving...';
+        fetch('/api/apps/port', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ id: aid, port: portNum })
+        }).then(function(r) {
+          return r.json().then(function(d) {
+            if (!r.ok || !d.ok) throw new Error((d && d.error) || 'Failed to update port');
+            return d;
+          });
+        }).then(function(d) {
+          updateTileUI(portTargetTile, d.status, d.open_url, d.port, d.proxy_mode);
+          closePortModal();
+          showToast('Updated port to ' + (d.port > 0 ? (':' + d.port) : 'Auto (/a/' + aid + '/)') + '.');
+        }).catch(function(err) {
+          portErr.textContent = err.message || 'Failed to update port';
+          portErr.style.display = 'block';
+        }).finally(function() {
+          portSubmit.disabled = false;
+          portSubmit.textContent = 'Save Port';
+        });
+      });
+    }
   })();
   </script>
   {{ end }}

@@ -394,7 +394,7 @@ func featureKeyForPath(p string) string {
 		return "lan-drop"
 	case p == "/mesh" || strings.HasPrefix(p, "/api/mesh/"):
 		return "mesh"
-	case p == "/apps" || strings.HasPrefix(p, "/a/") || strings.HasPrefix(p, "/api/apps/"):
+	case strings.HasPrefix(p, "/a/") || strings.HasPrefix(p, "/api/apps/"):
 		return "apps"
 	case strings.HasPrefix(p, "/standalone/"):
 		return "standalone"

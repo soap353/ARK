@@ -76,7 +76,7 @@ func TestNewServerAndRoutes(t *testing.T) {
 		{"/kiwix", http.StatusOK, "Search Kiwix Catalog"},
 		{"/get-content", http.StatusOK, "Download Prepper Starter Pack"},
 		{"/field-guide", http.StatusOK, "Search Remedy"},
-		{"/apps", http.StatusOK, "<th>Module</th>"},
+		{"/apps", http.StatusNotFound, "404 page not found"},
 		{"/ask", http.StatusOK, "Knowledge Index"},
 		{"/jobs", http.StatusSeeOther, ""},
 		{"/system", http.StatusOK, "CPU Usage"},
@@ -774,7 +774,7 @@ func TestHomeSessionJobsLimitAndGetContentArk(t *testing.T) {
 		t.Errorf("expected saved pin 'Base Camp' in /api/maps/pins JSON, got %s", w.Body.String())
 	}
 
-	// Verify custom Docker app save renders on /apps
+	// Verify custom Docker app save renders on Home (/) and /apps is removed (404)
 	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS app_states (id TEXT PRIMARY KEY, name TEXT, category TEXT, image TEXT, container_id TEXT, status TEXT, port INTEGER, proxy_mode TEXT, auto_start BOOLEAN, created_at DATETIME, updated_at DATETIME);`)
 	customForm := url.Values{"name": {"My Wiki"}, "image": {"nginx:alpine"}, "port": {"80"}, "proxy_mode": {"path"}}
 	req = httptest.NewRequest(http.MethodPost, "/api/apps/custom", strings.NewReader(customForm.Encode()))
@@ -782,31 +782,16 @@ func TestHomeSessionJobsLimitAndGetContentArk(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
-	req = httptest.NewRequest(http.MethodGet, "/apps", nil)
-	w = httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	if !strings.Contains(w.Body.String(), "My Wiki") || !strings.Contains(w.Body.String(), "nginx:alpine") {
-		t.Errorf("expected custom app on /apps page")
-	}
-
-	// Verify Qdrant removed, clickable app modal in /apps, no bottom bars/storage/jobs on Home, and Storage on /system
-	req = httptest.NewRequest(http.MethodGet, "/apps", nil)
-	w = httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	appsOut := w.Body.String()
-	if strings.Contains(appsOut, "Qdrant") || strings.Contains(appsOut, "qdrant/qdrant") {
-		t.Errorf("expected qdrant app option to be removed from /apps")
-	}
-	for _, want := range []string{`class="app-name-trigger"`, `id="app-modal"`, `openAppModal`} {
-		if !strings.Contains(appsOut, want) {
-			t.Errorf("expected /apps modal UI to include %q", want)
-		}
-	}
-
 	req = httptest.NewRequest(http.MethodGet, "/", nil)
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	homeOut := w.Body.String()
+	if !strings.Contains(homeOut, "My Wiki") {
+		t.Errorf("expected custom app on Home page")
+	}
+	if strings.Contains(homeOut, "Qdrant") || strings.Contains(homeOut, "qdrant/qdrant") {
+		t.Errorf("expected qdrant app option to be removed")
+	}
 	for _, forbidden := range []string{`class="sidebar-footer"`, `<footer`, "Auto-updating every 2s", "Ark Archive:", "Session Jobs"} {
 		if strings.Contains(homeOut, forbidden) {
 			t.Errorf("expected Home UI not to contain %q", forbidden)
@@ -1321,12 +1306,12 @@ func TestAskAttachmentsInlineLinksAndIndexedZIMToolbar(t *testing.T) {
 		t.Errorf("expected 0 citations when AI returns empty references, got %+v", noRefs)
 	}
 
-	// 6. Home app tiles and Apps modal Open App open in new tabs (target="_blank")
+	// 6. /apps subpage is completely removed (404)
 	req = httptest.NewRequest(http.MethodGet, "/apps", nil)
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
-	if !strings.Contains(w.Body.String(), "openA.target = '_blank'") {
-		t.Errorf("expected /apps modal Open App button to open in a new tab")
+	if w.Code != http.StatusNotFound {
+		t.Errorf("expected /apps to return 404, got %d", w.Code)
 	}
 
 	// 7. Ask UI session controls & full session persistence lifecycle
@@ -1381,21 +1366,7 @@ func TestAskAttachmentsInlineLinksAndIndexedZIMToolbar(t *testing.T) {
 		t.Errorf("expected delete session ok:true, got %d: %s", w.Code, w.Body.String())
 	}
 
-	// 8. Verify literal app names in /apps, Home right-click start/stop menu, and no Remove button on completed jobs
-	req = httptest.NewRequest(http.MethodGet, "/apps", nil)
-	w = httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	for _, wantName := range []string{"ConvertX", "Data Chef", "Drug Labels", "Flatnotes", "Kolibri", "LibreTranslate", "Maps"} {
-		if !strings.Contains(w.Body.String(), wantName) {
-			t.Errorf("expected /apps to render literal app name %q", wantName)
-		}
-	}
-	for _, hiddenName := range []string{"AI Assistant", `data-id="kiwix"`} {
-		if strings.Contains(w.Body.String(), hiddenName) {
-			t.Errorf("expected /apps not to render removed app %q", hiddenName)
-		}
-	}
-
+	// 8. Verify Home right-click start/stop/port menu and no Remove button on completed jobs
 	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS app_states (id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', container_id TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'stopped', port INTEGER NOT NULL DEFAULT 0, proxy_mode TEXT NOT NULL DEFAULT 'path', auto_start INTEGER NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`)
 	instForm := url.Values{"id": {"convertx"}}
 	req = httptest.NewRequest(http.MethodPost, "/api/apps/install", strings.NewReader(instForm.Encode()))
@@ -2951,26 +2922,17 @@ func TestMeshRadioBridgeAndCelestialTracker(t *testing.T) {
 		t.Fatalf("RegisterRoutes: %v", err)
 	}
 
-	// 1. /apps lists LoRa Radio natively
-	req := httptest.NewRequest(http.MethodGet, "/apps", nil)
-	req.RemoteAddr = "127.0.0.1:12345"
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "LoRa Radio") || !strings.Contains(w.Body.String(), `data-open-url="/mesh"`) {
-		t.Errorf("expected /apps to include native LoRa Radio app")
-	}
-
-	// 1b. Home page opens native LoRa Radio in the same tab (no target="_blank")
+	// 1. Home page lists LoRa Radio natively and opens it in the same tab (no target="_blank")
 	homeW := httptest.NewRecorder()
 	mux.ServeHTTP(homeW, httptest.NewRequest(http.MethodGet, "/", nil))
-	if strings.Contains(homeW.Body.String(), `href="/mesh" target="_blank"`) {
+	if homeW.Code != http.StatusOK || !strings.Contains(homeW.Body.String(), "LoRa Radio") || strings.Contains(homeW.Body.String(), `href="/mesh" target="_blank"`) {
 		t.Errorf("expected Home page /mesh link to open in the same tab without target=_blank")
 	}
 
 	// 2. /mesh renders USB + Bluetooth + Meshtastic/MeshCore UI offline
-	req = httptest.NewRequest(http.MethodGet, "/mesh", nil)
+	req := httptest.NewRequest(http.MethodGet, "/mesh", nil)
 	req.RemoteAddr = "127.0.0.1:12345"
-	w = httptest.NewRecorder()
+	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	meshHTML := w.Body.String()
 	for _, want := range []string{"LoRa Radio", "Connect USB", "Connect Bluetooth", "MeshCore", `id="mesh-msg-feed"`, `id="mesh-nodes-tbody"`, `id="mesh-my-node-info"`, `id="mesh-btn-settings"`, `id="mesh-settings-modal"`, `/static/mesh-settings.js`, `title="Open firmware-specific settings`} {
@@ -4055,8 +4017,8 @@ func TestPortSettingsRestartStripAndPanicRecovery(t *testing.T) {
 	appsReq.RemoteAddr = "127.0.0.1:12345"
 	appsW := httptest.NewRecorder()
 	mux.ServeHTTP(appsW, appsReq)
-	if appsW.Code != http.StatusOK || strings.Contains(appsW.Body.String(), "Add Custom Docker App") {
-		t.Errorf("expected /apps to return 200 without moved custom Docker form (status=%d)", appsW.Code)
+	if appsW.Code != http.StatusNotFound {
+		t.Errorf("expected /apps to return 404 after removal, got %d", appsW.Code)
 	}
 
 	custForm := url.Values{"name": {"Syncthing"}, "image": {"syncthing/syncthing:latest"}, "port": {"8384"}, "proxy_mode": {"path"}, "redirect": {"/"}}
@@ -4662,14 +4624,14 @@ func TestProceduralBackgroundSeedAndSidebarClientIP(t *testing.T) {
 		t.Errorf("expected featureKeyForPath to cover /media/, /api/zim/, and /maps/tiles/")
 	}
 
-	// 8. Stopped port-proxied apps route to /a/<id>/ and render "App Not Active" (404)
-	if got := resolveAppOpenURL(&apps.AppManifest{ID: "convertx", Port: 3000, Proxy: "port"}, 3000, "stopped"); got != "/a/convertx/" {
-		t.Errorf("expected stopped port app open URL to be /a/convertx/, got %q", got)
+	// 8. Stopped port-proxied apps link directly to their port (browser native site-not-found) and /a/<id>/ returns plain 404 without "App Not Active"
+	if got := resolveAppOpenURL(&apps.AppManifest{ID: "convertx", Port: 3000, Proxy: "port"}, 3000, "stopped"); got != "http://localhost:3000/" {
+		t.Errorf("expected stopped port app open URL to be http://localhost:3000/, got %q", got)
 	}
 	wApp := httptest.NewRecorder()
 	mux1.ServeHTTP(wApp, httptest.NewRequest(http.MethodGet, "/a/convertx/", nil))
-	if wApp.Code != http.StatusNotFound || !strings.Contains(wApp.Body.String(), "App Not Active") {
-		t.Errorf("expected GET /a/convertx/ to return 404 containing App Not Active, got %d", wApp.Code)
+	if wApp.Code != http.StatusNotFound || strings.Contains(wApp.Body.String(), "App Not Active") {
+		t.Errorf("expected GET /a/convertx/ to return plain 404 without App Not Active, got %d (%q)", wApp.Code, wApp.Body.String())
 	}
 
 	// 9. /field-guide serves expanded medically-sourced emergency flow maps & risk disclaimers
@@ -4896,24 +4858,80 @@ func TestNetworkScannerAskSettingsAndFeedUpgrades(t *testing.T) {
 		t.Errorf("expected /api/sites/files 200 with starter files, got %d %s", wFiles.Code, wFiles.Body.String())
 	}
 
-	// Verify Home has top-center Host Website tab and /apps has hosted site button + right-click menu + Site Studio
+	// Verify Home has top-center Host Website tab, right-click Change Port option, and dedicated /sites/<id> editor page
 	reqHome := httptest.NewRequest(http.MethodGet, "/", nil)
 	reqHome.RemoteAddr = "127.0.0.1:53013"
 	wHome := httptest.NewRecorder()
 	mux.ServeHTTP(wHome, reqHome)
-	if !strings.Contains(wHome.Body.String(), `id="cam-tab-site"`) || !strings.Contains(wHome.Body.String(), `action="/api/sites/create"`) {
-		t.Errorf("expected Home custom modal to include top-center Host Website toggle")
+	homeBody := wHome.Body.String()
+	for _, want := range []string{`id="cam-tab-site"`, `action="/api/sites/create"`, `id="app-ctx-port"`, `id="change-port-modal"`, `site-camp-info`} {
+		if !strings.Contains(homeBody, want) {
+			t.Errorf("expected Home page to contain %q", want)
+		}
 	}
 
-	reqApps := httptest.NewRequest(http.MethodGet, "/apps", nil)
-	reqApps.RemoteAddr = "127.0.0.1:53014"
-	wApps := httptest.NewRecorder()
-	mux.ServeHTTP(wApps, reqApps)
-	appsBody := wApps.Body.String()
-	for _, want := range []string{`hosted-site-btn`, `site-camp-info`, `id="site-context-menu"`, `id="site-studio-modal"`} {
-		if wApps.Code != http.StatusOK || !strings.Contains(appsBody, want) {
-			t.Errorf("expected /apps to contain %q", want)
+	// Dedicated /sites/<id> IDE page renders cleanly for host and rejects remote clients
+	reqEditor := httptest.NewRequest(http.MethodGet, "/sites/site-camp-info", nil)
+	reqEditor.RemoteAddr = "127.0.0.1:53014"
+	wEditor := httptest.NewRecorder()
+	mux.ServeHTTP(wEditor, reqEditor)
+	editorBody := wEditor.Body.String()
+	for _, want := range []string{`id="se-textarea"`, `id="se-highlight-code"`, `id="se-preview-frame"`, `id="se-port-modal"`, `id="se-findbar"`, `Camp Info`} {
+		if wEditor.Code != http.StatusOK || !strings.Contains(editorBody, want) {
+			t.Errorf("expected /sites/site-camp-info to return 200 containing %q (got %d)", want, wEditor.Code)
 		}
+	}
+
+	// File rename works & blocks traversal
+	reqRen := httptest.NewRequest(http.MethodPost, "/api/sites/rename-file", strings.NewReader(`{"id":"site-camp-info","from":"app.js","to":"main.js"}`))
+	reqRen.Header.Set("Content-Type", "application/json")
+	reqRen.RemoteAddr = "127.0.0.1:53015"
+	wRen := httptest.NewRecorder()
+	mux.ServeHTTP(wRen, reqRen)
+	if wRen.Code != http.StatusOK || !strings.Contains(wRen.Body.String(), `"to":"main.js"`) {
+		t.Errorf("expected /api/sites/rename-file 200, got %d %s", wRen.Code, wRen.Body.String())
+	}
+	reqRenBad := httptest.NewRequest(http.MethodPost, "/api/sites/rename-file", strings.NewReader(`{"id":"site-camp-info","from":"main.js","to":"../escape.js"}`))
+	reqRenBad.Header.Set("Content-Type", "application/json")
+	reqRenBad.RemoteAddr = "127.0.0.1:53015"
+	wRenBad := httptest.NewRecorder()
+	mux.ServeHTTP(wRenBad, reqRenBad)
+	if wRenBad.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 on rename path traversal, got %d", wRenBad.Code)
+	}
+
+	// Change Port API: valid port, conflict with Ark 8080, invalid range, reset to Auto (0), and remote 403
+	reqPortOK := httptest.NewRequest(http.MethodPost, "/api/apps/port", strings.NewReader(`{"id":"site-camp-info","port":8125}`))
+	reqPortOK.Header.Set("Content-Type", "application/json")
+	reqPortOK.RemoteAddr = "127.0.0.1:53016"
+	wPortOK := httptest.NewRecorder()
+	mux.ServeHTTP(wPortOK, reqPortOK)
+	if wPortOK.Code != http.StatusOK || !strings.Contains(wPortOK.Body.String(), `"port":8125`) || !strings.Contains(wPortOK.Body.String(), `"proxy_mode":"port"`) {
+		t.Errorf("expected /api/apps/port 8125 to succeed, got %d %s", wPortOK.Code, wPortOK.Body.String())
+	}
+	reqPortConflict := httptest.NewRequest(http.MethodPost, "/api/apps/port", strings.NewReader(`{"id":"site-camp-info","port":8080}`))
+	reqPortConflict.Header.Set("Content-Type", "application/json")
+	reqPortConflict.RemoteAddr = "127.0.0.1:53016"
+	wPortConflict := httptest.NewRecorder()
+	mux.ServeHTTP(wPortConflict, reqPortConflict)
+	if wPortConflict.Code != http.StatusConflict {
+		t.Errorf("expected 409 when changing port to Ark's own 8080, got %d", wPortConflict.Code)
+	}
+	reqPortBad := httptest.NewRequest(http.MethodPost, "/api/apps/port", strings.NewReader(`{"id":"site-camp-info","port":80}`))
+	reqPortBad.Header.Set("Content-Type", "application/json")
+	reqPortBad.RemoteAddr = "127.0.0.1:53016"
+	wPortBad := httptest.NewRecorder()
+	mux.ServeHTTP(wPortBad, reqPortBad)
+	if wPortBad.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for privileged port 80, got %d", wPortBad.Code)
+	}
+	reqPortRemote := httptest.NewRequest(http.MethodPost, "/api/apps/port", strings.NewReader(`{"id":"site-camp-info","port":8126}`))
+	reqPortRemote.Header.Set("Content-Type", "application/json")
+	reqPortRemote.RemoteAddr = "192.168.1.99:53016"
+	wPortRemote := httptest.NewRecorder()
+	mux.ServeHTTP(wPortRemote, reqPortRemote)
+	if wPortRemote.Code != http.StatusForbidden {
+		t.Errorf("expected 403 for remote /api/apps/port, got %d", wPortRemote.Code)
 	}
 
 	// 8. NOMAD / Kiwix / OPDS peer discovery & SSRF guard

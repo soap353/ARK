@@ -1,0 +1,1498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ .SiteName }} — Site Studio — Ark</title>
+<link rel="icon" type="image/png" href="/static/ark-logo.png">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    --bg: #0f1419;
+    --bg-elev: #151c24;
+    --bg-panel: #11171e;
+    --bg-hover: #1d2733;
+    --bg-active: #1e2d3d;
+    --border: #253241;
+    --border-strong: #324457;
+    --text: #e6edf3;
+    --text-dim: #8b9bb0;
+    --text-muted: #5d6e82;
+    --accent: #34d399;
+    --accent-dim: rgba(52, 211, 153, 0.14);
+    --accent-text: #06281c;
+    --danger: #f87171;
+    --danger-dim: rgba(248, 113, 113, 0.14);
+    --warn: #fbbf24;
+    --mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+  }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px;
+  }
+  button, input, select { font-family: inherit; }
+
+  /* App Shell */
+  .se-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+
+  /* Top Toolbar */
+  .se-topbar {
+    height: 46px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 0 12px; background: var(--bg-elev); border-bottom: 1px solid var(--border);
+  }
+  .se-topbar-left, .se-topbar-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .se-back {
+    display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 6px;
+    color: var(--text-dim); text-decoration: none; font-weight: 600; font-size: 12.5px;
+    border: 1px solid var(--border); background: var(--bg); transition: background 0.12s, color 0.12s;
+  }
+  .se-back:hover { background: var(--bg-hover); color: var(--text); }
+  .se-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .se-site-name {
+    font-weight: 700; font-size: 14px; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px;
+  }
+  .se-status {
+    display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+    background: rgba(139, 155, 176, 0.14); color: var(--text-dim); border: 1px solid var(--border);
+  }
+  .se-status::before {
+    content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted);
+  }
+  .se-status.running { background: var(--accent-dim); color: var(--accent); border-color: rgba(52, 211, 153, 0.35); }
+  .se-status.running::before { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+
+  .se-btn {
+    display: inline-flex; align-items: center; gap: 5px; height: 29px; padding: 0 10px;
+    border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+  .se-btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+  .se-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .se-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .se-btn.primary:hover { filter: brightness(1.08); }
+  .se-btn.active { background: var(--bg-active); border-color: var(--accent); color: var(--accent); }
+  .se-btn.danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.3); }
+  .se-btn.danger:hover { background: var(--danger-dim); border-color: var(--danger); }
+  .se-sep { width: 1px; height: 20px; background: var(--border); flex-shrink: 0; }
+
+  /* Workspace Body */
+  .se-main { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+
+  /* Left File Explorer */
+  .se-sidebar {
+    width: 245px; min-width: 190px; max-width: 340px; flex-shrink: 0;
+    display: flex; flex-direction: column; background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+  }
+  .se-sidebar.drag-over { outline: 2px dashed var(--accent); outline-offset: -3px; background: rgba(52, 211, 153, 0.06); }
+  .se-sidebar-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; border-bottom: 1px solid var(--border);
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim);
+  }
+  .se-sidebar-actions { display: flex; gap: 4px; }
+  .se-icon-btn {
+    width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 5px; border: 1px solid transparent; background: transparent; color: var(--text-dim);
+    cursor: pointer; font-size: 14px; padding: 0;
+  }
+  .se-icon-btn:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border); }
+  .se-file-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+  .se-file-row {
+    display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 6px;
+    cursor: pointer; color: var(--text-dim); border: 1px solid transparent; user-select: none;
+  }
+  .se-file-row:hover { background: var(--bg-hover); color: var(--text); }
+  .se-file-row.active { background: var(--bg-active); color: var(--text); border-color: rgba(52, 211, 153, 0.35); }
+  .se-ext {
+    font-family: var(--mono); font-size: 9.5px; font-weight: 700; padding: 1px 4px; border-radius: 3px;
+    background: rgba(139, 155, 176, 0.16); color: var(--text-dim); flex-shrink: 0; min-width: 30px; text-align: center;
+  }
+  .se-ext.html { background: rgba(249, 115, 22, 0.18); color: #fb923c; }
+  .se-ext.css  { background: rgba(56, 189, 248, 0.18); color: #38bdf8; }
+  .se-ext.js   { background: rgba(250, 204, 21, 0.18); color: #facc15; }
+  .se-ext.json { background: rgba(167, 139, 250, 0.18); color: #c4b5fd; }
+  .se-ext.img  { background: rgba(52, 211, 153, 0.18); color: #34d399; }
+  .se-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+  .se-file-size { font-family: var(--mono); font-size: 10.5px; color: var(--text-muted); flex-shrink: 0; }
+  .se-file-btns { display: none; gap: 2px; flex-shrink: 0; }
+  .se-file-row:hover .se-file-btns { display: flex; }
+  .se-file-row:hover .se-file-size { display: none; }
+  .se-drop-hint {
+    padding: 8px 10px; font-size: 11px; color: var(--text-muted);
+    border-top: 1px solid var(--border); text-align: center;
+  }
+
+  /* Center Editor Column */
+  .se-center { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
+
+  /* Tabs Bar */
+  .se-tabs {
+    height: 36px; flex-shrink: 0; display: flex; align-items: stretch; overflow-x: auto;
+    background: var(--bg-panel); border-bottom: 1px solid var(--border);
+  }
+  .se-tab {
+    display: inline-flex; align-items: center; gap: 7px; padding: 0 12px;
+    border-right: 1px solid var(--border); background: transparent; color: var(--text-dim);
+    cursor: pointer; font-size: 12.5px; white-space: nowrap; user-select: none; position: relative;
+  }
+  .se-tab:hover { background: var(--bg-hover); color: var(--text); }
+  .se-tab.active { background: var(--bg); color: var(--text); }
+  .se-tab.active::after {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--accent);
+  }
+  .se-tab-dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); display: none; }
+  .se-tab.dirty .se-tab-dirty { display: inline-block; }
+  .se-tab-close {
+    width: 18px; height: 18px; border-radius: 4px; border: none; background: transparent;
+    color: var(--text-muted); cursor: pointer; font-size: 13px; line-height: 1; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .se-tab-close:hover { background: var(--bg-hover); color: var(--text); }
+
+  /* Find & Replace Bar */
+  .se-findbar {
+    display: none; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 6px 10px; background: var(--bg-elev); border-bottom: 1px solid var(--border);
+  }
+  .se-findbar.open { display: flex; }
+  .se-find-input {
+    height: 26px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); font-size: 12px; font-family: var(--mono); width: 175px;
+  }
+  .se-find-input:focus { outline: none; border-color: var(--accent); }
+  .se-find-count { font-family: var(--mono); font-size: 11px; color: var(--text-dim); min-width: 52px; }
+
+  /* Code Editor Surface */
+  .se-editor-wrap {
+    flex: 1; display: flex; min-height: 0; position: relative; overflow: hidden;
+  }
+  .se-gutter {
+    width: 52px; flex-shrink: 0; padding: 12px 10px 12px 0; text-align: right;
+    font-family: var(--mono); font-size: 13.5px; line-height: 1.55;
+    color: var(--text-muted); background: var(--bg-panel); border-right: 1px solid var(--border);
+    overflow: hidden; user-select: none; white-space: pre;
+  }
+  .se-code-stage {
+    flex: 1; position: relative; min-width: 0; overflow: hidden;
+  }
+  .se-highlight, .se-textarea {
+    position: absolute; inset: 0; margin: 0; padding: 12px 16px;
+    font-family: var(--mono); font-size: 13.5px; line-height: 1.55; tab-size: 2; -moz-tab-size: 2;
+    white-space: pre; word-wrap: normal; overflow-wrap: normal;
+    border: none; outline: none; letter-spacing: 0; font-variant-ligatures: none;
+  }
+  .se-highlight {
+    pointer-events: none; overflow: hidden; color: var(--text); background: transparent;
+  }
+  .se-textarea {
+    width: 100%; height: 100%; resize: none; overflow: auto;
+    background: transparent; color: transparent; caret-color: var(--accent);
+    -webkit-text-fill-color: transparent;
+  }
+  .se-textarea::selection { background: rgba(52, 211, 153, 0.28); -webkit-text-fill-color: transparent; }
+
+  /* Syntax Token Colors */
+  .tok-cmt  { color: #6b7d93; font-style: italic; }
+  .tok-str  { color: #a5d6ff; }
+  .tok-num  { color: #f2cc60; }
+  .tok-kw   { color: #ff7b72; }
+  .tok-tag  { color: #7ee787; }
+  .tok-attr { color: #79c0ff; }
+  .tok-prop { color: #79c0ff; }
+  .tok-fn   { color: #d2a8ff; }
+
+  /* Empty / Binary State */
+  .se-empty {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; padding: 24px;
+    color: var(--text-dim); text-align: center; background: var(--bg);
+  }
+
+  /* Status Bar */
+  .se-statusbar {
+    height: 26px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; background: var(--bg-elev); border-top: 1px solid var(--border);
+    font-size: 11.5px; color: var(--text-dim); font-family: var(--mono);
+  }
+  .se-status-group { display: flex; align-items: center; gap: 14px; }
+  .se-save-pill { font-weight: 600; }
+  .se-save-pill.unsaved { color: var(--warn); }
+  .se-save-pill.saved { color: var(--accent); }
+
+  /* Right Preview Pane */
+  .se-preview-pane {
+    width: 42%; min-width: 280px; max-width: 60%; flex-shrink: 0;
+    display: flex; flex-direction: column; background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+  }
+  .se-preview-pane.hidden { display: none; }
+  .se-preview-bar {
+    height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px; background: var(--bg-elev); border-bottom: 1px solid var(--border);
+  }
+  .se-preview-stage {
+    flex: 1; display: flex; justify-content: center; align-items: stretch;
+    background: #0b0f14; overflow: auto; padding: 0;
+  }
+  .se-preview-stage.framed { padding: 14px; }
+  .se-preview-frame {
+    width: 100%; height: 100%; border: none; background: #ffffff;
+    transition: width 0.16s ease;
+  }
+  .se-preview-stage.framed .se-preview-frame {
+    border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+  }
+
+  /* Bottom Logs Drawer */
+  .se-logs-drawer {
+    height: 190px; flex-shrink: 0; display: none; flex-direction: column;
+    background: #0b0f14; border-top: 1px solid var(--border);
+  }
+  .se-logs-drawer.open { display: flex; }
+  .se-logs-head {
+    height: 32px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; background: var(--bg-elev); border-bottom: 1px solid var(--border);
+    font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim);
+  }
+  .se-logs-body {
+    flex: 1; margin: 0; padding: 10px 12px; overflow: auto;
+    font-family: var(--mono); font-size: 12px; line-height: 1.45; color: #cbd5e1; white-space: pre-wrap;
+  }
+
+  /* Modals */
+  dialog.se-modal {
+    padding: 0; border: 1px solid var(--border-strong); border-radius: 10px;
+    background: var(--bg-elev); color: var(--text); width: min(460px, 92vw);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  }
+  dialog.se-modal::backdrop { background: rgba(5, 10, 15, 0.65); }
+  .se-modal-body { padding: 18px 20px; }
+  .se-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .se-modal-head h3 { margin: 0; font-size: 15px; }
+  .se-field { margin-bottom: 12px; }
+  .se-field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-dim); margin-bottom: 5px; }
+  .se-input {
+    width: 100%; height: 34px; padding: 0 10px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px;
+  }
+  .se-input:focus { outline: none; border-color: var(--accent); }
+  .se-modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .se-err { color: var(--danger); font-size: 12px; margin-top: 6px; display: none; }
+
+  /* Toast */
+  .se-toast {
+    display: none; position: fixed; bottom: 36px; right: 16px; z-index: 9999;
+    padding: 8px 14px; border-radius: 8px; background: var(--bg-elev); color: var(--text);
+    border: 1px solid var(--accent); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    font-size: 12.5px; font-weight: 600; max-width: 360px;
+  }
+  .se-toast.err { border-color: var(--danger); color: var(--danger); }
+
+  @media (max-width: 960px) {
+    .se-sidebar { width: 190px; }
+    .se-preview-pane { width: 46%; min-width: 220px; }
+  }
+</style>
+</head>
+<body>
+<div class="se-shell">
+  <!-- Top Toolbar -->
+  <header class="se-topbar">
+    <div class="se-topbar-left">
+      <a href="/" class="se-back" title="Back to Ark Home">&larr; Home</a>
+      <div class="se-title-wrap">
+        <span id="se-site-name" class="se-site-name">{{ .SiteName }}</span>
+        <span id="se-status-badge" class="se-status {{ if eq .Status "running" }}running{{ end }}">{{ .Status }}</span>
+      </div>
+      <span class="se-sep"></span>
+      <button type="button" id="se-start-btn" class="se-btn primary" {{ if eq .Status "running" }}style="display:none;"{{ end }}>Start</button>
+      <button type="button" id="se-restart-btn" class="se-btn" {{ if ne .Status "running" }}style="display:none;"{{ end }}>Restart</button>
+      <button type="button" id="se-stop-btn" class="se-btn danger" {{ if ne .Status "running" }}style="display:none;"{{ end }}>Stop</button>
+      <button type="button" id="se-port-btn" class="se-btn" title="Change host port">
+        Port: <span id="se-port-label">{{ if and (eq .ProxyMode "port") (gt .HostPort 0) }}{{ .HostPort }}{{ else }}Auto{{ end }}</span>
+      </button>
+    </div>
+    <div class="se-topbar-right">
+      <button type="button" id="se-save-btn" class="se-btn" title="Save active file (Ctrl+S)">Save</button>
+      <button type="button" id="se-preview-toggle" class="se-btn active" title="Toggle Live Preview pane">Preview</button>
+      <button type="button" id="se-logs-toggle" class="se-btn" title="Toggle Container Logs drawer">Logs</button>
+      <button type="button" id="se-settings-btn" class="se-btn" title="Site name &amp; description">Settings</button>
+      <span class="se-sep"></span>
+      <button type="button" id="se-copy-url-btn" class="se-btn" title="Copy LAN URL">Copy URL</button>
+      <a id="se-open-link" href="{{ .OpenURL }}" target="_blank" rel="noopener noreferrer" class="se-btn">Open &nearr;</a>
+      <button type="button" id="se-delete-site-btn" class="se-btn danger" title="Delete website">Delete</button>
+    </div>
+  </header>
+
+  <!-- Main IDE Area -->
+  <div class="se-main">
+    <!-- Left File Explorer -->
+    <aside id="se-sidebar" class="se-sidebar" aria-label="Site file explorer">
+      <div class="se-sidebar-head">
+        <span>Files</span>
+        <div class="se-sidebar-actions">
+          <button type="button" id="se-new-file-btn" class="se-icon-btn" title="New File">+</button>
+          <label class="se-icon-btn" title="Upload Files" style="cursor:pointer;">
+            &#8679;
+            <input type="file" id="se-upload-input" multiple style="display:none;">
+          </label>
+          <button type="button" id="se-refresh-files-btn" class="se-icon-btn" title="Refresh Files">&#8635;</button>
+        </div>
+      </div>
+      <div id="se-file-list" class="se-file-list"></div>
+      <div class="se-drop-hint">Drop files here to upload</div>
+    </aside>
+
+    <!-- Center Editor -->
+    <main class="se-center">
+      <div id="se-tabs" class="se-tabs" role="tablist"></div>
+
+      <!-- Inline Find & Replace -->
+      <div id="se-findbar" class="se-findbar" role="search">
+        <input type="text" id="se-find-q" class="se-find-input" placeholder="Find (Ctrl+F)">
+        <input type="text" id="se-replace-q" class="se-find-input" placeholder="Replace with...">
+        <span id="se-find-count" class="se-find-count">0 / 0</span>
+        <button type="button" id="se-find-prev" class="se-btn" style="height:26px;">Prev</button>
+        <button type="button" id="se-find-next" class="se-btn" style="height:26px;">Next</button>
+        <button type="button" id="se-replace-one" class="se-btn" style="height:26px;">Replace</button>
+        <button type="button" id="se-replace-all" class="se-btn" style="height:26px;">All</button>
+        <button type="button" id="se-find-close" class="se-icon-btn" title="Close (Esc)">&times;</button>
+      </div>
+
+      <!-- Editor Stage -->
+      <div class="se-editor-wrap">
+        <div id="se-gutter" class="se-gutter" aria-hidden="true">1</div>
+        <div class="se-code-stage">
+          <pre id="se-highlight" class="se-highlight" aria-hidden="true"><code id="se-highlight-code"></code></pre>
+          <textarea id="se-textarea" class="se-textarea" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="Code editor"></textarea>
+        </div>
+        <div id="se-empty" class="se-empty" style="display:none;">
+          <div id="se-empty-msg" style="font-size:14px;font-weight:600;color:var(--text);">Select a file to start editing</div>
+          <div style="font-size:12px;">Press <code>Ctrl+S</code> to save, <code>Ctrl+F</code> to find &amp; replace, <code>Ctrl+/</code> to comment.</div>
+        </div>
+      </div>
+
+      <!-- Status Bar -->
+      <div class="se-statusbar">
+        <div class="se-status-group">
+          <span id="se-save-state" class="se-save-pill saved">Saved</span>
+          <span id="se-cursor-pos">Ln 1, Col 1</span>
+        </div>
+        <div class="se-status-group">
+          <span id="se-lang-label">Plain Text</span>
+          <span>Spaces: 2</span>
+          <span>UTF-8</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Live Preview -->
+    <section id="se-preview-pane" class="se-preview-pane" aria-label="Live site preview">
+      <div class="se-preview-bar">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-dim);">Preview</span>
+          <span id="se-preview-mode" style="font-size:11px;color:var(--text-muted);"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button type="button" class="se-btn se-vp-btn active" data-vp="desktop" style="height:24px;padding:0 7px;font-size:11px;">Desktop</button>
+          <button type="button" class="se-btn se-vp-btn" data-vp="tablet" style="height:24px;padding:0 7px;font-size:11px;">Tablet</button>
+          <button type="button" class="se-btn se-vp-btn" data-vp="mobile" style="height:24px;padding:0 7px;font-size:11px;">Mobile</button>
+          <button type="button" id="se-preview-refresh" class="se-icon-btn" title="Refresh Preview">&#8635;</button>
+        </div>
+      </div>
+      <div id="se-preview-stage" class="se-preview-stage">
+        <iframe id="se-preview-frame" class="se-preview-frame" title="Website live preview"></iframe>
+      </div>
+    </section>
+  </div>
+
+  <!-- Bottom Container Logs Drawer -->
+  <section id="se-logs-drawer" class="se-logs-drawer" aria-label="Container logs">
+    <div class="se-logs-head">
+      <span>Container Logs ({{ .SiteID }})</span>
+      <div style="display:flex;gap:6px;">
+        <button type="button" id="se-logs-refresh" class="se-btn" style="height:22px;padding:0 8px;font-size:11px;">Refresh</button>
+        <button type="button" id="se-logs-close" class="se-icon-btn" title="Close Logs">&times;</button>
+      </div>
+    </div>
+    <pre id="se-logs-body" class="se-logs-body">Click Refresh or start the container to view logs.</pre>
+  </section>
+</div>
+
+<!-- Change Port Modal -->
+<dialog id="se-port-modal" class="se-modal" aria-labelledby="se-port-modal-title">
+  <div class="se-modal-body">
+    <div class="se-modal-head">
+      <h3 id="se-port-modal-title">Change Website Port</h3>
+      <button type="button" class="se-icon-btn" data-close="se-port-modal">&times;</button>
+    </div>
+    <form id="se-port-form">
+      <div class="se-field">
+        <label for="se-port-input">Host Port (1024&ndash;65535, or 0 for Auto / Path Proxy)</label>
+        <input type="number" id="se-port-input" class="se-input" min="0" max="65535" placeholder="e.g. 8120 (or 0 for /a/{{ .SiteID }}/)">
+      </div>
+      <div style="font-size:12px;color:var(--text-dim);line-height:1.45;">
+        Fixed ports expose your site directly at <code>http://&lt;host&gt;:&lt;port&gt;/</code>. Setting <code>0</code> serves it through Ark at <code>/a/{{ .SiteID }}/</code>. Running containers restart automatically.
+      </div>
+      <div id="se-port-err" class="se-err"></div>
+      <div class="se-modal-foot">
+        <button type="button" class="se-btn" data-close="se-port-modal">Cancel</button>
+        <button type="submit" id="se-port-submit" class="se-btn primary">Save Port</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<!-- Site Settings Modal -->
+<dialog id="se-settings-modal" class="se-modal" aria-labelledby="se-settings-modal-title">
+  <div class="se-modal-body">
+    <div class="se-modal-head">
+      <h3 id="se-settings-modal-title">Website Settings</h3>
+      <button type="button" class="se-icon-btn" data-close="se-settings-modal">&times;</button>
+    </div>
+    <form id="se-settings-form">
+      <div class="se-field">
+        <label for="se-set-name">Website Name</label>
+        <input type="text" id="se-set-name" class="se-input" required value="{{ .SiteName }}">
+      </div>
+      <div class="se-field">
+        <label for="se-set-desc">Description</label>
+        <input type="text" id="se-set-desc" class="se-input" value="{{ .Description }}" placeholder="Short description shown on Home">
+      </div>
+      <div id="se-settings-err" class="se-err"></div>
+      <div class="se-modal-foot">
+        <button type="button" class="se-btn" data-close="se-settings-modal">Cancel</button>
+        <button type="submit" class="se-btn primary">Save Settings</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<!-- New File Modal -->
+<dialog id="se-newfile-modal" class="se-modal" aria-labelledby="se-newfile-title">
+  <div class="se-modal-body">
+    <div class="se-modal-head">
+      <h3 id="se-newfile-title">New File</h3>
+      <button type="button" class="se-icon-btn" data-close="se-newfile-modal">&times;</button>
+    </div>
+    <form id="se-newfile-form">
+      <div class="se-field">
+        <label for="se-newfile-path">Relative Path (e.g. <code>about.html</code> or <code>js/utils.js</code>)</label>
+        <input type="text" id="se-newfile-path" class="se-input" required placeholder="about.html">
+      </div>
+      <div id="se-newfile-err" class="se-err"></div>
+      <div class="se-modal-foot">
+        <button type="button" class="se-btn" data-close="se-newfile-modal">Cancel</button>
+        <button type="submit" class="se-btn primary">Create File</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<!-- Rename File Modal -->
+<dialog id="se-rename-modal" class="se-modal" aria-labelledby="se-rename-title">
+  <div class="se-modal-body">
+    <div class="se-modal-head">
+      <h3 id="se-rename-title">Rename File</h3>
+      <button type="button" class="se-icon-btn" data-close="se-rename-modal">&times;</button>
+    </div>
+    <form id="se-rename-form">
+      <input type="hidden" id="se-rename-from" value="">
+      <div class="se-field">
+        <label for="se-rename-to">New Relative Path</label>
+        <input type="text" id="se-rename-to" class="se-input" required>
+      </div>
+      <div id="se-rename-err" class="se-err"></div>
+      <div class="se-modal-foot">
+        <button type="button" class="se-btn" data-close="se-rename-modal">Cancel</button>
+        <button type="submit" class="se-btn primary">Rename</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<div id="se-toast" class="se-toast" role="status" aria-live="polite"></div>
+
+<script>
+(function() {
+  var SITE = {
+    id: {{ .SiteID }},
+    name: {{ .SiteName }},
+    description: {{ .Description }},
+    status: {{ .Status }},
+    proxyMode: {{ .ProxyMode }},
+    hostPort: {{ .HostPort }},
+    openUrl: {{ .OpenURL }}
+  };
+
+  // State
+  var filesList = [];
+  var tabs = {};       // path -> { path, content, savedContent, editable, scrollTop, selStart, selEnd }
+  var tabOrder = [];   // [path, ...]
+  var activePath = '';
+  var findMatches = [];
+  var findIndex = -1;
+
+  // DOM refs
+  var fileListEl = document.getElementById('se-file-list');
+  var tabsEl = document.getElementById('se-tabs');
+  var gutterEl = document.getElementById('se-gutter');
+  var highlightEl = document.getElementById('se-highlight');
+  var highlightCodeEl = document.getElementById('se-highlight-code');
+  var textareaEl = document.getElementById('se-textarea');
+  var emptyEl = document.getElementById('se-empty');
+  var emptyMsgEl = document.getElementById('se-empty-msg');
+  var saveStateEl = document.getElementById('se-save-state');
+  var cursorPosEl = document.getElementById('se-cursor-pos');
+  var langLabelEl = document.getElementById('se-lang-label');
+  var toastEl = document.getElementById('se-toast');
+  var toastTimer = null;
+
+  var statusBadge = document.getElementById('se-status-badge');
+  var startBtn = document.getElementById('se-start-btn');
+  var restartBtn = document.getElementById('se-restart-btn');
+  var stopBtn = document.getElementById('se-stop-btn');
+  var portLabel = document.getElementById('se-port-label');
+  var openLink = document.getElementById('se-open-link');
+  var siteNameEl = document.getElementById('se-site-name');
+
+  var previewPane = document.getElementById('se-preview-pane');
+  var previewStage = document.getElementById('se-preview-stage');
+  var previewFrame = document.getElementById('se-preview-frame');
+  var previewModeEl = document.getElementById('se-preview-mode');
+  var previewToggleBtn = document.getElementById('se-preview-toggle');
+  var logsDrawer = document.getElementById('se-logs-drawer');
+  var logsBody = document.getElementById('se-logs-body');
+  var logsToggleBtn = document.getElementById('se-logs-toggle');
+
+  var findBar = document.getElementById('se-findbar');
+  var findQ = document.getElementById('se-find-q');
+  var replaceQ = document.getElementById('se-replace-q');
+  var findCountEl = document.getElementById('se-find-count');
+
+  function showToast(msg, isErr) {
+    toastEl.textContent = msg;
+    toastEl.classList.toggle('err', !!isErr);
+    toastEl.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function() { toastEl.style.display = 'none'; }, 3600);
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function fileExt(path) {
+    var dot = path.lastIndexOf('.');
+    return dot >= 0 ? path.slice(dot + 1).toLowerCase() : '';
+  }
+
+  function extMeta(path) {
+    var e = fileExt(path);
+    if (e === 'html' || e === 'htm') return { cls: 'html', badge: 'HTML', lang: 'HTML' };
+    if (e === 'css') return { cls: 'css', badge: 'CSS', lang: 'CSS' };
+    if (e === 'js' || e === 'mjs') return { cls: 'js', badge: 'JS', lang: 'JavaScript' };
+    if (e === 'json') return { cls: 'json', badge: 'JSON', lang: 'JSON' };
+    if (e === 'svg' || e === 'png' || e === 'jpg' || e === 'jpeg' || e === 'webp' || e === 'gif' || e === 'ico') {
+      return { cls: 'img', badge: e.toUpperCase(), lang: e.toUpperCase() };
+    }
+    return { cls: '', badge: (e || 'TXT').toUpperCase().slice(0, 4), lang: e ? e.toUpperCase() : 'Plain Text' };
+  }
+
+  function resolveLanUrl(openUrl) {
+    if (!openUrl) return window.location.origin + '/';
+    if (/^https?:\/\/localhost:/i.test(openUrl)) {
+      return openUrl.replace(/^http:\/\/localhost:/i, window.location.protocol + '//' + window.location.hostname + ':');
+    }
+    if (openUrl.charAt(0) === '/') return window.location.origin + openUrl;
+    return openUrl;
+  }
+
+  function syncHeaderUI() {
+    siteNameEl.textContent = SITE.name;
+    document.title = SITE.name + ' — Site Studio — Ark';
+    statusBadge.textContent = SITE.status;
+    statusBadge.classList.toggle('running', SITE.status === 'running');
+    startBtn.style.display = SITE.status === 'running' ? 'none' : '';
+    restartBtn.style.display = SITE.status === 'running' ? '' : 'none';
+    stopBtn.style.display = SITE.status === 'running' ? '' : 'none';
+    portLabel.textContent = (SITE.proxyMode === 'port' && SITE.hostPort > 0) ? String(SITE.hostPort) : 'Auto';
+    openLink.href = SITE.openUrl || ('/a/' + encodeURIComponent(SITE.id) + '/');
+  }
+
+  // ---- Lightweight Offline Syntax Highlighter (HTML, CSS, JS, JSON) ----
+  function highlightCode(text, ext) {
+    var src = escHtml(text);
+    if (ext === 'html' || ext === 'htm' || ext === 'svg' || ext === 'xml') {
+      src = src.replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="tok-cmt">$1</span>');
+      src = src.replace(/(&lt;\/?)([a-zA-Z][a-zA-Z0-9:-]*)([^&]*?&gt;)/g, function(_, open, tag, rest) {
+        var coloredRest = rest.replace(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)(=)(&quot;[^&]*?&quot;|"[^"]*"|'[^']*')/g,
+          '<span class="tok-attr">$1</span>$2<span class="tok-str">$3</span>');
+        return open + '<span class="tok-tag">' + tag + '</span>' + coloredRest;
+      });
+      return src + '\n';
+    }
+    if (ext === 'css') {
+      src = src.replace(/(\/\*[\s\S]*?\*\/)/g, '<span class="tok-cmt">$1</span>');
+      src = src.replace(/("[^"\n]*"|'[^'\n]*')/g, '<span class="tok-str">$1</span>');
+      src = src.replace(/([a-zA-Z-]+)(\s*:)/g, '<span class="tok-prop">$1</span>$2');
+      src = src.replace(/\b(\d+(?:\.\d+)?(?:px|rem|em|%|vh|vw|s|ms|deg)?)\b/g, '<span class="tok-num">$1</span>');
+      return src + '\n';
+    }
+    if (ext === 'json') {
+      src = src.replace(/("(?:\\.|[^"\\])*")(\s*:)?/g, function(_, str, colon) {
+        if (colon) return '<span class="tok-attr">' + str + '</span>' + colon;
+        return '<span class="tok-str">' + str + '</span>';
+      });
+      src = src.replace(/\b(true|false|null)\b/g, '<span class="tok-kw">$1</span>');
+      src = src.replace(/\b(-?\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
+      return src + '\n';
+    }
+    if (ext === 'js' || ext === 'mjs' || ext === 'ts') {
+      // Single-pass tokenizer avoids re-matching inside inserted span tags
+      var re = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b(?:const|let|var|function|return|if|else|for|while|switch|case|break|continue|new|try|catch|finally|throw|async|await|class|extends|import|export|default|true|false|null|undefined|typeof|this)\b|\b\d+(?:\.\d+)?\b)/g;
+      src = src.replace(re, function(m) {
+        if (m.startsWith('//') || m.startsWith('/*')) return '<span class="tok-cmt">' + m + '</span>';
+        if (m[0] === '"' || m[0] === "'" || m[0] === '`') return '<span class="tok-str">' + m + '</span>';
+        if (/^\d/.test(m)) return '<span class="tok-num">' + m + '</span>';
+        return '<span class="tok-kw">' + m + '</span>';
+      });
+      return src + '\n';
+    }
+    return src + '\n';
+  }
+
+  function updateEditorVisuals() {
+    var t = tabs[activePath];
+    if (!t || !t.editable) return;
+    var val = textareaEl.value;
+    var lines = val.split('\n').length;
+    var nums = [];
+    for (var i = 1; i <= lines; i++) nums.push(i);
+    gutterEl.textContent = nums.join('\n');
+    highlightCodeEl.innerHTML = highlightCode(val, fileExt(activePath));
+    syncScroll();
+    updateCursorStatus();
+  }
+
+  function syncScroll() {
+    gutterEl.scrollTop = textareaEl.scrollTop;
+    highlightEl.scrollTop = textareaEl.scrollTop;
+    highlightEl.scrollLeft = textareaEl.scrollLeft;
+  }
+
+  function updateCursorStatus() {
+    var pos = textareaEl.selectionStart || 0;
+    var before = textareaEl.value.slice(0, pos);
+    var lines = before.split('\n');
+    cursorPosEl.textContent = 'Ln ' + lines.length + ', Col ' + (lines[lines.length - 1].length + 1);
+  }
+
+  function updateSaveIndicator() {
+    var t = tabs[activePath];
+    if (!t || !t.editable) {
+      saveStateEl.textContent = 'Read-only';
+      saveStateEl.className = 'se-save-pill';
+      return;
+    }
+    var dirty = t.content !== t.savedContent;
+    saveStateEl.textContent = dirty ? 'Unsaved changes' : 'Saved';
+    saveStateEl.className = 'se-save-pill ' + (dirty ? 'unsaved' : 'saved');
+    renderTabs();
+  }
+
+  // ---- File Tree & Tabs ----
+  function renderFileList() {
+    fileListEl.innerHTML = '';
+    if (!filesList.length) {
+      fileListEl.innerHTML = '<div style="padding:12px;color:var(--text-muted);font-size:12px;">No files yet. Click + to create one.</div>';
+      return;
+    }
+    filesList.forEach(function(f) {
+      var meta = extMeta(f.path);
+      var row = document.createElement('div');
+      row.className = 'se-file-row' + (f.path === activePath ? ' active' : '');
+      row.innerHTML =
+        '<span class="se-ext ' + meta.cls + '">' + escHtml(meta.badge) + '</span>' +
+        '<span class="se-file-name" title="' + escHtml(f.path) + '">' + escHtml(f.path) + '</span>' +
+        '<span class="se-file-size">' + escHtml(f.size_str || '') + '</span>' +
+        '<span class="se-file-btns">' +
+          '<button type="button" class="se-icon-btn se-act-rename" title="Rename">&#9998;</button>' +
+          '<button type="button" class="se-icon-btn se-act-del" title="Delete" style="color:var(--danger);">&times;</button>' +
+        '</span>';
+      row.addEventListener('click', function(ev) {
+        if (ev.target.closest('.se-file-btns')) return;
+        openFile(f.path);
+      });
+      row.querySelector('.se-act-rename').addEventListener('click', function(ev) {
+        ev.stopPropagation();
+        openRenameModal(f.path);
+      });
+      row.querySelector('.se-act-del').addEventListener('click', function(ev) {
+        ev.stopPropagation();
+        deleteFile(f.path);
+      });
+      fileListEl.appendChild(row);
+    });
+  }
+
+  function renderTabs() {
+    tabsEl.innerHTML = '';
+    tabOrder.forEach(function(p) {
+      var t = tabs[p];
+      if (!t) return;
+      var dirty = t.editable && t.content !== t.savedContent;
+      var el = document.createElement('div');
+      el.className = 'se-tab' + (p === activePath ? ' active' : '') + (dirty ? ' dirty' : '');
+      el.setAttribute('role', 'tab');
+      el.innerHTML =
+        '<span class="se-tab-dirty" title="Unsaved changes"></span>' +
+        '<span>' + escHtml(p) + '</span>' +
+        '<button type="button" class="se-tab-close" title="Close tab">&times;</button>';
+      el.addEventListener('click', function(ev) {
+        if (ev.target.closest('.se-tab-close')) return;
+        activateTab(p);
+      });
+      el.querySelector('.se-tab-close').addEventListener('click', function(ev) {
+        ev.stopPropagation();
+        closeTab(p);
+      });
+      tabsEl.appendChild(el);
+    });
+  }
+
+  function saveCurrentTabCursor() {
+    if (activePath && tabs[activePath]) {
+      tabs[activePath].scrollTop = textareaEl.scrollTop;
+      tabs[activePath].selStart = textareaEl.selectionStart;
+      tabs[activePath].selEnd = textareaEl.selectionEnd;
+    }
+  }
+
+  function activateTab(path) {
+    saveCurrentTabCursor();
+    activePath = path;
+    var t = tabs[path];
+    if (!t) {
+      emptyEl.style.display = 'flex';
+      emptyMsgEl.textContent = 'Select a file to start editing';
+      langLabelEl.textContent = 'Plain Text';
+      renderTabs();
+      renderFileList();
+      updateSaveIndicator();
+      return;
+    }
+    var meta = extMeta(path);
+    langLabelEl.textContent = meta.lang;
+    if (!t.editable) {
+      emptyEl.style.display = 'flex';
+      emptyMsgEl.textContent = path + ' is a binary asset (' + meta.lang + '). Preview it in your site or replace it via Upload.';
+      renderTabs();
+      renderFileList();
+      updateSaveIndicator();
+      return;
+    }
+    emptyEl.style.display = 'none';
+    textareaEl.value = t.content;
+    updateEditorVisuals();
+    textareaEl.scrollTop = t.scrollTop || 0;
+    textareaEl.setSelectionRange(t.selStart || 0, t.selEnd || 0);
+    syncScroll();
+    renderTabs();
+    renderFileList();
+    updateSaveIndicator();
+    textareaEl.focus();
+  }
+
+  function closeTab(path) {
+    var t = tabs[path];
+    if (t && t.editable && t.content !== t.savedContent) {
+      if (!confirm('Discard unsaved changes in "' + path + '"?')) return;
+    }
+    delete tabs[path];
+    tabOrder = tabOrder.filter(function(x) { return x !== path; });
+    if (activePath === path) {
+      activateTab(tabOrder.length ? tabOrder[tabOrder.length - 1] : '');
+    } else {
+      renderTabs();
+    }
+  }
+
+  function openFile(path) {
+    if (tabs[path]) {
+      activateTab(path);
+      return;
+    }
+    fetch('/api/sites/file?id=' + encodeURIComponent(SITE.id) + '&path=' + encodeURIComponent(path))
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (!d.ok) throw new Error(d.error || 'Could not open file');
+        var content = d.content || '';
+        tabs[path] = {
+          path: path,
+          content: content,
+          savedContent: content,
+          editable: d.editable !== false,
+          scrollTop: 0,
+          selStart: 0,
+          selEnd: 0
+        };
+        if (tabOrder.indexOf(path) === -1) tabOrder.push(path);
+        activateTab(path);
+      })
+      .catch(function(err) { showToast(err.message || 'Failed to open file', true); });
+  }
+
+  function loadFiles(selectDefault) {
+    return fetch('/api/sites/files?id=' + encodeURIComponent(SITE.id))
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (!d.ok) throw new Error(d.error || 'Failed to load files');
+        filesList = d.files || [];
+        renderFileList();
+        if (selectDefault && !activePath && filesList.length) {
+          var def = filesList.find(function(f) { return f.path === 'index.html'; }) || filesList[0];
+          openFile(def.path);
+        }
+        refreshPreview();
+      })
+      .catch(function(err) { showToast(err.message || 'Failed to load files', true); });
+  }
+
+  function saveActiveFile() {
+    var t = tabs[activePath];
+    if (!t || !t.editable) return Promise.resolve();
+    saveStateEl.textContent = 'Saving...';
+    return fetch('/api/sites/file', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: SITE.id, path: activePath, content: t.content })
+    }).then(function(r) {
+      return r.json().then(function(d) {
+        if (!r.ok || !d.ok) throw new Error((d && d.error) || 'Save failed');
+        t.savedContent = t.content;
+        updateSaveIndicator();
+        showToast('Saved ' + activePath);
+        loadFiles(false);
+      });
+    }).catch(function(err) {
+      showToast(err.message || 'Save failed', true);
+      updateSaveIndicator();
+    });
+  }
+
+  function deleteFile(path) {
+    if (!confirm('Delete "' + path + '"?')) return;
+    fetch('/api/sites/delete-file', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: SITE.id, path: path })
+    }).then(function(r) {
+      return r.json().then(function(d) {
+        if (!r.ok || !d.ok) throw new Error((d && d.error) || 'Delete failed');
+        if (tabs[path]) {
+          delete tabs[path];
+          tabOrder = tabOrder.filter(function(x) { return x !== path; });
+          if (activePath === path) activateTab(tabOrder[0] || '');
+        }
+        showToast('Deleted ' + path);
+        loadFiles(false);
+      });
+    }).catch(function(err) { showToast(err.message || 'Delete failed', true); });
+  }
+
+  // ---- Code Editor Input & Ergonomics ----
+  function replaceSelectionText(newText, selOffsetStart, selOffsetEnd) {
+    textareaEl.focus();
+    var start = textareaEl.selectionStart;
+    var end = textareaEl.selectionEnd;
+    // Try execCommand first so native browser Undo (Ctrl+Z) stack stays intact
+    var ok = false;
+    try { ok = document.execCommand('insertText', false, newText); } catch (_) { ok = false; }
+    if (!ok) {
+      textareaEl.value = textareaEl.value.slice(0, start) + newText + textareaEl.value.slice(end);
+    }
+    var ns = typeof selOffsetStart === 'number' ? start + selOffsetStart : start + newText.length;
+    var ne = typeof selOffsetEnd === 'number' ? start + selOffsetEnd : ns;
+    textareaEl.setSelectionRange(ns, ne);
+    if (tabs[activePath]) tabs[activePath].content = textareaEl.value;
+    updateEditorVisuals();
+    updateSaveIndicator();
+  }
+
+  textareaEl.addEventListener('input', function() {
+    if (tabs[activePath]) tabs[activePath].content = textareaEl.value;
+    updateEditorVisuals();
+    updateSaveIndicator();
+  });
+  textareaEl.addEventListener('scroll', syncScroll);
+  textareaEl.addEventListener('keyup', updateCursorStatus);
+  textareaEl.addEventListener('click', updateCursorStatus);
+
+  var PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'", '`': '`' };
+
+  textareaEl.addEventListener('keydown', function(ev) {
+    if (!activePath || !tabs[activePath] || !tabs[activePath].editable) return;
+    var val = textareaEl.value;
+    var start = textareaEl.selectionStart;
+    var end = textareaEl.selectionEnd;
+
+    // Tab / Shift+Tab
+    if (ev.key === 'Tab') {
+      ev.preventDefault();
+      if (start === end && !ev.shiftKey) {
+        replaceSelectionText('  ');
+        return;
+      }
+      var lineStart = val.lastIndexOf('\n', start - 1) + 1;
+      var lineEnd = val.indexOf('\n', end);
+      if (lineEnd === -1) lineEnd = val.length;
+      var block = val.slice(lineStart, lineEnd);
+      var lines = block.split('\n');
+      var nextLines = lines.map(function(l) {
+        if (ev.shiftKey) {
+          if (l.startsWith('  ')) return l.slice(2);
+          if (l.startsWith('\t') || l.startsWith(' ')) return l.slice(1);
+          return l;
+        }
+        return '  ' + l;
+      });
+      var replaced = nextLines.join('\n');
+      textareaEl.setSelectionRange(lineStart, lineEnd);
+      replaceSelectionText(replaced, 0, replaced.length);
+      return;
+    }
+
+    // Enter -> Auto-indent
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      var ls = val.lastIndexOf('\n', start - 1) + 1;
+      var curLine = val.slice(ls, start);
+      var indent = (curLine.match(/^[ \t]*/) || [''])[0];
+      var trimmed = curLine.trim();
+      var extra = /[\{\[\(]$/.test(trimmed) || (fileExt(activePath) === 'html' && /<[a-zA-Z][^/]*>$/.test(trimmed) && !/<(meta|link|img|br|hr|input)\b/i.test(trimmed)) ? '  ' : '';
+      var nextChar = val.slice(end, end + 1);
+      if (extra && ((trimmed.endsWith('{') && nextChar === '}') || (trimmed.endsWith('[') && nextChar === ']') || (trimmed.endsWith('(') && nextChar === ')'))) {
+        replaceSelectionText('\n' + indent + extra + '\n' + indent, 1 + indent.length + extra.length, 1 + indent.length + extra.length);
+      } else {
+        replaceSelectionText('\n' + indent + extra);
+      }
+      return;
+    }
+
+    // Ctrl+/ -> Toggle line comment
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === '/') {
+      ev.preventDefault();
+      var ext = fileExt(activePath);
+      var ls2 = val.lastIndexOf('\n', start - 1) + 1;
+      var le2 = val.indexOf('\n', end);
+      if (le2 === -1) le2 = val.length;
+      var blk = val.slice(ls2, le2).split('\n');
+      var out = blk.map(function(l) {
+        if (ext === 'html' || ext === 'htm') {
+          if (/^\s*<!--.*-->$/.test(l)) return l.replace(/^(\s*)<!--\s?/, '$1').replace(/\s?-->$/, '');
+          return l.replace(/^(\s*)/, '$1<!-- ') + ' -->';
+        }
+        if (ext === 'css') {
+          if (/^\s*\/\*.*\*\/$/.test(l)) return l.replace(/^(\s*)\/\*\s?/, '$1').replace(/\s?\*\/$/, '');
+          return l.replace(/^(\s*)/, '$1/* ') + ' */';
+        }
+        if (/^\s*\/\//.test(l)) return l.replace(/^(\s*)\/\/\s?/, '$1');
+        return l.replace(/^(\s*)/, '$1// ');
+      }).join('\n');
+      textareaEl.setSelectionRange(ls2, le2);
+      replaceSelectionText(out, 0, out.length);
+      return;
+    }
+
+    // Auto-close brackets & quotes
+    if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && PAIRS[ev.key]) {
+      var closeCh = PAIRS[ev.key];
+      if (start !== end) {
+        ev.preventDefault();
+        var sel = val.slice(start, end);
+        replaceSelectionText(ev.key + sel + closeCh, 1, 1 + sel.length);
+        return;
+      }
+      var after = val.slice(end, end + 1);
+      if (ev.key === closeCh && after === closeCh) {
+        ev.preventDefault();
+        textareaEl.setSelectionRange(start + 1, start + 1);
+        updateCursorStatus();
+        return;
+      }
+      if (!after || /[\s\)\]\},;>]/.test(after)) {
+        ev.preventDefault();
+        replaceSelectionText(ev.key + closeCh, 1, 1);
+      }
+    }
+  });
+
+  // Global shortcuts
+  document.addEventListener('keydown', function(ev) {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') {
+      ev.preventDefault();
+      saveActiveFile();
+    } else if ((ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase() === 'f' || ev.key.toLowerCase() === 'h')) {
+      ev.preventDefault();
+      openFindBar();
+    } else if (ev.key === 'Escape' && findBar.classList.contains('open')) {
+      closeFindBar();
+    }
+  });
+
+  // ---- Find & Replace ----
+  function openFindBar() {
+    findBar.classList.add('open');
+    var sel = textareaEl.value.slice(textareaEl.selectionStart, textareaEl.selectionEnd);
+    if (sel && sel.indexOf('\n') === -1) findQ.value = sel;
+    findQ.focus();
+    findQ.select();
+    computeFindMatches();
+  }
+  function closeFindBar() {
+    findBar.classList.remove('open');
+    textareaEl.focus();
+  }
+  function computeFindMatches() {
+    findMatches = [];
+    findIndex = -1;
+    var q = findQ.value;
+    if (!q) { findCountEl.textContent = '0 / 0'; return; }
+    var hay = textareaEl.value.toLowerCase();
+    var needle = q.toLowerCase();
+    var idx = 0;
+    while ((idx = hay.indexOf(needle, idx)) !== -1) {
+      findMatches.push(idx);
+      idx += needle.length;
+    }
+    if (findMatches.length) {
+      findIndex = 0;
+      jumpToMatch();
+    } else {
+      findCountEl.textContent = '0 / 0';
+    }
+  }
+  function jumpToMatch() {
+    if (!findMatches.length) { findCountEl.textContent = '0 / 0'; return; }
+    var pos = findMatches[findIndex];
+    var len = findQ.value.length;
+    findCountEl.textContent = (findIndex + 1) + ' / ' + findMatches.length;
+    textareaEl.focus();
+    textareaEl.setSelectionRange(pos, pos + len);
+    var lineNum = textareaEl.value.slice(0, pos).split('\n').length;
+    textareaEl.scrollTop = Math.max(0, (lineNum - 5) * 21);
+    syncScroll();
+    updateCursorStatus();
+  }
+  findQ.addEventListener('input', computeFindMatches);
+  findQ.addEventListener('keydown', function(ev) {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      if (!findMatches.length) return;
+      findIndex = (findIndex + (ev.shiftKey ? findMatches.length - 1 : 1)) % findMatches.length;
+      jumpToMatch();
+    }
+  });
+  document.getElementById('se-find-next').addEventListener('click', function() {
+    if (!findMatches.length) return;
+    findIndex = (findIndex + 1) % findMatches.length;
+    jumpToMatch();
+  });
+  document.getElementById('se-find-prev').addEventListener('click', function() {
+    if (!findMatches.length) return;
+    findIndex = (findIndex + findMatches.length - 1) % findMatches.length;
+    jumpToMatch();
+  });
+  document.getElementById('se-replace-one').addEventListener('click', function() {
+    if (!findMatches.length || findIndex < 0) return;
+    var pos = findMatches[findIndex];
+    textareaEl.setSelectionRange(pos, pos + findQ.value.length);
+    replaceSelectionText(replaceQ.value);
+    computeFindMatches();
+  });
+  document.getElementById('se-replace-all').addEventListener('click', function() {
+    var q = findQ.value;
+    if (!q || !findMatches.length) return;
+    var escRe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    var next = textareaEl.value.replace(new RegExp(escRe, 'gi'), replaceQ.value);
+    textareaEl.setSelectionRange(0, textareaEl.value.length);
+    replaceSelectionText(next, 0, 0);
+    computeFindMatches();
+    showToast('Replaced all occurrences.');
+  });
+  document.getElementById('se-find-close').addEventListener('click', closeFindBar);
+
+  // ---- Live Preview (Live Container or Offline Draft) ----
+  function refreshPreview() {
+    if (previewPane.classList.contains('hidden')) return;
+    if (SITE.status === 'running') {
+      previewModeEl.textContent = 'Live Container';
+      previewFrame.removeAttribute('srcdoc');
+      var base = resolveLanUrl(SITE.openUrl);
+      var sep = base.indexOf('?') >= 0 ? '&' : '?';
+      previewFrame.src = base + sep + '_t=' + Date.now();
+      return;
+    }
+    previewModeEl.textContent = 'Offline Draft Preview';
+    var fetchText = function(p) {
+      if (tabs[p] && tabs[p].editable) return Promise.resolve(tabs[p].content);
+      return fetch('/api/sites/file?id=' + encodeURIComponent(SITE.id) + '&path=' + encodeURIComponent(p))
+        .then(function(r) { return r.json(); })
+        .then(function(d) { return (d && d.ok) ? (d.content || '') : ''; })
+        .catch(function() { return ''; });
+    };
+    var htmlPath = (activePath && fileExt(activePath) === 'html') ? activePath : 'index.html';
+    fetchText(htmlPath).then(function(html) {
+      if (!html) {
+        previewFrame.srcdoc = '<html><body style="font-family:sans-serif;padding:2rem;color:#475569;">No index.html found yet.</body></html>';
+        return;
+      }
+      var cssMatches = [];
+      html.replace(/<link[^>]+href=["']([^"']+\.css)["'][^>]*>/gi, function(_, href) {
+        if (!/^https?:\/\//i.test(href)) cssMatches.push(href.replace(/^\.?\//, ''));
+      });
+      var jsMatches = [];
+      html.replace(/<script[^>]+src=["']([^"']+\.js)["'][^>]*><\/script>/gi, function(_, src) {
+        if (!/^https?:\/\//i.test(src)) jsMatches.push(src.replace(/^\.?\//, ''));
+      });
+      Promise.all([
+        Promise.all(cssMatches.map(fetchText)),
+        Promise.all(jsMatches.map(fetchText))
+      ]).then(function(res) {
+        var out = html;
+        cssMatches.forEach(function(href, i) {
+          if (res[0][i]) out = out.replace(new RegExp('<link[^>]+href=["\']\\.?/?' + href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '["\'][^>]*>', 'i'), '<style>' + res[0][i] + '</style>');
+        });
+        jsMatches.forEach(function(src, i) {
+          if (res[1][i]) out = out.replace(new RegExp('<script[^>]+src=["\']\\.?/?' + src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '["\'][^>]*><\\/script>', 'i'), '<script>' + res[1][i] + '<\/script>');
+        });
+        previewFrame.removeAttribute('src');
+        previewFrame.srcdoc = out;
+      });
+    });
+  }
+
+  previewToggleBtn.addEventListener('click', function() {
+    var hidden = previewPane.classList.toggle('hidden');
+    previewToggleBtn.classList.toggle('active', !hidden);
+    if (!hidden) refreshPreview();
+  });
+  document.getElementById('se-preview-refresh').addEventListener('click', refreshPreview);
+  document.querySelectorAll('.se-vp-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('.se-vp-btn').forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      var vp = btn.getAttribute('data-vp');
+      if (vp === 'tablet') {
+        previewStage.classList.add('framed');
+        previewFrame.style.width = '768px';
+      } else if (vp === 'mobile') {
+        previewStage.classList.add('framed');
+        previewFrame.style.width = '390px';
+      } else {
+        previewStage.classList.remove('framed');
+        previewFrame.style.width = '100%';
+      }
+    });
+  });
+
+  // ---- Container Actions (Reactive) ----
+  function callContainerAction(url, pendingMsg, doneMsg) {
+    showToast(pendingMsg);
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ id: SITE.id }).toString()
+    }).then(function(r) {
+      return r.json().then(function(d) {
+        if (!r.ok || !d.ok) throw new Error((d && d.error) || 'Action failed');
+        SITE.status = d.status || SITE.status;
+        if (d.open_url) SITE.openUrl = d.open_url;
+        if (typeof d.host_port === 'number' && d.host_port > 0) SITE.hostPort = d.host_port;
+        syncHeaderUI();
+        refreshPreview();
+        showToast(doneMsg);
+        return d;
+      });
+    }).catch(function(err) {
+      showToast(err.message || 'Container action failed', true);
+    });
+  }
+
+  startBtn.addEventListener('click', function() {
+    callContainerAction('/api/apps/start', 'Starting container...', 'Website container started.');
+  });
+  stopBtn.addEventListener('click', function() {
+    callContainerAction('/api/apps/stop', 'Stopping container...', 'Website container stopped.');
+  });
+  restartBtn.addEventListener('click', function() {
+    callContainerAction('/api/apps/stop', 'Restarting container...', 'Stopped...').then(function() {
+      return callContainerAction('/api/apps/start', 'Starting container...', 'Website container restarted.');
+    });
+  });
+
+  document.getElementById('se-save-btn').addEventListener('click', saveActiveFile);
+  document.getElementById('se-refresh-files-btn').addEventListener('click', function() { loadFiles(false); });
+
+  document.getElementById('se-copy-url-btn').addEventListener('click', function() {
+    var u = resolveLanUrl(SITE.openUrl);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(u).then(function() { showToast('Copied ' + u); }).catch(function() { showToast(u); });
+    } else {
+      showToast(u);
+    }
+  });
+
+  document.getElementById('se-delete-site-btn').addEventListener('click', function() {
+    if (!confirm('Permanently delete website "' + SITE.name + '" and all its files?')) return;
+    fetch('/api/sites/delete', {
+      method: 'POST',
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ id: SITE.id }).toString()
+    }).then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (!d.ok) throw new Error(d.error || 'Delete failed');
+        window.location.href = '/?msg=' + encodeURIComponent('Deleted hosted website ' + SITE.name);
+      })
+      .catch(function(err) { showToast(err.message || 'Delete failed', true); });
+  });
+
+  // ---- Logs Drawer ----
+  function fetchLogs() {
+    logsBody.textContent = 'Loading container logs...';
+    fetch('/api/containers/logs?id=' + encodeURIComponent(SITE.id))
+      .then(function(r) { return r.text(); })
+      .then(function(txt) {
+        logsBody.textContent = txt || '(no logs yet)';
+        logsBody.scrollTop = logsBody.scrollHeight;
+      })
+      .catch(function() { logsBody.textContent = 'Unable to fetch logs (container may be stopped).'; });
+  }
+  logsToggleBtn.addEventListener('click', function() {
+    var open = logsDrawer.classList.toggle('open');
+    logsToggleBtn.classList.toggle('active', open);
+    if (open) fetchLogs();
+  });
+  document.getElementById('se-logs-refresh').addEventListener('click', fetchLogs);
+  document.getElementById('se-logs-close').addEventListener('click', function() {
+    logsDrawer.classList.remove('open');
+    logsToggleBtn.classList.remove('active');
+  });
+
+  // ---- Upload (Input + Drag & Drop) ----
+  function uploadFiles(fileList) {
+    if (!fileList || !fileList.length) return;
+    var fd = new FormData();
+    fd.append('id', SITE.id);
+    for (var i = 0; i < fileList.length; i++) fd.append('files', fileList[i]);
+    fetch('/api/sites/upload', { method: 'POST', body: fd })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (!d.ok) throw new Error(d.error || 'Upload failed');
+        showToast('Uploaded ' + (d.uploaded ? d.uploaded.length : 1) + ' file(s).');
+        loadFiles(false);
+      })
+      .catch(function(err) { showToast(err.message || 'Upload failed', true); });
+  }
+  document.getElementById('se-upload-input').addEventListener('change', function(ev) {
+    uploadFiles(ev.target.files);
+    ev.target.value = '';
+  });
+  var sidebarEl = document.getElementById('se-sidebar');
+  sidebarEl.addEventListener('dragover', function(ev) { ev.preventDefault(); sidebarEl.classList.add('drag-over'); });
+  sidebarEl.addEventListener('dragleave', function() { sidebarEl.classList.remove('drag-over'); });
+  sidebarEl.addEventListener('drop', function(ev) {
+    ev.preventDefault();
+    sidebarEl.classList.remove('drag-over');
+    if (ev.dataTransfer && ev.dataTransfer.files) uploadFiles(ev.dataTransfer.files);
+  });
+
+  // ---- Modals (Port, Settings, New File, Rename) ----
+  document.querySelectorAll('[data-close]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var d = document.getElementById(btn.getAttribute('data-close'));
+      if (d && d.open) d.close();
+    });
+  });
+  document.querySelectorAll('dialog.se-modal').forEach(function(dlg) {
+    dlg.addEventListener('click', function(ev) { if (ev.target === dlg) dlg.close(); });
+  });
+
+  // Change Port Modal
+  var portModal = document.getElementById('se-port-modal');
+  var portInput = document.getElementById('se-port-input');
+  var portErr = document.getElementById('se-port-err');
+  document.getElementById('se-port-btn').addEventListener('click', function() {
+    portInput.value = (SITE.proxyMode === 'port' && SITE.hostPort > 0) ? String(SITE.hostPort) : '';
+    portErr.style.display = 'none';
+    portModal.showModal();
+    portInput.focus();
+  });
+  document.getElementById('se-port-form').addEventListener('submit', function(ev) {
+    ev.preventDefault();
+    var raw = portInput.value.trim();
+    var portNum = raw === '' ? 0 : parseInt(raw, 10);
+    if (isNaN(portNum) || (portNum !== 0 && (portNum < 1024 || portNum > 65535))) {
+      portErr.textContent = 'Enter 0 (Auto) or a port between 1024 and 65535.';
+      portErr.style.display = 'block';
+      return;
+    }
+    var subBtn = document.getElementById('se-port-submit');
+    subBtn.disabled = true; subBtn.textContent = 'Saving...';
+    portErr.style.display = 'none';
+    fetch('/api/apps/port', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ id: SITE.id, port: portNum })
+    }).then(function(r) {
+      return r.json().then(function(d) {
+        if (!r.ok || !d.ok) throw new Error((d && d.error) || 'Port update failed');
+        SITE.hostPort = d.port;
+        SITE.proxyMode = d.proxy_mode;
+        SITE.status = d.status || SITE.status;
+        if (d.open_url) SITE.openUrl = d.open_url;
+        syncHeaderUI();
+        refreshPreview();
+        portModal.close();
+        showToast('Updated port to ' + (d.port > 0 ? (':' + d.port) : 'Auto') + '.');
+      });
+    }).catch(function(err) {
+      portErr.textContent = err.message || 'Port update failed';
+      portErr.style.display = 'block';
+    }).finally(function() {
+      subBtn.disabled = false; subBtn.textContent = 'Save Port';
+    });
+  });
+
+  // Site Settings Modal
+  var settingsModal = document.getElementById('se-settings-modal');
+  var settingsErr = document.getElementById('se-settings-err');
+  document.getElementById('se-settings-btn').addEventListener('click', function() {
+    document.getElementById('se-set-name').value = SITE.name;
+    document.getElementById('se-set-desc').value = SITE.description;
+    settingsErr.style.display = 'none';
+    settingsModal.showModal();
+  });
+  document.getElementById('se-settings-form').addEventListener('submit', function(ev) {
+    ev.preventDefault();
+    var name = document.getElementById('se-set-name').value.trim();
+    var desc = document.getElementById('se-set-desc').value.trim();
+    fetch('/api/sites/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: SITE.id, name: name, description: desc, proxy_mode: SITE.proxyMode })
+    }).then(function(r) {
+      return r.json().then(function(d) {
+        if (!r.ok || !d.ok) throw new Error((d && d.error) || 'Failed to save settings');
+        SITE.name = d.name || name;
+        SITE.description = desc;
+        syncHeaderUI();
+        settingsModal.close();
+        showToast('Saved website settings.');
+      });
+    }).catch(function(err) {
+      settingsErr.textContent = err.message || 'Save failed';
+      settingsErr.style.display = 'block';
+    });
+  });
+
+  // New File Modal
+  var newFileModal = document.getElementById('se-newfile-modal');
+  var newFileInput = document.getElementById('se-newfile-path');
+  var newFileErr = document.getElementById('se-newfile-err');
+  document.getElementById('se-new-file-btn').addEventListener('click', function() {
+    newFileInput.value = '';
+    newFileErr.style.display = 'none';
+    newFileModal.showModal();
+    newFileInput.focus();
+  });
+  document.getElementById('se-newfile-form').addEventListener('submit', function(ev) {
+    ev.preventDefault();
+    var p = newFileInput.value.trim();
+    if (!p) return;
+    fetch('/api/sites/file', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: SITE.id, path: p, content: '' })
+    }).then(function(r) {
+      return r.json().then(function(d) {
+        if (!r.ok || !d.ok) throw new Error((d && d.error) || 'Could not create file');
+        newFileModal.close();
+        loadFiles(false).then(function() { openFile(d.path || p); });
+        showToast('Created ' + (d.path || p));
+      });
+    }).catch(function(err) {
+      newFileErr.textContent = err.message || 'Create failed';
+      newFileErr.style.display = 'block';
+    });
+  });
+
+  // Rename File Modal
+  var renameModal = document.getElementById('se-rename-modal');
+  var renameFrom = document.getElementById('se-rename-from');
+  var renameTo = document.getElementById('se-rename-to');
+  var renameErr = document.getElementById('se-rename-err');
+  function openRenameModal(path) {
+    renameFrom.value = path;
+    renameTo.value = path;
+    renameErr.style.display = 'none';
+    renameModal.showModal();
+    renameTo.focus();
+    renameTo.select();
+  }
+  document.getElementById('se-rename-form').addEventListener('submit', function(ev) {
+    ev.preventDefault();
+    var from = renameFrom.value;
+    var to = renameTo.value.trim();
+    fetch('/api/sites/rename-file', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: SITE.id, from: from, to: to })
+    }).then(function(r) {
+      return r.json().then(function(d) {
+        if (!r.ok || !d.ok) throw new Error((d && d.error) || 'Rename failed');
+        var newP = d.to || to;
+        if (tabs[from]) {
+          tabs[newP] = tabs[from];
+          tabs[newP].path = newP;
+          delete tabs[from];
+          tabOrder = tabOrder.map(function(x) { return x === from ? newP : x; });
+          if (activePath === from) activePath = newP;
+        }
+        renameModal.close();
+        showToast('Renamed to ' + newP);
+        loadFiles(false).then(function() {
+          if (activePath === newP) activateTab(newP);
+        });
+      });
+    }).catch(function(err) {
+      renameErr.textContent = err.message || 'Rename failed';
+      renameErr.style.display = 'block';
+    });
+  });
+
+  // Warn on unsaved changes before leaving
+  window.addEventListener('beforeunload', function(ev) {
+    var hasDirty = tabOrder.some(function(p) {
+      var t = tabs[p];
+      return t && t.editable && t.content !== t.savedContent;
+    });
+    if (hasDirty) {
+      ev.preventDefault();
+      ev.returnValue = '';
+    }
+  });
+
+  // Init
+  syncHeaderUI();
+  loadFiles(true);
+})();
+</script>
+</body>
+</html>

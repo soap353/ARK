@@ -38,6 +38,7 @@ type AppManifest struct {
 	Image       string            `yaml:"image"`
 	Command     []string          `yaml:"command,omitempty"`
 	Port        int               `yaml:"port"`
+	HostPort    int               `yaml:"host_port,omitempty"` // optional fixed host port (1024-65535)
 	Proxy       string            `yaml:"proxy"` // "path" (default) or "port"
 	OpenPath    string            `yaml:"open_path,omitempty"`
 	OpenURL     string            `yaml:"open_url,omitempty"`

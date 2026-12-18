@@ -213,7 +213,7 @@ func (s *Server) handleAPISiteCreate(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
-	redirectBase := "/apps"
+	redirectBase := "/"
 	if strings.TrimSpace(r.FormValue("redirect")) == "/" {
 		redirectBase = "/"
 	}
@@ -275,11 +275,7 @@ func (s *Server) handleAPISiteCreate(w http.ResponseWriter, r *http.Request) {
 			ON CONFLICT(id) DO UPDATE SET name = excluded.name, category = 'website', image = 'nginx:alpine', proxy_mode = excluded.proxy_mode, updated_at = CURRENT_TIMESTAMP
 		`, m.ID, m.Name, m.Proxy)
 	}
-	if redirectBase == "/apps" {
-		http.Redirect(w, r, "/apps?edit_site="+urlQueryEscape(m.ID)+"&msg="+urlQueryEscape("Created website '"+m.Name+"'. Edit files below and start its container."), http.StatusSeeOther)
-		return
-	}
-	redirectWithQuery(w, r, redirectBase, "msg", "Created website '"+m.Name+"'. Right-click it on Apps or Home to edit files and start.")
+	http.Redirect(w, r, "/sites/"+urlQueryEscape(m.ID), http.StatusSeeOther)
 }
 
 func urlQueryEscape(s string) string {
@@ -506,6 +502,132 @@ func (s *Server) handleAPISiteDeleteFile(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": cleanRel})
 }
 
+func (s *Server) handleAPISiteRenameFile(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	var body struct {
+		ID   string `json:"id"`
+		From string `json:"from"`
+		To   string `json:"to"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	siteDir, err := s.siteDirForID(body.ID)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	fromFull, fromRel, err := safeSiteFilePath(siteDir, body.From)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "source: "+err.Error())
+		return
+	}
+	toFull, toRel, err := safeSiteFilePath(siteDir, body.To)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "destination: "+err.Error())
+		return
+	}
+	if fromRel == toRel {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "from": fromRel, "to": toRel})
+		return
+	}
+	if _, err := os.Stat(fromFull); err != nil {
+		writeJSONError(w, http.StatusNotFound, "source file not found")
+		return
+	}
+	if _, err := os.Stat(toFull); err == nil {
+		writeJSONError(w, http.StatusConflict, "destination file already exists")
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(toFull), 0755); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := os.Rename(fromFull, toFull); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "from": fromRel, "to": toRel})
+}
+
+type siteEditorPageData struct {
+	SiteID      string
+	SiteName    string
+	Description string
+	Status      string
+	ProxyMode   string
+	HostPort    int
+	OpenURL     string
+	Theme       string
+}
+
+func (s *Server) handleSiteEditorPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	id := strings.Trim(strings.TrimPrefix(r.URL.Path, "/sites/"), "/")
+	if id == "" || strings.Contains(id, "/") {
+		http.NotFound(w, r)
+		return
+	}
+	m, err := s.loadAnyManifest(id)
+	if err != nil || m == nil || m.Category != "website" {
+		http.NotFound(w, r)
+		return
+	}
+	status := "stopped"
+	hostPort := m.HostPort
+	if s.db != nil {
+		var dbStatus string
+		var dbPort int
+		if qerr := s.db.QueryRow(`SELECT COALESCE(status, 'stopped'), COALESCE(port, 0) FROM app_states WHERE id = ?`, id).Scan(&dbStatus, &dbPort); qerr == nil {
+			if dbStatus != "" {
+				status = dbStatus
+			}
+			if dbPort > 0 {
+				hostPort = dbPort
+			}
+		}
+	}
+	if s.docker != nil && s.docker.IsAvailable(r.Context()) {
+		if c, ferr := s.docker.FindContainerByAppID(r.Context(), id); ferr == nil && c != nil && strings.EqualFold(c.State, "running") {
+			status = "running"
+		} else if status == "running" {
+			status = "stopped"
+		}
+	}
+	theme := "light"
+	if s.db != nil {
+		var t string
+		if qerr := s.db.QueryRow(`SELECT value FROM settings WHERE key = 'theme'`).Scan(&t); qerr == nil && strings.TrimSpace(t) != "" {
+			theme = strings.TrimSpace(t)
+		}
+	}
+	tmpl, ok := s.templates["site_editor.html"]
+	if !ok {
+		http.Error(w, "site editor template unavailable", http.StatusInternalServerError)
+		return
+	}
+	data := siteEditorPageData{
+		SiteID:      m.ID,
+		SiteName:    m.Name,
+		Description: m.Description,
+		Status:      status,
+		ProxyMode:   m.Proxy,
+		HostPort:    hostPort,
+		OpenURL:     resolveAppOpenURL(m, hostPort, status),
+		Theme:       theme,
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := tmpl.Execute(w, data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
 func (s *Server) handleAPISiteSettings(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
@@ -575,5 +697,5 @@ func (s *Server) handleAPISiteDelete(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": id})
 		return
 	}
-	redirectWithQuery(w, r, "/apps", "msg", "Deleted hosted website.")
+	redirectWithQuery(w, r, "/", "msg", "Deleted hosted website.")
 }
