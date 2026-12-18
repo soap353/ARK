@@ -1,0 +1,781 @@
+{{ define "content" }}
+<style>
+  .nf-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .nf-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr);
+    gap: 1rem;
+    align-items: center;
+  }
+  @media (max-width: 860px) {
+    .nf-hero { grid-template-columns: 1fr; }
+  }
+  .nf-code {
+    font-size: clamp(2.4rem, 5vw, 3.6rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    color: var(--color-accent);
+    margin: 0;
+  }
+  .nf-path {
+    display: inline-block;
+    margin-top: 0.4rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: 4px;
+    background: rgba(42, 67, 56, 0.1);
+    border: 1px solid var(--color-border);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    word-break: break-all;
+  }
+  .nf-quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.75rem;
+  }
+  .nf-quick .btn {
+    min-height: 34px;
+    padding: 0.25rem 0.75rem;
+    font-size: 13px;
+  }
+  .nf-search-results {
+    display: none;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin-top: 0.6rem;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .nf-game-card {
+    padding: 0;
+    overflow: hidden;
+  }
+  .nf-hud {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.65rem 1rem;
+    background: rgba(15, 23, 28, 0.92);
+    color: #e6edf3;
+    border-bottom: 1px solid var(--color-border);
+    font-size: 13px;
+  }
+  .nf-hud-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.9rem;
+    font-family: var(--font-mono);
+  }
+  .nf-hud-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .nf-hud-btn {
+    min-height: 30px;
+    padding: 0.2rem 0.65rem;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 5px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.08);
+    color: #e6edf3;
+    cursor: pointer;
+  }
+  .nf-hud-btn:hover {
+    background: rgba(255,255,255,0.16);
+  }
+  .nf-stage {
+    position: relative;
+    width: 100%;
+    height: clamp(340px, 56vh, 540px);
+    background: #070b10;
+    user-select: none;
+    touch-action: none;
+  }
+  #nf-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: crosshair;
+  }
+  .nf-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.65rem;
+    padding: 1.5rem;
+    text-align: center;
+    background: rgba(7, 11, 16, 0.72);
+    color: #e6edf3;
+    backdrop-filter: blur(3px);
+  }
+  .nf-overlay.hidden { display: none; }
+</style>
+
+<div class="nf-wrap">
+  <section class="card" aria-label="Page not found">
+    <div class="nf-hero">
+      <div>
+        <div style="display:flex;align-items:baseline;gap:0.75rem;flex-wrap:wrap;">
+          <h1 class="nf-code tabular">404</h1>
+          <span style="font-size:1.25rem;font-weight:700;">Signal Lost</span>
+        </div>
+        <p class="secondary-text" style="margin:0.4rem 0 0;">
+          Nothing is broadcasting at <span id="nf-missing-path" class="nf-path">{{ .NotFoundPath }}</span>
+        </p>
+        <div class="nf-quick">
+          <button type="button" class="btn" onclick="history.back()">&larr; Go Back</button>
+          <a href="/" class="btn btn-primary">Ark Home</a>
+          <a href="/library" class="btn">Library</a>
+          <a href="/maps" class="btn">Maps</a>
+          <a href="/tools" class="btn">Calculators</a>
+          <a href="/ask" class="btn">Ask AI</a>
+        </div>
+      </div>
+
+      <div>
+        <label class="form-label" for="nf-search-input">Search Ark Offline</label>
+        <div style="display:flex;gap:0.45rem;">
+          <input id="nf-search-input" type="search" class="form-control" placeholder="Search library, maps, tools, chats..." autocomplete="off">
+          <button type="button" id="nf-search-go" class="btn btn-primary" style="min-height:38px;padding:0.25rem 0.85rem;">Find</button>
+        </div>
+        <div id="nf-search-results" class="nf-search-results"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card nf-game-card" aria-label="Procedural Beacon Defender mini-game">
+    <div class="nf-hud">
+      <div class="nf-hud-stats">
+        <span>SCORE <strong id="nf-score">0</strong></span>
+        <span>BEST <strong id="nf-best">0</strong></span>
+        <span>WAVE <strong id="nf-wave">1</strong></span>
+        <span>HULL <strong id="nf-hull">3</strong></span>
+        <span id="nf-seed-badge" title="Generated from your device &amp; missing URL" style="opacity:0.8;">SEED #00000000</span>
+      </div>
+      <div class="nf-hud-actions">
+        <span style="font-size:11.5px;opacity:0.75;">Mouse/Touch: Aim &amp; Fire &bull; Arrows/WASD: Steer &bull; Space: Pulse</span>
+        <button type="button" id="nf-sound-btn" class="nf-hud-btn">Sound: Off</button>
+        <button type="button" id="nf-reseed-btn" class="nf-hud-btn">Re-Seed</button>
+        <button type="button" id="nf-pause-btn" class="nf-hud-btn">Pause</button>
+      </div>
+    </div>
+
+    <div class="nf-stage">
+      <canvas id="nf-canvas"></canvas>
+      <div id="nf-overlay" class="nf-overlay">
+        <h2 id="nf-ov-title" style="margin:0;font-size:1.5rem;">404 Beacon Defender</h2>
+        <p id="nf-ov-sub" style="margin:0;max-width:440px;font-size:13.5px;opacity:0.85;">
+          Every star, ship hull, asteroid polygon, color harmonic, and synth tone is procedurally generated by math from your device seed.
+        </p>
+        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;justify-content:center;margin-top:0.25rem;">
+          <button type="button" id="nf-start-btn" class="btn btn-primary">Launch</button>
+          <button type="button" id="nf-ov-reseed" class="btn" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.25);">New Math Seed</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function() {
+  // 1. Live offline search on the 404 page
+  var searchIn = document.getElementById('nf-search-input');
+  var searchGo = document.getElementById('nf-search-go');
+  var searchRes = document.getElementById('nf-search-results');
+  var pathEl = document.getElementById('nf-missing-path');
+  if (pathEl && (!pathEl.textContent || pathEl.textContent.trim() === '')) {
+    pathEl.textContent = window.location.pathname;
+  }
+  var esc = window.arkEscapeHTML || function(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  };
+  var sTimer = null;
+  function run404Search(q) {
+    q = (q || '').trim();
+    if (!q) {
+      searchRes.style.display = 'none';
+      searchRes.innerHTML = '';
+      return;
+    }
+    fetch('/api/search?q=' + encodeURIComponent(q))
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        var items = (data && data.results) || [];
+        searchRes.style.display = 'flex';
+        if (!items.length) {
+          searchRes.innerHTML = '<div class="secondary-text" style="font-size:13px;padding:0.35rem 0;">No offline matches for "' + esc(q) + '".</div>';
+          return;
+        }
+        searchRes.innerHTML = items.slice(0, 6).map(function(it) {
+          return '<a href="' + esc(it.url) + '" style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.45rem 0.65rem;border:1px solid var(--color-border);border-radius:6px;text-decoration:none;color:inherit;background:var(--color-bg);">' +
+            '<span style="font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(it.title) + '</span>' +
+            '<span class="badge" style="font-size:10.5px;flex-shrink:0;">' + esc(it.category) + '</span></a>';
+        }).join('');
+      }).catch(function() {});
+  }
+  if (searchIn) {
+    searchIn.addEventListener('input', function() {
+      clearTimeout(sTimer);
+      sTimer = setTimeout(function() { run404Search(searchIn.value); }, 150);
+    });
+    searchIn.addEventListener('keydown', function(ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); run404Search(searchIn.value); }
+    });
+  }
+  if (searchGo) {
+    searchGo.addEventListener('click', function() { run404Search(searchIn.value); });
+  }
+
+  // 2. Client-Seeded Procedural PRNG (FNV-1a + Mulberry32)
+  function fnv1a(str) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h >>> 0;
+  }
+  function makeRNG(seed) {
+    var a = seed >>> 0;
+    return function() {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  var clientFingerprint = [
+    navigator.userAgent || '',
+    screen.width + 'x' + screen.height,
+    navigator.language || '',
+    window.location.pathname || '',
+    {{ .ClientIP }}
+  ].join('|');
+
+  var baseSeed = fnv1a(clientFingerprint);
+  var rng = makeRNG(baseSeed);
+
+  // Canvas & HUD
+  var canvas = document.getElementById('nf-canvas');
+  var ctx = canvas.getContext('2d');
+  var overlay = document.getElementById('nf-overlay');
+  var ovTitle = document.getElementById('nf-ov-title');
+  var ovSub = document.getElementById('nf-ov-sub');
+  var startBtn = document.getElementById('nf-start-btn');
+  var scoreEl = document.getElementById('nf-score');
+  var bestEl = document.getElementById('nf-best');
+  var waveEl = document.getElementById('nf-wave');
+  var hullEl = document.getElementById('nf-hull');
+  var seedBadge = document.getElementById('nf-seed-badge');
+  var soundBtn = document.getElementById('nf-sound-btn');
+  var pauseBtn = document.getElementById('nf-pause-btn');
+
+  var bestKey = 'ark_404_best_v1';
+  var bestScore = Number(localStorage.getItem(bestKey) || 0);
+  bestEl.textContent = String(bestScore);
+
+  // Procedural Web Audio Synth (zero audio files)
+  var audioCtx = null;
+  var soundOn = false;
+  function playTone(freqStart, freqEnd, dur, type, vol) {
+    if (!soundOn) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      var now = audioCtx.currentTime;
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = type || 'triangle';
+      osc.frequency.setValueAtTime(Math.max(40, freqStart), now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), now + dur);
+      gain.gain.setValueAtTime(vol || 0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    } catch (_) {}
+  }
+
+  soundBtn.addEventListener('click', function() {
+    soundOn = !soundOn;
+    soundBtn.textContent = 'Sound: ' + (soundOn ? 'On' : 'Off');
+    if (soundOn) playTone(universe.baseFreq, universe.baseFreq * 1.5, 0.12, 'sine', 0.06);
+  });
+
+  // Procedural universe parameters derived purely by math from seed
+  var universe = {};
+  var stars = [];
+  var asteroids = [];
+  var bullets = [];
+  var particles = [];
+  var rings = [];
+  var ship = {};
+  var state = { running: false, paused: false, over: false, score: 0, wave: 1, hull: 3, time: 0, spawnAcc: 0, shake: 0 };
+  var keys = {};
+  var pointer = { active: false, x: 0, y: 0, down: false, fireAcc: 0 };
+
+  function buildUniverse(seed) {
+    baseSeed = seed >>> 0;
+    rng = makeRNG(baseSeed);
+    seedBadge.textContent = 'SEED #' + baseSeed.toString(16).toUpperCase().padStart(8, '0');
+
+    var baseHue = Math.floor(rng() * 360);
+    universe = {
+      hueA: baseHue,
+      hueB: (baseHue + 137.508) % 360, // golden angle harmonic
+      hueC: (baseHue + 222.492) % 360,
+      starCount: 70 + Math.floor(rng() * 65),
+      nebulaPhase: rng() * Math.PI * 2,
+      nebulaFreq: 0.25 + rng() * 0.45,
+      shipNose: 14 + rng() * 6,
+      shipWingR: 11 + rng() * 6,
+      shipWingAngle: 2.15 + rng() * 0.45,
+      shipNotch: 4 + rng() * 5,
+      baseFreq: 260 + rng() * 240,
+      gravityDrift: (rng() - 0.5) * 8
+    };
+
+    // Procedural ship vertices in polar->cartesian space
+    universe.shipVerts = [
+      { x: universe.shipNose, y: 0 },
+      { x: Math.cos(universe.shipWingAngle) * universe.shipWingR, y: Math.sin(universe.shipWingAngle) * universe.shipWingR },
+      { x: -universe.shipNotch, y: 0 },
+      { x: Math.cos(-universe.shipWingAngle) * universe.shipWingR, y: Math.sin(-universe.shipWingAngle) * universe.shipWingR }
+    ];
+
+    stars = [];
+    for (var i = 0; i < universe.starCount; i++) {
+      stars.push({
+        nx: rng(),
+        ny: rng(),
+        depth: 0.2 + rng() * 0.8,
+        size: 0.7 + rng() * 1.9,
+        phase: rng() * Math.PI * 2,
+        freq: 0.8 + rng() * 3.2,
+        hueShift: (rng() - 0.5) * 50
+      });
+    }
+  }
+
+  function resizeCanvas() {
+    var rect = canvas.parentElement.getBoundingClientRect();
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(240, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    universe.w = rect.width;
+    universe.h = rect.height;
+  }
+
+  // Procedural asteroid polygon via Fourier radial harmonics
+  function makeAsteroid(x, y, radius, vx, vy, gen) {
+    var verts = [];
+    var n = 7 + Math.floor(rng() * 5);
+    var k1 = 2 + Math.floor(rng() * 3);
+    var k2 = 3 + Math.floor(rng() * 4);
+    var a1 = 0.08 + rng() * 0.16;
+    var a2 = 0.05 + rng() * 0.12;
+    var p1 = rng() * Math.PI * 2;
+    var p2 = rng() * Math.PI * 2;
+    for (var i = 0; i < n; i++) {
+      var th = (i / n) * Math.PI * 2;
+      var r = radius * (1 + a1 * Math.sin(k1 * th + p1) + a2 * Math.cos(k2 * th + p2));
+      verts.push({ x: Math.cos(th) * r, y: Math.sin(th) * r });
+    }
+    return {
+      x: x, y: y, r: radius, vx: vx, vy: vy, gen: gen || 1,
+      angle: rng() * Math.PI * 2,
+      spin: (rng() - 0.5) * 2.4,
+      hue: (universe.hueC + (rng() - 0.5) * 40 + 360) % 360,
+      verts: verts
+    };
+  }
+
+  function spawnEdgeAsteroid() {
+    var w = universe.w || 600, h = universe.h || 400;
+    var edge = Math.floor(rng() * 4);
+    var radius = 22 + rng() * 20;
+    var x = 0, y = 0;
+    if (edge === 0) { x = rng() * w; y = -radius; }
+    else if (edge === 1) { x = w + radius; y = rng() * h; }
+    else if (edge === 2) { x = rng() * w; y = h + radius; }
+    else { x = -radius; y = rng() * h; }
+
+    var tx = ship.x + (rng() - 0.5) * w * 0.45;
+    var ty = ship.y + (rng() - 0.5) * h * 0.45;
+    var ang = Math.atan2(ty - y, tx - x);
+    var speed = (48 + 110 * (1 - Math.exp(-state.score / 900))) * (0.8 + rng() * 0.45);
+    asteroids.push(makeAsteroid(x, y, radius, Math.cos(ang) * speed, Math.sin(ang) * speed, 1));
+  }
+
+  function resetGame() {
+    resizeCanvas();
+    var w = universe.w || 600, h = universe.h || 400;
+    ship = { x: w / 2, y: h / 2, vx: 0, vy: 0, angle: -Math.PI / 2, invuln: 1.5, cooldown: 0 };
+    asteroids = [];
+    bullets = [];
+    particles = [];
+    rings = [];
+    state = { running: true, paused: false, over: false, score: 0, wave: 1, hull: 3, time: 0, spawnAcc: 0, shake: 0 };
+    scoreEl.textContent = '0';
+    waveEl.textContent = '1';
+    hullEl.textContent = '3';
+    for (var i = 0; i < 4; i++) spawnEdgeAsteroid();
+    overlay.classList.add('hidden');
+  }
+
+  function fireBullet() {
+    if (!state.running || state.paused || state.over || ship.cooldown > 0) return;
+    ship.cooldown = 0.16;
+    var speed = 460;
+    var noseX = ship.x + Math.cos(ship.angle) * universe.shipNose;
+    var noseY = ship.y + Math.sin(ship.angle) * universe.shipNose;
+    bullets.push({
+      x: noseX, y: noseY,
+      vx: Math.cos(ship.angle) * speed + ship.vx * 0.25,
+      vy: Math.sin(ship.angle) * speed + ship.vy * 0.25,
+      life: 1.35
+    });
+    playTone(universe.baseFreq * 2.1, universe.baseFreq * 0.7, 0.08, 'triangle', 0.05);
+  }
+
+  function burst(x, y, hue, count, speedScale) {
+    rings.push({ x: x, y: y, r: 4, maxR: 24 + speedScale * 0.25, life: 0.35, maxLife: 0.35, hue: hue });
+    for (var i = 0; i < count; i++) {
+      var a = rng() * Math.PI * 2;
+      var sp = (30 + rng() * speedScale);
+      particles.push({
+        x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: 0.35 + rng() * 0.45, maxLife: 0.8, size: 1.5 + rng() * 2.5, hue: hue
+      });
+    }
+  }
+
+  function step(dt) {
+    var w = universe.w || 600, h = universe.h || 400;
+    state.time += dt;
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
+
+    if (!state.running || state.paused || state.over) return;
+
+    // Ship controls (Keyboard + Pointer)
+    var rotSpeed = 4.2;
+    if (keys['ArrowLeft'] || keys['KeyA']) ship.angle -= rotSpeed * dt;
+    if (keys['ArrowRight'] || keys['KeyD']) ship.angle += rotSpeed * dt;
+    if (pointer.active) {
+      var targetAng = Math.atan2(pointer.y - ship.y, pointer.x - ship.x);
+      var diff = Math.atan2(Math.sin(targetAng - ship.angle), Math.cos(targetAng - ship.angle));
+      ship.angle += diff * Math.min(1, dt * 14);
+    }
+
+    var thrusting = keys['ArrowUp'] || keys['KeyW'] || (pointer.down && pointer.active);
+    if (thrusting) {
+      var accel = 290;
+      ship.vx += Math.cos(ship.angle) * accel * dt;
+      ship.vy += Math.sin(ship.angle) * accel * dt;
+      if (rng() < 0.65) {
+        var backA = ship.angle + Math.PI + (rng() - 0.5) * 0.5;
+        particles.push({
+          x: ship.x + Math.cos(ship.angle + Math.PI) * 8,
+          y: ship.y + Math.sin(ship.angle + Math.PI) * 8,
+          vx: Math.cos(backA) * 95 + ship.vx * 0.3,
+          vy: Math.sin(backA) * 95 + ship.vy * 0.3,
+          life: 0.24, maxLife: 0.24, size: 2, hue: universe.hueB
+        });
+      }
+    }
+    if (keys['Space'] || pointer.down) fireBullet();
+
+    // Smooth drag & screen wrap
+    var drag = Math.exp(-1.5 * dt);
+    ship.vx *= drag;
+    ship.vy *= drag;
+    ship.x = (ship.x + ship.vx * dt + w) % w;
+    ship.y = (ship.y + ship.vy * dt + h) % h;
+    if (ship.cooldown > 0) ship.cooldown -= dt;
+    if (ship.invuln > 0) ship.invuln -= dt;
+
+    // Continuous mathematical spawn curve
+    var spawnInterval = Math.max(0.55, 2.2 - 1.55 * (1 - Math.exp(-state.score / 750)));
+    state.spawnAcc += dt;
+    if (state.spawnAcc >= spawnInterval && asteroids.length < 18) {
+      state.spawnAcc = 0;
+      spawnEdgeAsteroid();
+    }
+
+    // Update bullets
+    for (var bi = bullets.length - 1; bi >= 0; bi--) {
+      var b = bullets[bi];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+      if (b.life <= 0 || b.x < -20 || b.x > w + 20 || b.y < -20 || b.y > h + 20) {
+        bullets.splice(bi, 1);
+      }
+    }
+
+    // Update asteroids + collisions
+    for (var ai = asteroids.length - 1; ai >= 0; ai--) {
+      var a = asteroids[ai];
+      a.x += a.vx * dt;
+      a.y += a.vy * dt;
+      a.angle += a.spin * dt;
+      if (a.x < -60) a.x = w + 55;
+      else if (a.x > w + 60) a.x = -55;
+      if (a.y < -60) a.y = h + 55;
+      else if (a.y > h + 60) a.y = -55;
+
+      // Bullet hit
+      var hit = false;
+      for (var bj = bullets.length - 1; bj >= 0; bj--) {
+        var bl = bullets[bj];
+        var dx = bl.x - a.x, dy = bl.y - a.y;
+        if (dx * dx + dy * dy <= a.r * a.r) {
+          bullets.splice(bj, 1);
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        asteroids.splice(ai, 1);
+        state.score += Math.round(120 / a.gen);
+        state.wave = 1 + Math.floor(state.score / 350);
+        scoreEl.textContent = String(state.score);
+        waveEl.textContent = String(state.wave);
+        if (state.score > bestScore) {
+          bestScore = state.score;
+          bestEl.textContent = String(bestScore);
+          localStorage.setItem(bestKey, String(bestScore));
+        }
+        burst(a.x, a.y, a.hue, 12, 130);
+        state.shake = Math.min(8, state.shake + 2.5);
+        playTone(170 / a.gen, 45, 0.14, 'sawtooth', 0.06);
+
+        if (a.gen < 3 && a.r > 13) {
+          var splitAng = Math.atan2(a.vy, a.vx);
+          for (var s = -1; s <= 1; s += 2) {
+            var na = splitAng + s * (0.45 + rng() * 0.4);
+            var nsp = Math.hypot(a.vx, a.vy) * 1.22;
+            asteroids.push(makeAsteroid(a.x, a.y, a.r * 0.6, Math.cos(na) * nsp, Math.sin(na) * nsp, a.gen + 1));
+          }
+        }
+        continue;
+      }
+
+      // Ship collision
+      if (ship.invuln <= 0) {
+        var sdx = ship.x - a.x, sdy = ship.y - a.y;
+        var hitR = a.r + 10;
+        if (sdx * sdx + sdy * sdy <= hitR * hitR) {
+          state.hull -= 1;
+          hullEl.textContent = String(Math.max(0, state.hull));
+          ship.invuln = 2.0;
+          state.shake = 10;
+          burst(ship.x, ship.y, universe.hueB, 20, 170);
+          playTone(140, 35, 0.28, 'sawtooth', 0.1);
+          if (state.hull <= 0) {
+            state.over = true;
+            state.running = false;
+            ovTitle.textContent = 'Hull Breached — Score ' + state.score;
+            ovSub.textContent = 'Reached Wave ' + state.wave + ' in Seed #' + baseSeed.toString(16).toUpperCase().padStart(8, '0') + '.';
+            startBtn.textContent = 'Play Again';
+            overlay.classList.remove('hidden');
+          }
+        }
+      }
+    }
+
+    // Particles & Shockwaves
+    for (var pi = particles.length - 1; pi >= 0; pi--) {
+      var p = particles[pi];
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.vx *= 0.96; p.vy *= 0.96;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(pi, 1);
+    }
+    for (var ri = rings.length - 1; ri >= 0; ri--) {
+      var rg = rings[ri];
+      rg.life -= dt;
+      rg.r = rg.maxR * (1 - rg.life / rg.maxLife);
+      if (rg.life <= 0) rings.splice(ri, 1);
+    }
+  }
+
+  function draw() {
+    var w = universe.w || 600, h = universe.h || 400;
+    ctx.save();
+    if (state.shake > 0) {
+      ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+    }
+
+    // Mathematical nebula backdrop
+    var neb = ctx.createRadialGradient(
+      w * (0.5 + 0.18 * Math.cos(state.time * universe.nebulaFreq + universe.nebulaPhase)),
+      h * (0.5 + 0.18 * Math.sin(state.time * universe.nebulaFreq)),
+      20, w * 0.5, h * 0.5, Math.max(w, h) * 0.75
+    );
+    neb.addColorStop(0, 'hsla(' + universe.hueA + ', 55%, 16%, 0.95)');
+    neb.addColorStop(0.55, 'hsla(' + universe.hueB + ', 45%, 8%, 0.98)');
+    neb.addColorStop(1, '#06090e');
+    ctx.fillStyle = neb;
+    ctx.fillRect(0, 0, w, h);
+
+    // Parallax twinkling starfield
+    var pxOff = (ship.x - w / 2) * 0.04;
+    var pyOff = (ship.y - h / 2) * 0.04;
+    for (var i = 0; i < stars.length; i++) {
+      var st = stars[i];
+      var sx = ((st.nx * w - pxOff * st.depth) % w + w) % w;
+      var sy = ((st.ny * h - pyOff * st.depth) % h + h) % h;
+      var alpha = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(state.time * st.freq + st.phase));
+      ctx.fillStyle = 'hsla(' + ((universe.hueA + st.hueShift + 360) % 360) + ', 70%, 84%, ' + alpha.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(sx, sy, st.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Shockwave rings
+    for (var ri = 0; ri < rings.length; ri++) {
+      var rg = rings[ri];
+      ctx.strokeStyle = 'hsla(' + rg.hue + ', 85%, 65%, ' + (rg.life / rg.maxLife).toFixed(2) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Asteroids
+    for (var ai = 0; ai < asteroids.length; ai++) {
+      var a = asteroids[ai];
+      ctx.save();
+      ctx.translate(a.x, a.y);
+      ctx.rotate(a.angle);
+      ctx.beginPath();
+      for (var vi = 0; vi < a.verts.length; vi++) {
+        if (vi === 0) ctx.moveTo(a.verts[vi].x, a.verts[vi].y);
+        else ctx.lineTo(a.verts[vi].x, a.verts[vi].y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'hsla(' + a.hue + ', 35%, 18%, 0.72)';
+      ctx.strokeStyle = 'hsla(' + a.hue + ', 80%, 68%, 0.92)';
+      ctx.lineWidth = 1.8;
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Bullets
+    ctx.fillStyle = 'hsl(' + universe.hueB + ', 95%, 72%)';
+    for (var bi = 0; bi < bullets.length; bi++) {
+      var bl = bullets[bi];
+      ctx.beginPath();
+      ctx.arc(bl.x, bl.y, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Particles
+    for (var pi = 0; pi < particles.length; pi++) {
+      var p = particles[pi];
+      ctx.fillStyle = 'hsla(' + p.hue + ', 90%, 68%, ' + Math.max(0, p.life / p.maxLife).toFixed(2) + ')';
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    }
+
+    // Procedural Ship
+    if (state.running || !state.over) {
+      var blink = ship.invuln > 0 && Math.floor(state.time * 12) % 2 === 0;
+      if (!blink && ship.x !== undefined) {
+        ctx.save();
+        ctx.translate(ship.x, ship.y);
+        ctx.rotate(ship.angle);
+        ctx.beginPath();
+        for (var sv = 0; sv < universe.shipVerts.length; sv++) {
+          var v = universe.shipVerts[sv];
+          if (sv === 0) ctx.moveTo(v.x, v.y);
+          else ctx.lineTo(v.x, v.y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'hsla(' + universe.hueA + ', 75%, 56%, 0.28)';
+        ctx.strokeStyle = 'hsl(' + universe.hueA + ', 90%, 72%)';
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  var lastTs = performance.now();
+  function loop(now) {
+    var dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    step(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // Input listeners
+  window.addEventListener('keydown', function(ev) {
+    if (document.activeElement === searchIn) return;
+    keys[ev.code] = true;
+    if (ev.code === 'Space' && state.running) ev.preventDefault();
+    if (ev.code === 'KeyP' && state.running) {
+      state.paused = !state.paused;
+      pauseBtn.textContent = state.paused ? 'Resume' : 'Pause';
+    }
+  });
+  window.addEventListener('keyup', function(ev) { keys[ev.code] = false; });
+
+  canvas.addEventListener('pointermove', function(ev) {
+    var r = canvas.getBoundingClientRect();
+    pointer.active = true;
+    pointer.x = ev.clientX - r.left;
+    pointer.y = ev.clientY - r.top;
+  });
+  canvas.addEventListener('pointerdown', function(ev) {
+    var r = canvas.getBoundingClientRect();
+    pointer.active = true;
+    pointer.down = true;
+    pointer.x = ev.clientX - r.left;
+    pointer.y = ev.clientY - r.top;
+    if (state.running && !state.paused) fireBullet();
+  });
+  window.addEventListener('pointerup', function() { pointer.down = false; });
+
+  startBtn.addEventListener('click', resetGame);
+  function reseedAndLaunch() {
+    var nextSeed = fnv1a(clientFingerprint + '|' + Date.now() + '|' + Math.random());
+    buildUniverse(nextSeed);
+    resetGame();
+  }
+  document.getElementById('nf-reseed-btn').addEventListener('click', reseedAndLaunch);
+  document.getElementById('nf-ov-reseed').addEventListener('click', reseedAndLaunch);
+  pauseBtn.addEventListener('click', function() {
+    if (!state.running) return;
+    state.paused = !state.paused;
+    pauseBtn.textContent = state.paused ? 'Resume' : 'Pause';
+  });
+
+  window.addEventListener('resize', resizeCanvas);
+  buildUniverse(baseSeed);
+  resizeCanvas();
+  requestAnimationFrame(loop);
+})();
+</script>
+{{ end }}

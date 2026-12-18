@@ -129,6 +129,7 @@ type ContainerView struct {
 type PageData struct {
 	Title               string
 	ActiveNav           string
+	NotFoundPath        string
 	StorageFreeText     string
 	StorageTotalText    string
 	StorageUsedText     string
@@ -357,6 +358,7 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 		"lan_drop.html",
 		"tools.html",
 		"network.html",
+		"404.html",
 	}
 
 	funcMap := template.FuncMap{
@@ -649,7 +651,14 @@ func hasActive(jobsList []JobView) bool {
 
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
-		http.NotFound(w, r)
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/static/") || strings.HasPrefix(r.URL.Path, "/a/") {
+			http.NotFound(w, r)
+			return
+		}
+		s.renderWithStatus(w, r, http.StatusNotFound, "404.html", PageData{
+			Title:        "404 — Signal Lost",
+			NotFoundPath: r.URL.Path,
+		})
 		return
 	}
 	s.trackLANClient(r)
@@ -1959,6 +1968,10 @@ func validUITheme(raw string) string {
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, pageTemplate string, data PageData) {
+	s.renderWithStatus(w, r, http.StatusOK, pageTemplate, data)
+}
+
+func (s *Server) renderWithStatus(w http.ResponseWriter, r *http.Request, statusCode int, pageTemplate string, data PageData) {
 	data.IsHost = isLocalRequest(r)
 	data.IsLocal = s.isAdminRequest(r)
 	cfg := s.fetchSettings()
@@ -1982,6 +1995,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, pageTemplate str
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if statusCode != http.StatusOK {
+		w.WriteHeader(statusCode)
+	}
 	if err := tmpl.ExecuteTemplate(w, "layout", data); err != nil {
 		log.Printf("Template render error (%s): %v", pageTemplate, err)
 		http.Error(w, "Failed to render page", http.StatusInternalServerError)

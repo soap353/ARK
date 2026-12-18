@@ -76,7 +76,7 @@ func TestNewServerAndRoutes(t *testing.T) {
 		{"/kiwix", http.StatusOK, "Search Kiwix Catalog"},
 		{"/get-content", http.StatusOK, "Download Prepper Starter Pack"},
 		{"/field-guide", http.StatusOK, "Search Remedy"},
-		{"/apps", http.StatusNotFound, "404 page not found"},
+		{"/apps", http.StatusNotFound, "404 Beacon Defender"},
 		{"/ask", http.StatusOK, "Knowledge Index"},
 		{"/jobs", http.StatusSeeOther, ""},
 		{"/system", http.StatusOK, "CPU Usage"},
