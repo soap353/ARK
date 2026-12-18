@@ -338,17 +338,41 @@
     });
   }
 
+  function wrapOffsets(x, y, r, w, h) {
+    var xs = [0], ys = [0];
+    if (x < r) xs.push(w);
+    else if (x > w - r) xs.push(-w);
+    if (y < r) ys.push(h);
+    else if (y > h - r) ys.push(-h);
+    var out = [];
+    for (var i = 0; i < xs.length; i++) {
+      for (var j = 0; j < ys.length; j++) {
+        out.push([xs[i], ys[j]]);
+      }
+    }
+    return out;
+  }
+
+  function wrappedDelta(ax, ay, bx, by, w, h) {
+    var dx = bx - ax;
+    var dy = by - ay;
+    if (dx > w * 0.5) dx -= w;
+    else if (dx < -w * 0.5) dx += w;
+    if (dy > h * 0.5) dy -= h;
+    else if (dy < -h * 0.5) dy += h;
+    return [dx, dy];
+  }
+
   function fireBullet() {
-    if (player.cooldown > 0) return;
-    player.cooldown = 0.16;
-    var speed = 460;
+    var speed = 780;
     bullets.push({
-      x: player.x + Math.cos(player.angle) * U.shipNose,
-      y: player.y + Math.sin(player.angle) * U.shipNose,
-      vx: Math.cos(player.angle) * speed + player.vx * 0.25,
-      vy: Math.sin(player.angle) * speed + player.vy * 0.25,
-      life: 1.35
+      x: (player.x + Math.cos(player.angle) * U.shipNose + U.w) % U.w,
+      y: (player.y + Math.sin(player.angle) * U.shipNose + U.h) % U.h,
+      vx: Math.cos(player.angle) * speed + player.vx * 0.35,
+      vy: Math.sin(player.angle) * speed + player.vy * 0.35,
+      life: 1.15
     });
+    if (bullets.length > 180) bullets.shift();
   }
 
   // Seed initial entities immediately so there's no start screen
@@ -360,24 +384,36 @@
 
   function step(dt) {
     var w = U.w, h = U.h;
+    var topSpeed = 760;
     time += dt;
-    if (shake > 0) shake = Math.max(0, shake - dt * 28);
+    if (shake > 0) shake *= Math.exp(-10 * dt);
+    if (shake < 0.05) shake = 0;
     if (player.invuln > 0) player.invuln -= dt;
-    if (player.cooldown > 0) player.cooldown -= dt;
 
     if (isMobile) {
-      // Mobile: Procedural Orbit / Dodge — one-finger drag glides core smoothly
+      // Mobile: Smooth low-friction Orbit / Dodge with ghost-edge wrapping
       if (pointer.active) {
-        var dx = pointer.x - player.x;
-        var dy = pointer.y - player.y;
-        player.vx = dx * 7.5;
-        player.vy = dy * 7.5;
-        player.x += player.vx * dt;
-        player.y += player.vy * dt;
+        var d = wrappedDelta(player.x, player.y, pointer.x, pointer.y, w, h);
+        var dist = Math.hypot(d[0], d[1]);
+        if (dist > 2) {
+          var pull = Math.min(1850, dist * 16);
+          player.vx += (d[0] / dist) * pull * dt;
+          player.vy += (d[1] / dist) * pull * dt;
+        }
       }
-      player.x = Math.max(14, Math.min(w - 14, player.x));
-      player.y = Math.max(14, Math.min(h - 14, player.y));
-      trail.push({ x: player.x, y: player.y, life: 0.35 });
+      var mDrag = Math.exp(-0.35 * dt);
+      player.vx *= mDrag;
+      player.vy *= mDrag;
+      var mSpd = Math.hypot(player.vx, player.vy);
+      if (mSpd > topSpeed) {
+        player.vx = (player.vx / mSpd) * topSpeed;
+        player.vy = (player.vy / mSpd) * topSpeed;
+      }
+      player.x = (player.x + player.vx * dt + w) % w;
+      player.y = (player.y + player.vy * dt + h) % h;
+
+      trail.push({ x: player.x, y: player.y, life: 0.4 });
+      if (trail.length > 40) trail.shift();
       for (var ti = trail.length - 1; ti >= 0; ti--) {
         trail[ti].life -= dt;
         if (trail[ti].life <= 0) trail.splice(ti, 1);
@@ -387,45 +423,48 @@
       while (orbs.length < 2) spawnOrb();
       for (var oi = orbs.length - 1; oi >= 0; oi--) {
         var ob = orbs[oi];
-        ob.x += ob.vx * dt;
-        ob.y += ob.vy * dt;
-        if (ob.x < 24 || ob.x > w - 24) ob.vx *= -1;
-        if (ob.y < 24 || ob.y > h - 24) ob.vy *= -1;
-        var odx = player.x - ob.x, ody = player.y - ob.y;
-        if (odx * odx + ody * ody <= 24 * 24) {
+        ob.x = (ob.x + ob.vx * dt + w) % w;
+        ob.y = (ob.y + ob.vy * dt + h) % h;
+        var od = wrappedDelta(player.x, player.y, ob.x, ob.y, w, h);
+        if (od[0] * od[0] + od[1] * od[1] <= 26 * 26) {
           orbs.splice(oi, 1);
           setScore(score + 100);
-          burst(ob.x, ob.y, U.hueB, 14, 130);
+          burst(ob.x, ob.y, U.hueB, 14, 150);
         }
       }
     } else {
-      // Desktop: Procedural Beacon Defender — mouse aims & clicks fire, WASD/Arrows steer
-      if (keys['ArrowLeft'] || keys['KeyA']) player.angle -= 4.2 * dt;
-      if (keys['ArrowRight'] || keys['KeyD']) player.angle += 4.2 * dt;
+      // Desktop: Smooth low-friction Beacon Defender with zero-cooldown firing
+      if (keys['ArrowLeft'] || keys['KeyA']) player.angle -= 4.8 * dt;
+      if (keys['ArrowRight'] || keys['KeyD']) player.angle += 4.8 * dt;
       if (pointer.active) {
         var targetAng = Math.atan2(pointer.y - player.y, pointer.x - player.x);
         var diff = Math.atan2(Math.sin(targetAng - player.angle), Math.cos(targetAng - player.angle));
-        player.angle += diff * Math.min(1, dt * 14);
+        player.angle += diff * (1 - Math.exp(-18 * dt));
       }
       if (keys['ArrowUp'] || keys['KeyW']) {
-        player.vx += Math.cos(player.angle) * 290 * dt;
-        player.vy += Math.sin(player.angle) * 290 * dt;
-        if (rng() < 0.65) {
-          var backA = player.angle + Math.PI + (rng() - 0.5) * 0.5;
+        player.vx += Math.cos(player.angle) * 720 * dt;
+        player.vy += Math.sin(player.angle) * 720 * dt;
+        if (rng() < 0.75) {
+          var backA = player.angle + Math.PI + (rng() - 0.5) * 0.45;
           particles.push({
-            x: player.x + Math.cos(player.angle + Math.PI) * 8,
-            y: player.y + Math.sin(player.angle + Math.PI) * 8,
-            vx: Math.cos(backA) * 95 + player.vx * 0.3,
-            vy: Math.sin(backA) * 95 + player.vy * 0.3,
-            life: 0.24, maxLife: 0.24, size: 2, hue: U.hueB
+            x: (player.x + Math.cos(player.angle + Math.PI) * 8 + w) % w,
+            y: (player.y + Math.sin(player.angle + Math.PI) * 8 + h) % h,
+            vx: Math.cos(backA) * 120 + player.vx * 0.35,
+            vy: Math.sin(backA) * 120 + player.vy * 0.35,
+            life: 0.28, maxLife: 0.28, size: 2, hue: U.hueB
           });
         }
       }
       if (keys['Space'] || pointer.down) fireBullet();
 
-      var drag = Math.exp(-1.5 * dt);
+      var drag = Math.exp(-0.28 * dt);
       player.vx *= drag;
       player.vy *= drag;
+      var spd = Math.hypot(player.vx, player.vy);
+      if (spd > topSpeed) {
+        player.vx = (player.vx / spd) * topSpeed;
+        player.vy = (player.vy / spd) * topSpeed;
+      }
       player.x = (player.x + player.vx * dt + w) % w;
       player.y = (player.y + player.vy * dt + h) % h;
     }
@@ -438,34 +477,30 @@
       spawnEdgeAsteroid();
     }
 
-    // Bullets
+    // Bullets (smooth screen wrap)
     for (var bi = bullets.length - 1; bi >= 0; bi--) {
       var b = bullets[bi];
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
+      b.x = (b.x + b.vx * dt + w) % w;
+      b.y = (b.y + b.vy * dt + h) % h;
       b.life -= dt;
-      if (b.life <= 0 || b.x < -20 || b.x > w + 20 || b.y < -20 || b.y > h + 20) {
+      if (b.life <= 0) {
         bullets.splice(bi, 1);
       }
     }
 
-    // Asteroids & collisions
+    // Asteroids & wrapped collisions
     for (var ai = asteroids.length - 1; ai >= 0; ai--) {
       var a = asteroids[ai];
-      a.x += a.vx * dt;
-      a.y += a.vy * dt;
+      a.x = (a.x + a.vx * dt + w) % w;
+      a.y = (a.y + a.vy * dt + h) % h;
       a.angle += a.spin * dt;
-      if (a.x < -60) a.x = w + 55;
-      else if (a.x > w + 60) a.x = -55;
-      if (a.y < -60) a.y = h + 55;
-      else if (a.y > h + 60) a.y = -55;
 
       if (!isMobile) {
         var hit = false;
         for (var bj = bullets.length - 1; bj >= 0; bj--) {
           var bl = bullets[bj];
-          var bdx = bl.x - a.x, bdy = bl.y - a.y;
-          if (bdx * bdx + bdy * bdy <= a.r * a.r) {
+          var bd = wrappedDelta(a.x, a.y, bl.x, bl.y, w, h);
+          if (bd[0] * bd[0] + bd[1] * bd[1] <= a.r * a.r) {
             bullets.splice(bj, 1);
             hit = true;
             break;
@@ -474,8 +509,8 @@
         if (hit) {
           asteroids.splice(ai, 1);
           setScore(score + Math.round(120 / a.gen));
-          burst(a.x, a.y, a.hue, 12, 130);
-          shake = Math.min(8, shake + 2.2);
+          burst(a.x, a.y, a.hue, 12, 145);
+          shake = Math.min(8, shake + 2.0);
           if (a.gen < 3 && a.r > 13) {
             var splitAng = Math.atan2(a.vy, a.vx);
             for (var s = -1; s <= 1; s += 2) {
@@ -489,12 +524,12 @@
       }
 
       if (player.invuln <= 0) {
-        var sdx = player.x - a.x, sdy = player.y - a.y;
+        var sd = wrappedDelta(player.x, player.y, a.x, a.y, w, h);
         var hitR = a.r + 10;
-        if (sdx * sdx + sdy * sdy <= hitR * hitR) {
+        if (sd[0] * sd[0] + sd[1] * sd[1] <= hitR * hitR) {
           player.invuln = 1.6;
           shake = 9;
-          burst(player.x, player.y, U.hueB, 18, 160);
+          burst(player.x, player.y, U.hueB, 18, 175);
           setScore(0);
           asteroids.splice(ai, 1);
         }
@@ -549,26 +584,30 @@
       ctx.fill();
     }
 
-    // Mobile ribbon trail & energy orbs
+    // Mobile ribbon trail & energy orbs (ghost-edge wrapped)
     if (isMobile) {
       for (var ti = 0; ti < trail.length; ti++) {
         var tr = trail[ti];
         ctx.fillStyle = 'hsla(' + U.hueA + ', 85%, 65%, ' + (tr.life * 0.9).toFixed(2) + ')';
         ctx.beginPath();
-        ctx.arc(tr.x, tr.y, 4 * (tr.life / 0.35), 0, Math.PI * 2);
+        ctx.arc(tr.x, tr.y, 4 * (tr.life / 0.4), 0, Math.PI * 2);
         ctx.fill();
       }
       for (var oi = 0; oi < orbs.length; oi++) {
         var ob = orbs[oi];
         var pulse = 1 + 0.25 * Math.sin(time * 5 + ob.phase);
-        ctx.fillStyle = 'hsla(' + U.hueB + ', 95%, 68%, 0.28)';
-        ctx.beginPath();
-        ctx.arc(ob.x, ob.y, ob.r * 1.9 * pulse, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'hsl(' + U.hueB + ', 95%, 74%)';
-        ctx.beginPath();
-        ctx.arc(ob.x, ob.y, ob.r * 0.85, 0, Math.PI * 2);
-        ctx.fill();
+        var oOffs = wrapOffsets(ob.x, ob.y, ob.r * 2.4, w, h);
+        for (var ok = 0; ok < oOffs.length; ok++) {
+          var ox = ob.x + oOffs[ok][0], oy = ob.y + oOffs[ok][1];
+          ctx.fillStyle = 'hsla(' + U.hueB + ', 95%, 68%, 0.28)';
+          ctx.beginPath();
+          ctx.arc(ox, oy, ob.r * 1.9 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'hsl(' + U.hueB + ', 95%, 74%)';
+          ctx.beginPath();
+          ctx.arc(ox, oy, ob.r * 0.85, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 
@@ -582,24 +621,27 @@
       ctx.stroke();
     }
 
-    // Asteroids
+    // Asteroids (ghost-edge wrapped)
     for (var ai = 0; ai < asteroids.length; ai++) {
       var a = asteroids[ai];
-      ctx.save();
-      ctx.translate(a.x, a.y);
-      ctx.rotate(a.angle);
-      ctx.beginPath();
-      for (var vi = 0; vi < a.verts.length; vi++) {
-        if (vi === 0) ctx.moveTo(a.verts[vi].x, a.verts[vi].y);
-        else ctx.lineTo(a.verts[vi].x, a.verts[vi].y);
+      var aOffs = wrapOffsets(a.x, a.y, a.r + 12, w, h);
+      for (var ak = 0; ak < aOffs.length; ak++) {
+        ctx.save();
+        ctx.translate(a.x + aOffs[ak][0], a.y + aOffs[ak][1]);
+        ctx.rotate(a.angle);
+        ctx.beginPath();
+        for (var vi = 0; vi < a.verts.length; vi++) {
+          if (vi === 0) ctx.moveTo(a.verts[vi].x, a.verts[vi].y);
+          else ctx.lineTo(a.verts[vi].x, a.verts[vi].y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'hsla(' + a.hue + ', 35%, 18%, 0.72)';
+        ctx.strokeStyle = 'hsla(' + a.hue + ', 80%, 68%, 0.92)';
+        ctx.lineWidth = 1.8;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
-      ctx.closePath();
-      ctx.fillStyle = 'hsla(' + a.hue + ', 35%, 18%, 0.72)';
-      ctx.strokeStyle = 'hsla(' + a.hue + ', 80%, 68%, 0.92)';
-      ctx.lineWidth = 1.8;
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
     }
 
     // Bullets
@@ -618,50 +660,53 @@
       ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
     }
 
-    // Procedural Player (Core on Mobile, Ship on Desktop)
+    // Procedural Player (ghost-edge wrapped)
     var blink = player.invuln > 0 && Math.floor(time * 12) % 2 === 0;
     if (!blink) {
-      ctx.save();
-      ctx.translate(player.x, player.y);
-      if (isMobile) {
-        ctx.beginPath();
-        var segs = 28;
-        for (var k = 0; k <= segs; k++) {
-          var th = (k / segs) * Math.PI * 2;
-          var r = 12 * (1 + 0.14 * Math.sin(U.coreHarmonic * th + time * 4));
-          var cx = Math.cos(th) * r, cy = Math.sin(th) * r;
-          if (k === 0) ctx.moveTo(cx, cy);
-          else ctx.lineTo(cx, cy);
+      var pOffs = wrapOffsets(player.x, player.y, 22, w, h);
+      for (var pk = 0; pk < pOffs.length; pk++) {
+        ctx.save();
+        ctx.translate(player.x + pOffs[pk][0], player.y + pOffs[pk][1]);
+        if (isMobile) {
+          ctx.beginPath();
+          var segs = 28;
+          for (var k = 0; k <= segs; k++) {
+            var th = (k / segs) * Math.PI * 2;
+            var r = 12 * (1 + 0.14 * Math.sin(U.coreHarmonic * th + time * 4));
+            var cx = Math.cos(th) * r, cy = Math.sin(th) * r;
+            if (k === 0) ctx.moveTo(cx, cy);
+            else ctx.lineTo(cx, cy);
+          }
+          ctx.closePath();
+          ctx.fillStyle = 'hsla(' + U.hueA + ', 85%, 60%, 0.35)';
+          ctx.strokeStyle = 'hsl(' + U.hueA + ', 92%, 74%)';
+          ctx.lineWidth = 2;
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.rotate(player.angle);
+          ctx.beginPath();
+          for (var sv = 0; sv < U.shipVerts.length; sv++) {
+            var v = U.shipVerts[sv];
+            if (sv === 0) ctx.moveTo(v.x, v.y);
+            else ctx.lineTo(v.x, v.y);
+          }
+          ctx.closePath();
+          ctx.fillStyle = 'hsla(' + U.hueA + ', 75%, 56%, 0.28)';
+          ctx.strokeStyle = 'hsl(' + U.hueA + ', 90%, 72%)';
+          ctx.lineWidth = 2;
+          ctx.fill();
+          ctx.stroke();
         }
-        ctx.closePath();
-        ctx.fillStyle = 'hsla(' + U.hueA + ', 85%, 60%, 0.35)';
-        ctx.strokeStyle = 'hsl(' + U.hueA + ', 92%, 74%)';
-        ctx.lineWidth = 2;
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        ctx.rotate(player.angle);
-        ctx.beginPath();
-        for (var sv = 0; sv < U.shipVerts.length; sv++) {
-          var v = U.shipVerts[sv];
-          if (sv === 0) ctx.moveTo(v.x, v.y);
-          else ctx.lineTo(v.x, v.y);
-        }
-        ctx.closePath();
-        ctx.fillStyle = 'hsla(' + U.hueA + ', 75%, 56%, 0.28)';
-        ctx.strokeStyle = 'hsl(' + U.hueA + ', 90%, 72%)';
-        ctx.lineWidth = 2;
-        ctx.fill();
-        ctx.stroke();
+        ctx.restore();
       }
-      ctx.restore();
     }
     ctx.restore();
   }
 
   var lastTs = performance.now();
   function loop(now) {
-    var dt = Math.min(0.05, (now - lastTs) / 1000);
+    var dt = Math.min(0.033, (now - lastTs) / 1000);
     lastTs = now;
     step(dt);
     draw();
