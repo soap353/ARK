@@ -547,6 +547,7 @@ type aiChatRequest struct {
 	SourcesOnly   bool
 	ProtocolMode  bool
 	ThinkingMode  bool
+	TopK          int
 	WantStream    bool
 	AttachedNames []string
 	AttachedText  string
@@ -578,6 +579,9 @@ func parseAIChatRequest(r *http.Request) (*aiChatRequest, error) {
 		req.SourcesOnly = r.FormValue("sources_only") == "1" || r.FormValue("sources_only") == "true"
 		req.ProtocolMode = r.FormValue("protocol_mode") == "1" || r.FormValue("protocol_mode") == "true"
 		req.ThinkingMode = r.FormValue("thinking_mode") == "1" || r.FormValue("thinking_mode") == "true" || strings.EqualFold(strings.TrimSpace(r.FormValue("mode")), "thinking")
+		if tk, err := strconv.Atoi(strings.TrimSpace(r.FormValue("top_k"))); err == nil && tk > 0 {
+			req.TopK = tk
+		}
 		req.WantStream = r.FormValue("stream") == "1" || r.FormValue("stream") == "true"
 		if cm := strings.TrimSpace(r.FormValue("model")); cm != "" && len(cm) <= 128 && !strings.ContainsAny(cm, "\r\n") {
 			req.ClientModel = cm
@@ -657,6 +661,7 @@ func parseAIChatRequest(r *http.Request) (*aiChatRequest, error) {
 		ProtocolMode  bool            `json:"protocol_mode"`
 		ThinkingMode  bool            `json:"thinking_mode"`
 		Mode          string          `json:"mode"`
+		TopK          int             `json:"top_k"`
 		TriageType    string          `json:"triage_type"`
 		ZIM           string          `json:"zim"`
 		Article       string          `json:"article"`
@@ -680,6 +685,9 @@ func parseAIChatRequest(r *http.Request) (*aiChatRequest, error) {
 	req.SourcesOnly = body.SourcesOnly
 	req.ProtocolMode = body.ProtocolMode
 	req.ThinkingMode = body.ThinkingMode || strings.EqualFold(strings.TrimSpace(body.Mode), "thinking")
+	if body.TopK > 0 {
+		req.TopK = body.TopK
+	}
 	req.TriageType = strings.ToLower(strings.TrimSpace(body.TriageType))
 	req.PreZIM = strings.TrimSpace(body.ZIM)
 	req.PreArticle = strings.TrimSpace(body.Article)
@@ -793,7 +801,16 @@ func (s *Server) assembleAIChatContext(ctx context.Context, req *aiChatRequest, 
 	liveZIMK := 2
 	if req.ThinkingMode {
 		topK = 6
-		liveZIMK = 4
+		if req.TopK >= 1 {
+			topK = req.TopK
+			if topK > 15 {
+				topK = 15
+			}
+		}
+		liveZIMK = topK
+		if liveZIMK > 6 {
+			liveZIMK = 6
+		}
 	}
 	calcRes := evalAskMathTool(req.Question)
 	if queryNeedsLocalKnowledge(req.Question, req.Scope, req.TriageType, req.PreZIM, req.SourcesOnly, calcRes != "") && req.Scope != "attached" {

@@ -167,6 +167,10 @@
         <button type="button" id="ask-mode-quick" class="active" title="Fast, concise answers with tight local context" onclick="setAskThinkMode(false)">Quick</button>
         <button type="button" id="ask-mode-thinking" title="Extended step-by-step thinking with deeper local context for higher quality answers" onclick="setAskThinkMode(true)">Thinking</button>
       </div>
+      <label id="ask-topk-wrap" title="topK controls how many matching passages Ark pulls from your local library for the AI to read (1–15). Low (1–4) = faster and laser-focused on the top match; High (8–15) = broader research across more pages, but slower and uses more context memory." style="display:none;align-items:center;gap:4px;padding:1px 7px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
+        <span>topK</span>
+        <input type="number" id="ask-topk" min="1" max="15" value="6" class="tabular" aria-label="topK retrieved passages" style="width:44px;border:none;background:transparent;color:var(--color-text-primary);font-size:12px;font-weight:700;padding:2px 0;text-align:center;" onchange="saveAskTopK(this.value)">
+      </label>
       <label title="Forces the AI to answer strictly from files found on Ark—if nothing local matches, it refuses to guess from memory" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 7px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
         <input type="checkbox" id="ask-sources-only" style="margin:0;">
         <span>Sources Only</span>
@@ -607,13 +611,30 @@ var activeAskScope = 'all';
 var activeTriageType = '';
 var activeThinkMode = (localStorage.getItem('ark_ai_think_mode') === '1');
 var activeAskAbort = null;
+function getAskTopK() {
+  var v = parseInt(localStorage.getItem('ark_ai_topk') || '6', 10);
+  if (isNaN(v) || v < 1) return 6;
+  return Math.min(15, v);
+}
+function saveAskTopK(raw) {
+  var v = parseInt(raw, 10);
+  if (isNaN(v) || v < 1) v = 1;
+  if (v > 15) v = 15;
+  localStorage.setItem('ark_ai_topk', String(v));
+  var el = document.getElementById('ask-topk');
+  if (el) el.value = String(v);
+}
 function setAskThinkMode(on) {
   activeThinkMode = !!on;
   localStorage.setItem('ark_ai_think_mode', activeThinkMode ? '1' : '0');
   var qBtn = document.getElementById('ask-mode-quick');
   var tBtn = document.getElementById('ask-mode-thinking');
+  var topKWrap = document.getElementById('ask-topk-wrap');
+  var topKInp = document.getElementById('ask-topk');
   if (qBtn) qBtn.classList.toggle('active', !activeThinkMode);
   if (tBtn) tBtn.classList.toggle('active', activeThinkMode);
+  if (topKWrap) topKWrap.style.display = activeThinkMode ? 'inline-flex' : 'none';
+  if (topKInp) topKInp.value = String(getAskTopK());
 }
 setAskThinkMode(activeThinkMode);
 var activeChatHistory = [];
@@ -1385,6 +1406,7 @@ async function sendAsk(ev) {
       fd.append('sources_only', sourcesOnly ? '1' : '0');
       fd.append('protocol_mode', protocolMode ? '1' : '0');
       fd.append('thinking_mode', activeThinkMode ? '1' : '0');
+      if (activeThinkMode) fd.append('top_k', String(getAskTopK()));
       fd.append('triage_type', activeTriageType);
       fd.append('zim', preloadZIM);
       fd.append('article', preloadArticle);
@@ -1408,6 +1430,7 @@ async function sendAsk(ev) {
           sources_only: sourcesOnly,
           protocol_mode: protocolMode,
           thinking_mode: activeThinkMode,
+          top_k: activeThinkMode ? getAskTopK() : 0,
           triage_type: activeTriageType,
           zim: preloadZIM,
           article: preloadArticle,
