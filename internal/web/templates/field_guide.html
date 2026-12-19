@@ -140,6 +140,41 @@
     letter-spacing: 0.02em;
   }
   .triage-arrow { text-align: center; font-size: 19px; color: var(--color-accent); line-height: 1.25; margin: 0.25rem 0; font-weight: 700; }
+  #sos-epilepsy-warn {
+    display: none;
+    border: 2px solid var(--color-error);
+    border-radius: 10px;
+    background: rgba(180,45,35,0.09);
+    padding: 0.85rem 1rem;
+    margin-bottom: 0.85rem;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  #sos-flash-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: #000000;
+    color: #ffffff;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 2rem;
+    cursor: pointer;
+    user-select: none;
+  }
+  #sos-flash-overlay.on {
+    background: #ffffff;
+    color: #000000;
+  }
+  #sos-flash-overlay span {
+    font-size: 15px;
+    font-weight: 700;
+    padding: 0.55rem 1.25rem;
+    border: 2px solid currentColor;
+    border-radius: 8px;
+    letter-spacing: 0.04em;
+  }
 </style>
 
 {{ if .FlashErr }}
@@ -151,6 +186,7 @@
 <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-bottom:0.85rem;">
   <button type="button" id="fg-tab-remedy" class="btn btn-primary" style="min-height:36px;padding:0.25rem 0.9rem;font-size:14px;" onclick="fgShowTab('remedy')">Remedies Reference</button>
   <button type="button" id="fg-tab-triage" class="btn" style="min-height:36px;padding:0.25rem 0.9rem;font-size:14px;" onclick="fgShowTab('triage')">Triage &amp; Trauma Flow Map</button>
+  <button type="button" id="fg-tab-survival" class="btn" style="min-height:36px;padding:0.25rem 0.9rem;font-size:14px;" onclick="fgShowTab('survival')">Survival Flow Map</button>
   {{ if .StandaloneAllowed }}
   <div style="margin-left:auto;display:flex;gap:0.4rem;flex-wrap:wrap;">
     <a href="/standalone/field-guide.html" download="ark-remedy-triage.html" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" title="Save a single .html file that works offline in any browser without Ark running">&#8595; Standalone</a>
@@ -204,6 +240,62 @@
   </div>
   <p id="triage-source-note" class="secondary-text" style="margin-top: 1rem; margin-bottom: 0; font-size: 11.5px; opacity: 0.65;"></p>
 </section>
+
+<section id="fg-survival-panel" class="card" style="display:none;" aria-label="Survival Flow Map">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.65rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+    <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+      <select id="surv-select" class="form-control" aria-label="Select survival topic" style="width:auto;min-width:255px;min-height:34px;font-size:13.5px;" onchange="window._fgSelectSurv(this.value)">
+        <optgroup label="Immediate Priorities">
+          <option value="priority">Priority Decision Tree (STOP &amp; Rule of 3s)</option>
+          <option value="shelter">Wilderness Shelter &amp; Insulation</option>
+          <option value="fire">Fire Starting &amp; Fire Safety</option>
+          <option value="water">Water Finding &amp; Purification</option>
+        </optgroup>
+        <optgroup label="Navigation, Rescue &amp; Signaling">
+          <option value="navigation">Lost in Wilderness &amp; Navigation</option>
+          <option value="signaling">Signaling &amp; Ground-to-Air Rescue</option>
+        </optgroup>
+        <optgroup label="Food, Wildlife &amp; Terrain">
+          <option value="foraging">Food &amp; Foraging Safety</option>
+          <option value="wildlife">Wildlife Encounters (Bear, Lion, Moose, Snake)</option>
+          <option value="ice_water">Cold Water, Ice &amp; River Crossings</option>
+        </optgroup>
+        <optgroup label="Severe Weather &amp; Disasters">
+          <option value="weather_storm">Tornado, Lightning &amp; Severe Storms</option>
+          <option value="weather_flood">Flood, Hurricane &amp; Tsunami</option>
+          <option value="weather_quake_fire">Earthquake &amp; Wildfire</option>
+        </optgroup>
+        <optgroup label="Vehicle, Grid-Down &amp; Camp">
+          <option value="vehicle">Stranded Vehicle (Winter &amp; Heat)</option>
+          <option value="griddown">Power Outage &amp; Generator Safety</option>
+          <option value="hygiene_knots">Backcountry Hygiene &amp; Essential Knots</option>
+        </optgroup>
+      </select>
+    </div>
+    <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
+      <button type="button" id="sos-tone-btn" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" title="Plays continuous Morse SOS distress tone (... --- ...)" onclick="toggleSOSTone()">SOS Tone: Off</button>
+      <button type="button" id="sos-flash-btn" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" title="Flashes full screen white and black in Morse SOS (epilepsy warning shown first)" onclick="requestSOSFlash()">SOS Flash: Off</button>
+    </div>
+  </div>
+  <div id="sos-epilepsy-warn" role="alertdialog" aria-labelledby="sos-warn-title">
+    <strong id="sos-warn-title" style="color:var(--color-error);display:block;margin-bottom:0.25rem;">Photosensitive Epilepsy Warning</strong>
+    <p style="margin:0 0 0.65rem;">Full-screen SOS Flash rapidly alternates the entire screen between bright white and black. This can trigger seizures in people with photosensitive epilepsy or light sensitivity. Tap anywhere or press Escape to stop once started.</p>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <button type="button" class="btn btn-danger" style="min-height:34px;padding:0.2rem 0.85rem;font-size:13px;" onclick="startSOSFlash()">I Understand, Start Flashing</button>
+      <button type="button" class="btn" style="min-height:34px;padding:0.2rem 0.85rem;font-size:13px;" onclick="cancelSOSFlash()">Cancel</button>
+    </div>
+  </div>
+  <div id="surv-tree-btns" style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.85rem;"></div>
+  <div id="surv-flow-canvas" style="display:flex;flex-direction:column;gap:0.35rem;max-width:780px;margin:0 auto;"></div>
+  <div style="text-align:center;margin-top:0.85rem;">
+    <button type="button" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;" onclick="resetSurvFlow()">Restart Flow Map</button>
+  </div>
+  <p id="surv-source-note" class="secondary-text" style="margin-top: 1rem; margin-bottom: 0; font-size: 11.5px; opacity: 0.65;"></p>
+</section>
+
+<div id="sos-flash-overlay" role="button" tabindex="0" aria-label="Stop SOS flash" onclick="stopSOSFlash()">
+  <span>SOS (... --- ...) - TAP ANYWHERE OR PRESS ESC TO STOP</span>
+</div>
 
 <div id="fg-remedy-panel">
 <section class="card" aria-label="Search Remedy">
@@ -778,14 +870,19 @@
   window.fgShowTab = function(tab) {
     var r = document.getElementById('fg-remedy-panel');
     var t = document.getElementById('fg-triage-panel');
+    var sv = document.getElementById('fg-survival-panel');
     var br = document.getElementById('fg-tab-remedy');
     var bt = document.getElementById('fg-tab-triage');
+    var bs = document.getElementById('fg-tab-survival');
     if (!r || !t) return;
     r.style.display = tab === 'remedy' ? 'block' : 'none';
     t.style.display = tab === 'triage' ? 'block' : 'none';
+    if (sv) sv.style.display = tab === 'survival' ? 'block' : 'none';
     if (br) br.className = 'btn ' + (tab === 'remedy' ? 'btn-primary' : '');
     if (bt) bt.className = 'btn ' + (tab === 'triage' ? 'btn-primary' : '');
+    if (bs) bs.className = 'btn ' + (tab === 'survival' ? 'btn-primary' : '');
     if (tab === 'triage') renderFlow();
+    if (tab === 'survival' && window._fgRenderSurv) window._fgRenderSurv();
   };
 
   function selectTree(k) {
@@ -931,6 +1028,502 @@
 
   renderButtons();
   selectTree('bleeding');
+
+  var SURV_TUTORIALS = {
+    stop_plan: {
+      title: 'How to Execute the STOP Protocol',
+      source: 'U.S. Forest Service (USFS); National Park Service (NPS)',
+      steps: [
+        'S (Stop): Sit down right away, catch your breath, and drink a sip of water. Avoid walking further while stressed.',
+        'T (Think): Mentally trace the last landmark where you knew your exact position (trail junction, creek crossing, mile marker).',
+        'O (Observe): Pull out your map, compass, or GPS. Check daylight remaining, weather, cell signal, nearby cover, and hazards.',
+        'P (Plan): Decide whether to stay put or retrace a clearly known path. Prioritize shelter and warmth before nightfall.'
+      ]
+    },
+    debris_hut: {
+      title: 'How to Build a Debris Hut',
+      source: 'U.S. Army Survival Manual FM 3-05.70',
+      steps: [
+        'Pick a site free of dead overhead branches ("widowmakers"), flash-flood washes, and standing water.',
+        'Prop a sturdy ridgepole onto a low crotch, boulder, or tripod, angled down to the ground so it is just long enough for your body.',
+        'Lean ribbed sticks closely down both sides, then weave thin brush across them so loose debris stays outside.',
+        'Pile dry leaves, pine needles, or grass at least 3 feet (1 m) thick over the entire frame, and lay a 1-foot dry leaf mattress inside. Make a leaf plug to seal the small doorway.'
+      ]
+    },
+    lean_to: {
+      title: 'How to Build a Lean-To Shelter',
+      source: 'U.S. Army Survival Manual FM 3-05.70',
+      steps: [
+        'Orient the back wall directly into the prevailing wind and pick flat, dry ground away from dead trees.',
+        'Tie a taut ridgeline between two trees roughly waist-high (about 7 to 10 feet apart) using taut-line hitches or bowlines.',
+        'Drape a tarp/poncho over the line and stake the back corners down low. Without a tarp, lean rafters against the crossbar and shingle bark or evergreen boughs from the bottom up.',
+        'Insulate the ground with at least 1 foot of dry leaves, grass, or pine boughs before lying down.'
+      ]
+    },
+    fire_prep: {
+      title: 'How to Stage Tinder, Kindling & Fuel',
+      source: 'U.S. Army Survival Manual FM 3-05.70',
+      steps: [
+        'Clear a circle at least 3 feet wide down to bare mineral soil (never build on deep duff, peat, or directly under low branches).',
+        'Gather 3 separate piles BEFORE striking a spark: Tinder (dry, hair-thin material like cedar bark, dried grass, or cotton), Kindling (pencil-thick dry twigs), and Fuel (wrist- to forearm-thick dead standing wood).',
+        'Keep water, dirt, or sand right beside the ring to extinguish embers before leaving.'
+      ]
+    },
+    ferro_rod: {
+      title: 'How to Ignite Tinder with a Ferro Rod',
+      source: 'U.S. Army Survival Manual FM 3-05.70',
+      steps: [
+        'Place your fluffy dry tinder nest on dry bark or a flat stick to insulate it from damp ground.',
+        'Brace the tip of the ferro rod directly at the edge of the tinder nest.',
+        'Hold the striker blade still at a firm angle and pull the ferro rod backward sharply to drop sparks straight into the tinder without scattering it.',
+        'Shield the young flame from wind and feed match-stick kindling gradually.'
+      ]
+    },
+    bow_drill: {
+      title: 'How to Make a Bow Drill Friction Fire',
+      source: 'U.S. Army Survival Manual FM 3-05.70',
+      steps: [
+        'Build 4 parts from dry wood: softwood Fireboard (carve a dimple near the edge plus a V-shaped notch into it), straight thumb-thick Spindle (8 to 12 in), hardwood/stone Socket (lubricated slightly with leaf juice), and a curved green Bow strung with cordage.',
+        'Place a flat bark ember-catcher under the V-notch. Wrap the bowstring once around the spindle.',
+        'Pin the fireboard with one foot, lock your wrist against your shin, and saw smoothly with full bow strokes until dark smoking dust fills the notch.',
+        'Once the coal smokes on its own, gently tap it into your tinder bundle, fold loosely, and blow steadily until it bursts into flame.'
+      ]
+    },
+    water_boil: {
+      title: 'How to Boil Water Safely',
+      source: 'EPA; CDC',
+      steps: [
+        'If water is cloudy, let sediment settle first, then pour through a clean cloth, coffee filter, or paper towel.',
+        'Bring to a vigorous rolling boil for at least 1 full minute.',
+        'Above 5,000 to 6,500 ft (1,500 to 2,000 m) elevation, boil for 3 full minutes.',
+        'Let cool naturally and store in a clean, covered container.'
+      ]
+    },
+    water_bleach: {
+      title: 'How to Disinfect Water with Household Bleach',
+      source: 'EPA; CDC',
+      steps: [
+        'Use ONLY plain, unscented liquid chlorine bleach (5% to 9% sodium hypochlorite) with no added cleaners or color-safe agents.',
+        'Filter cloudy water through a clean cloth or coffee filter first.',
+        'Clear water: add 8 drops (about 1/8 tsp) per 1 gallon. Cloudy, colored, or very cold water: double to 16 drops (1/4 tsp) per 1 gallon.',
+        'Stir well and wait at least 30 minutes before drinking. It should have a faint chlorine smell.'
+      ]
+    },
+    signal_mirror: {
+      title: 'How to Aim a Signal Mirror',
+      source: 'U.S. Army Survival Manual FM 3-05.70; USFS',
+      steps: [
+        'Hold the mirror close to your face and face toward the sun.',
+        'Extend your free arm toward the aircraft, boat, or distant ridgeline and make a V-sign with two fingers framing the target.',
+        'Reflect the sunlight onto your extended fingers so you can see the bright spot, then sweep the reflected beam across the target in sets of 3 flashes.'
+      ]
+    },
+    ground_air: {
+      title: 'Ground-to-Air Signal Symbols',
+      source: 'U.S. Army Survival Manual FM 3-05.70; Civil Air Patrol',
+      steps: [
+        'Make symbols at least 10 to 20 feet tall in an open clearing using strong contrast (bright gear/logs on dark soil, dark branches on snow/sand).',
+        'X = In distress, require immediate assistance.',
+        'V = Require assistance (non-life-threatening).',
+        'I = Require medical assistance.',
+        'Arrow = Proceeding in this direction. Y / OK = Yes / All clear. N / NO = No / Unable to proceed.'
+      ]
+    },
+    edibility_test: {
+      title: 'Universal Edibility Test (Last Resort Only)',
+      source: 'U.S. Army Survival Manual FM 3-05.70',
+      steps: [
+        'NEVER use this test on mushrooms or fungi. Avoid milky sap, umbrella-shaped flowers (hemlock family), shiny/waxy leaves, spines, white/yellow berries, and almond smells.',
+        'Fast 8 hours (purified water only). Test ONE plant part at a time (leaves, stem, root separately).',
+        'Skin test: hold on inner wrist/elbow for 15 minutes. Lip test: touch outer lip for 3 minutes. Tongue test: hold on tongue 15 minutes. Chew test: chew and hold 15 minutes (spit if bitter, soapy, burning, or numbing).',
+        'Swallow a small pinch and wait 8 hours. If no illness occurs, eat 1 tablespoon prepared the same way and wait another 8 hours.'
+      ]
+    },
+    ice_rescue: {
+      title: 'How to Self-Rescue After Falling Through Ice',
+      source: 'National Weather Service (NWS); U.S. Coast Guard (USCG); Cold Water Boot Camp',
+      steps: [
+        '1-10-1 Rule: You have about 1 minute to control breathing (cold shock gasp), 10 minutes of meaningful muscle movement, and roughly 1 hour before severe hypothermia unconsciousness.',
+        'Keep your face out of the water and focus on slowing your breathing during the first minute.',
+        'Turn back toward the direction you came from (that ice just held your weight). Place forearms flat on the edge and kick legs vigorously behind you until your body is horizontal.',
+        'Pull yourself forward onto the ice sheet (use ice picks if carried). Do NOT stand up: roll or crawl flat away from the hole along your old tracks to spread your weight.'
+      ]
+    },
+    cathole: {
+      title: 'How to Dig a Leave No Trace Cathole',
+      source: 'Leave No Trace Center for Outdoor Ethics; NPS',
+      steps: [
+        'Walk at least 200 feet (about 70 adult steps) away from lakes, streams, springs, trails, campsites, and dry washes.',
+        'Dig a hole 6 to 8 inches deep and 4 to 6 inches wide into dark organic soil (4 to 6 inches in arid deserts).',
+        'Cover completely with original dirt, tamp down, and disguise with leaves or twigs. Pack out wet wipes and hygiene products; wash or sanitize hands afterward.'
+      ]
+    },
+    knots: {
+      title: '4 Essential Survival Knots',
+      source: 'U.S. Army Survival Manual FM 3-05.70; Scouting America',
+      steps: [
+        'Bowline (fixed non-slip loop): Make a small overhand loop, bring working end up through the loop, around behind the standing line, and back down through the loop.',
+        'Clove Hitch (quick anchor tie): Wrap cord around post, cross over itself on the second wrap, and tuck the working end under the last wrap.',
+        'Taut-Line Hitch (adjustable guy line): Wrap working end around standing line twice inside the loop, pull out, make one more half-hitch above the loop, and dress tightly to slide.',
+        'Square Knot (join two equal ropes): Right over left and under, then left over right and under. Never use for life-support loads.'
+      ]
+    }
+  };
+
+  var SURV_QUICK_KEYS = ['priority', 'shelter', 'fire', 'water', 'signaling'];
+  var SURV_TREES = {
+    priority: {
+      title: 'Priority Decision Tree (STOP)',
+      source: 'U.S. Army FM 3-05.70; USFS; NPS; CDC',
+      start: 'p1',
+      nodes: {
+        p1: { action: 'Stop moving, sit down, breathe slowly, and run STOP (Stop, Think, Observe, Plan). Rule of 3s: ~3 min without air, ~3 hrs in harsh exposure, ~3 days without water, ~3 weeks without food.', q: 'Is there an immediate life threat (heavy bleeding, blocked airway, fire, flash flood, lightning)?', yes: 'p2', no: 'p3', danger: true, tut: ['stop_plan'] },
+        p2: { action: 'Address the immediate threat right now: move to safe ground, stop bleeding, or switch to the Triage & Trauma Flow Map tab. Do not stop to gather gear first.', danger: true },
+        p3: { q: 'Are you exposed to wind, rain, cold, extreme heat, or within 2 hours of dark?', yes: 'p4', no: 'p5' },
+        p4: { action: 'Priority 1 is SHELTER & INSULATION: get out of wind and wet clothing, insulate off the cold ground, and build a debris hut or lean-to (jump to Shelter in dropdown). Build a warming fire only after shelter is safe.', tut: ['debris_hut', 'lean_to'] },
+        p5: { q: 'Do you have safe drinking water for the next 24 hours?', yes: 'p6', no: 'p7' },
+        p6: { action: 'Priority is SIGNALING & STAYING PUT: prepare 3 whistle blasts, mirror flashes, or high-contrast ground symbols (jump to Signaling in dropdown). Conserve phone battery and water.', tut: ['signal_mirror', 'ground_air'] },
+        p7: { action: 'Priority is WATER & DISINFECTION: collect flowing water away from animal trails, filter out sediment, and boil (1 min, or 3 min above 5,000 to 6,500 ft) or disinfect with plain bleach (jump to Water in dropdown).', tut: ['water_boil', 'water_bleach'] }
+      }
+    },
+    shelter: {
+      title: 'Wilderness Shelter & Insulation',
+      source: 'U.S. Army Survival Manual FM 3-05.70; NPS',
+      start: 'sh1',
+      nodes: {
+        sh1: { q: 'Does your spot have dead overhead branches ("widowmakers"), dry washes/flood paths, rockslide slopes, or low hollows?', yes: 'sh2', no: 'sh3', danger: true },
+        sh2: { action: 'Move to safer ground right now. Falling dead limbs and sudden runoff kill sleepers silently. Look straight up before choosing any spot.', next: 'sh3', danger: true },
+        sh3: { q: 'Do you have a tarp, poncho, or emergency blanket plus cordage?', yes: 'sh4', no: 'sh5' },
+        sh4: { action: 'Build a Lean-To or A-Frame shelter with the back wall facing into the wind. Keep it small enough to trap body heat. Lay at least 1 foot of dry leaves or pine boughs underneath you so cold ground does not drain your heat.', tut: ['lean_to', 'knots'] },
+        sh5: { action: 'Build a natural Debris Hut: ridgepole, ribbed sticks, lattice brush, and at least 3 feet (1 m) of dry leaves/grass piled on top, plus 1 foot of dry bedding inside and a leaf door plug. (Disclaimer: Do not light an open fire inside a dry debris hut or enclosed shelter due to rapid fire spread and carbon monoxide poisoning.)', tut: ['debris_hut'] }
+      }
+    },
+    fire: {
+      title: 'Fire Starting & Fire Safety',
+      source: 'U.S. Army Survival Manual FM 3-05.70; USFS',
+      start: 'fi1',
+      nodes: {
+        fi1: { q: 'Is it safe and legal to light a fire (no extreme wind, dry wildfire zone, low branches, or enclosed tent/vehicle)?', yes: 'fi2', no: 'fi6', danger: true },
+        fi2: { action: 'Clear at least a 3-foot circle down to bare mineral soil. Gather all 3 piles (tinder, kindling, fuel) and keep water or dirt ready to put it out. (Disclaimer: Never burn unvented fires inside a tent, snow cave, or vehicle; carbon monoxide is odorless and deadly.)', next: 'fi3', tut: ['fire_prep'] },
+        fi3: { q: 'Do you have a lighter, storm matches, or a ferro rod?', yes: 'fi4', no: 'fi5' },
+        fi4: { action: 'Shield your dry tinder from wind. With a ferro rod, brace the tip at the tinder and pull the rod backward sharply into the striker so sparks land cleanly without scattering the nest. Add pencil-thick kindling gradually.', tut: ['ferro_rod'] },
+        fi5: { action: 'Primitive friction fire (Bow Drill): use bone-dry softwood for the fireboard and spindle, carve a V-notch over a bark ember catcher, and saw steadily until a self-smoking coal drops. Transfer gently into tinder and blow into flame. (Disclaimer: Friction fire takes heavy calories and sweat; in wet cold weather, prioritize dry shelter insulation first if tinder is soaked.)', tut: ['bow_drill'] },
+        fi6: { action: 'Skip the fire right now. Rely on dry layered clothing, ground insulation, and wind protection. Never risk triggering a wildfire or suffocating in carbon monoxide.', danger: true }
+      }
+    },
+    water: {
+      title: 'Water Finding & Purification',
+      source: 'EPA; CDC; U.S. Army Survival Manual FM 3-05.70',
+      start: 'wt1',
+      nodes: {
+        wt1: { action: 'Collect from the clearest moving source available (streams, springs, rainwater). Avoid stagnant pools, mine runoff, or water near heavy livestock. Never drink seawater or urine.', q: 'Is the water cloudy, muddy, or full of floating debris?', yes: 'wt2', no: 'wt3' },
+        wt2: { action: 'Let sediment settle in a container for 15 to 30 minutes, then pour slowly through a clean cloth, coffee filter, or paper towel before disinfecting.', next: 'wt3' },
+        wt3: { q: 'Can you boil the water?', yes: 'wt4', no: 'wt5' },
+        wt4: { action: 'Bring to a rolling boil for at least 1 full minute (or 3 full minutes above 5,000 to 6,500 ft / 1,500 to 2,000 m). Cool naturally and store in a covered clean container. Boiling is the most reliable method against bacteria, viruses, and parasites.', tut: ['water_boil'] },
+        wt5: { action: 'Disinfect with plain unscented liquid bleach (5% to 9% sodium hypochlorite) ONLY: 8 drops (1/8 tsp) per gallon of clear water, or 16 drops (1/4 tsp) if cloudy, colored, or very cold. Stir and wait 30 minutes. (Disclaimer: Chemical bleach is less effective than boiling against Cryptosporidium parasites and does not remove chemical or heavy-metal pollution.)', tut: ['water_bleach'] }
+      }
+    },
+    navigation: {
+      title: 'Lost in Wilderness & Navigation',
+      source: 'U.S. Forest Service (USFS); National Park Service (NPS)',
+      start: 'nv1',
+      nodes: {
+        nv1: { action: 'Use STOP immediately. Do NOT keep walking blindly or guess shortcuts—wandering expands the search area and drains your strength.', q: 'Do you know for certain how to walk back to the last trail or landmark you saw?', yes: 'nv2', no: 'nv3', tut: ['stop_plan'] },
+        nv2: { action: 'Mark your current spot first (stick arrow or bright ribbon) and retrace your known path slowly in daylight. If the trail still looks wrong after 15 minutes, stop and stay put.' },
+        nv3: { q: 'Do you have cell service right now?', yes: 'nv4', no: 'nv5' },
+        nv4: { action: 'Call 911 or local SAR once with your exact trailhead, time started, GPS coordinates (if shown), water left, and injuries. Then switch phone to Airplane Mode or Low Power Mode to save battery for ping/callback.' },
+        nv5: { action: 'Stay put in a safe, visible spot near water if available. Prepare shelter before dark and set up active signals (whistle, mirror, ground-to-air symbols). Search teams look along your last planned route first.', tut: ['signal_mirror', 'ground_air'] }
+      }
+    },
+    signaling: {
+      title: 'Signaling & Ground-to-Air Rescue',
+      source: 'U.S. Army FM 3-05.70; USFS; NPS',
+      start: 'sg1',
+      nodes: {
+        sg1: { action: 'Universal distress rule: repeat ANY signal THREE times (3 whistle blasts, 3 mirror flashes, 3 fires in a triangle or line). Pause, listen for an answer, and repeat.', q: 'Is it daytime with clear sky or open terrain?', yes: 'sg2', no: 'sg3' },
+        sg2: { action: 'Active daytime signaling: sweep aircraft/ridgelines with a signal mirror (sets of 3 flashes) and lay out 10 to 20 ft high-contrast ground symbols (X = urgent distress, V = help needed, I = medical). Add green boughs to a safe signal fire for thick smoke. (Disclaimer: Never leave a signal fire unattended or start one in dry wildfire terrain.)', tut: ['signal_mirror', 'ground_air'] },
+        sg3: { action: 'Night or heavy forest signaling: use SOS Tone above or blow a whistle in 3 sharp blasts (sound travels far farther than shouting). Flash SOS (... --- ...) with a headlamp/flashlight or the SOS Flash button above toward ridges or aircraft. Stay visible in an opening if safe.' }
+      }
+    },
+    foraging: {
+      title: 'Food & Foraging Safety',
+      source: 'U.S. Army Survival Manual FM 3-05.70',
+      start: 'fg1',
+      nodes: {
+        fg1: { action: 'Humans can survive roughly 3 weeks without food. Never spend precious calories or water eating risky plants during a short 1 to 3 day emergency.', q: 'Are you looking at wild mushrooms or fungi?', yes: 'fg2', no: 'fg3', danger: true },
+        fg2: { action: 'DO NOT EAT wild mushrooms unless you have expert mycological certainty. Deadly species can kill in tiny amounts, and field edibility tests DO NOT detect mushroom toxins.', danger: true },
+        fg3: { q: 'Can you 100% positively identify the plant and know the edible part?', yes: 'fg4', no: 'fg5' },
+        fg4: { action: 'Harvest sparingly away from roads/pesticides. Eat only the known safe part, prepared properly (cooking reduces many plant irritants and parasites).' },
+        fg5: { action: 'Treat unknown plants as unsafe. Avoid milky sap, umbrella-shaped flowers (hemlock family), shiny/waxy leaves, spines, white/yellow berries, and almond smells. Only in true prolonged starvation, follow the 24-hour Universal Edibility Test strictly one plant part at a time. (Disclaimer: Accidental plant poisoning causes vomiting, dehydration, organ failure, or death; test only as an absolute last resort.)', tut: ['edibility_test'] }
+      }
+    },
+    wildlife: {
+      title: 'Wildlife Encounters',
+      source: 'NPS; U.S. Forest Service (USFS)',
+      start: 'wl1',
+      nodes: {
+        wl1: { action: 'Keep at least 100 yards (300 ft) from bears and large predators, and 25 yards (75 ft) from moose, elk, and deer. NEVER run from predators.', q: 'Is it a bear encounter?', yes: 'wl2', no: 'wl5', danger: true },
+        wl2: { q: 'Is it a Black Bear (no shoulder hump, taller ears) or a Grizzly/Brown Bear (shoulder hump, dished face)?', yes: 'wl3', no: 'wl4', danger: true },
+        wl3: { action: 'BLACK BEAR: Stand tall, look large, speak firmly, have bear spray ready, and back away slowly—never run. If it makes contact or attacks, FIGHT BACK hard targeting the muzzle, face, and eyes. Do NOT play dead.', danger: true },
+        wl4: { action: 'GRIZZLY / BROWN BEAR: Stay calm, avoid direct eye contact, speak in a low steady voice, ready bear spray, and back away slowly. If it attacks defensively, PLAY DEAD (lie flat on stomach, hands laced behind neck, elbows/legs spread wide). Stay still until completely gone. (Disclaimer: If a grizzly attacks at night or stalks you like prey, fight back aggressively.)', danger: true },
+        wl5: { q: 'Is it a mountain lion / cougar?', yes: 'wl6', no: 'wl7', danger: true },
+        wl6: { action: 'MOUNTAIN LION: Do NOT run and do NOT crouch. Maintain eye contact, raise arms/open jacket to look huge, shout firmly, throw rocks/sticks if it approaches, and back away slowly. If attacked, FIGHT BACK fiercely targeting eyes and face.', danger: true },
+        wl7: { q: 'Is it a moose or large charging ungulate?', yes: 'wl8', no: 'wl9' },
+        wl8: { action: 'MOOSE: Watch for flattened ears, lowered head, or raised neck hair. Back away calmly. If a moose charges, RUN and put a solid thick tree or boulder between you to break line of sight. If knocked down, curl into a ball and protect your head.', danger: true },
+        wl9: { action: 'RATTLESNAKE / VENOMOUS SNAKE: Stop immediately, step back at least 6 feet, and give the snake an escape path. Never try to catch, kill, or move it. If bitten, switch to the Triage & Trauma Flow Map -> Snakebites protocol right away.' }
+      }
+    },
+    ice_water: {
+      title: 'Cold Water, Ice & River Crossings',
+      source: 'National Weather Service (NWS); Ready.gov; USCG; Cold Water Boot Camp',
+      start: 'iw1',
+      nodes: {
+        iw1: { q: 'Did someone just fall through ice into freezing water?', yes: 'iw2', no: 'iw3', danger: true },
+        iw2: { action: 'Follow 1-10-1: spend the first 1 minute controlling breathing (keep face above water). You have ~10 minutes of muscle control to self-rescue: turn back toward where you walked from, kick legs horizontally, pull forearms onto the ice edge, and ROLL/CRAWL flat away—do NOT stand up. If rescuing another, do not walk to the edge; reach or throw a rope/branch while lying flat.', danger: true, tut: ['ice_rescue'] },
+        iw3: { q: 'Are you looking at a flooded road, low-water bridge, or fast swollen river?', yes: 'iw4', no: 'iw5', danger: true },
+        iw4: { action: 'TURN AROUND, DON\'T DROWN. Just 6 inches of moving water can knock an adult down or stall a car; 12 inches floats a small car; 18 to 24 inches sweeps away SUVs and trucks. Never drive or wade across unknown floodwater.', danger: true },
+        iw5: { action: 'No ice is 100% safe ice. Currents, springs, and warm spells thin ice invisibly. Check with local rangers or authorities before stepping on frozen lakes or rivers, and never cross alone.' }
+      }
+    },
+    weather_storm: {
+      title: 'Tornado, Lightning & Severe Storms',
+      source: 'Ready.gov; FEMA; National Weather Service (NWS)',
+      start: 'ws1',
+      nodes: {
+        ws1: { q: 'Is there a Tornado Warning, rotating funnel, or loud roaring wind?', yes: 'ws2', no: 'ws3', danger: true },
+        ws2: { action: 'Go IMMEDIATELY to a basement, storm cellar, or lowest interior windowless room/hallway under sturdy framing. Cover your head and neck. Leave mobile homes before arrival if sturdy shelter is nearby; never take shelter under highway overpasses.', danger: true },
+        ws3: { q: 'Can you hear thunder or see lightning?', yes: 'ws4', no: 'ws5' },
+        ws4: { action: 'When thunder roars, go indoors. Shelter in a fully enclosed wired building or hard-topped metal vehicle for at least 30 minutes after the last thunder clap. Avoid open fields, hilltops, tall isolated trees, metal fences, and water.' },
+        ws5: { action: 'Severe thunderstorm / high wind: move inside away from windows and glass doors, keep a battery/crank weather radio ready, and watch for fallen power lines (assume every downed line is live).' }
+      }
+    },
+    weather_flood: {
+      title: 'Flood, Hurricane & Tsunami',
+      source: 'Ready.gov; FEMA; National Weather Service (NWS)',
+      start: 'wf1',
+      nodes: {
+        wf1: { q: 'Are you on the coast after a strong earthquake or tsunami warning?', yes: 'wf2', no: 'wf3', danger: true },
+        wf2: { action: 'Move IMMEDIATELY inland or to high ground on foot—do NOT wait to see the ocean pull back or watch waves. Stay away from the coast until officials issue an all-clear (later waves can be larger).', danger: true },
+        wf3: { q: 'Is a hurricane or major flood approaching?', yes: 'wf4', no: 'wf5' },
+        wf4: { action: 'Follow mandatory evacuation orders immediately. If sheltering in place for wind, stay in an interior windowless room away from storm surge zones. Never wade, swim, or drive through floodwater (Turn Around, Don\'t Drown).' },
+        wf5: { action: 'If water rises inside a building, move to the highest floor—do NOT enter a closed attic without a roof exit where you could be trapped.' }
+      }
+    },
+    weather_quake_fire: {
+      title: 'Earthquake & Wildfire',
+      source: 'Ready.gov; FEMA; U.S. Forest Service (USFS)',
+      start: 'wq1',
+      nodes: {
+        wq1: { q: 'Is the ground shaking right now (earthquake)?', yes: 'wq2', no: 'wq3', danger: true },
+        wq2: { action: 'DROP, COVER, AND HOLD ON. Drop to hands and knees, cover your head and neck (under a sturdy table if nearby), and hold on until shaking stops. Stay away from glass, windows, and exterior walls. Do not run outside during shaking. (Disclaimer: After the quake, expect aftershocks; if near the coast, immediately move to high ground for tsunami safety.)', danger: true },
+        wq3: { action: 'Wildfire threat: evacuate IMMEDIATELY when ordered—do not wait to gather belongings. Keep windows/doors closed, turn off HVAC intake so smoke stays out, and wear an N95 mask if smoke is thick. If trapped in a car, park in a clear low-brush spot, roll windows up, cover yourself with a wool blanket/coat, stay low, and call 911.', danger: true }
+      }
+    },
+    vehicle: {
+      title: 'Stranded Vehicle (Winter & Heat)',
+      source: 'National Weather Service (NWS); Ready.gov',
+      start: 'vh1',
+      nodes: {
+        vh1: { q: 'Is your vehicle stranded in a blizzard or extreme winter storm?', yes: 'vh2', no: 'vh3', danger: true },
+        vh2: { action: 'STAY WITH YOUR VEHICLE—do not walk into whiteout cold. Clear the EXHAUST PIPE of snow/mud completely BEFORE running the engine. Run the heater ~10 min/hour with one window cracked slightly for fresh air, tie bright cloth to the antenna/door, run dome light at night when engine runs, and lift the hood once snow stops. (Disclaimer: A snow-blocked tailpipe pumps lethal carbon monoxide into the cabin; avoid heavy shoveling that causes sweat/heart strain.)', danger: true },
+        vh3: { action: 'Stranded in extreme heat: stay near vehicle shade (not inside a locked hot oven without airflow), drink water steadily, put a bright distress sign or open hood up, and stay put so rescuers can find your vehicle. Walk out only if help is safely in clear sight.' }
+      }
+    },
+    griddown: {
+      title: 'Power Outage & Generator Safety',
+      source: 'CDC; Ready.gov; FEMA',
+      start: 'gd1',
+      nodes: {
+        gd1: { q: 'Are you using or planning to use a portable gas generator?', yes: 'gd2', no: 'gd3', danger: true },
+        gd2: { action: 'Place portable generators OUTDOORS at least 20 feet (6 m) away from ALL doors, windows, and vents—NEVER in a garage, basement, or porch even with doors open. Use a heavy-duty outdoor cord and verify battery-backed CO detectors work on every floor. (Disclaimer: Carbon monoxide gas is invisible, odorless, and kills within minutes. Never plug a generator straight into a wall outlet without a transfer switch.)', danger: true },
+        gd3: { action: 'Keep refrigerator and freezer doors closed. A fridge holds food safely for ~4 hours, a half-full freezer ~24 hours, and a full freezer ~48 hours. After 4 hours without power, discard perishable fridge foods (meat, dairy, eggs, leftovers). When in doubt, throw it out—do not taste to test.' }
+      }
+    },
+    hygiene_knots: {
+      title: 'Backcountry Hygiene & Essential Knots',
+      source: 'Leave No Trace Center for Outdoor Ethics; NPS; U.S. Army FM 3-05.70',
+      start: 'hk1',
+      nodes: {
+        hk1: { q: 'Do you need human waste / camp sanitation guidelines?', yes: 'hk2', no: 'hk3' },
+        hk2: { action: 'Dig a cathole 6 to 8 inches deep (4 to 6 in in deserts), at least 200 feet (70 steps) from water, trails, camps, and dry washes. Cover completely and disguise. Pack out wet wipes and hygiene products—even biodegradable ones. Always sanitize or wash hands with soap 200+ ft from water.', tut: ['cathole'] },
+        hk3: { action: 'Master the 4 core knots: Bowline (fixed non-slip loop), Clove Hitch (quick post tie), Taut-Line Hitch (adjustable shelter guy line), and Square Knot (light non-critical joins).', tut: ['knots'] }
+      }
+    }
+  };
+
+  var activeSurvKey = 'priority';
+  var survPath = [];
+
+  function renderSurvButtons() {
+    var wrap = document.getElementById('surv-tree-btns');
+    if (!wrap) return;
+    wrap.innerHTML = SURV_QUICK_KEYS.map(function(k) {
+      var cls = k === activeSurvKey ? 'btn btn-primary' : 'btn';
+      return '<button type="button" class="' + cls + '" style="min-height:30px;padding:0.15rem 0.65rem;font-size:12px;" onclick="window._fgSelectSurv(\'' + k + '\')">' + SURV_TREES[k].title + '</button>';
+    }).join('');
+  }
+
+  function selectSurv(k) {
+    if (!SURV_TREES[k]) k = 'priority';
+    activeSurvKey = k;
+    survPath = [{ id: SURV_TREES[k].start, choice: null }];
+    var sel = document.getElementById('surv-select');
+    if (sel) sel.value = k;
+    renderSurvButtons();
+    renderSurvFlow();
+  }
+  window._fgSelectSurv = selectSurv;
+  window.resetSurvFlow = function() { selectSurv(activeSurvKey); };
+  window._fgSurvChoose = function(stepIdx, label, nextId) {
+    survPath = survPath.slice(0, stepIdx + 1);
+    survPath[stepIdx].choice = label;
+    if (nextId && SURV_TREES[activeSurvKey].nodes[nextId]) {
+      survPath.push({ id: nextId, choice: null });
+    }
+    renderSurvFlow();
+  };
+
+  function renderSurvFlow() {
+    var box = document.getElementById('surv-flow-canvas');
+    if (!box) return;
+    var tree = SURV_TREES[activeSurvKey];
+    if (!survPath.length) survPath = [{ id: tree.start, choice: null }];
+    var html = '';
+    survPath.forEach(function(step, idx) {
+      var nd = tree.nodes[step.id];
+      if (!nd) return;
+      if (idx > 0) {
+        html += '<div class="triage-arrow">&darr; <span style="font-size:13px;font-weight:700;color:var(--color-text-secondary);">' + (survPath[idx - 1].choice || 'Next') + '</span></div>';
+      }
+      var isLast = idx === survPath.length - 1;
+      var cls = 'triage-node' + (isLast ? ' active' : '') + (nd.danger ? ' danger' : '');
+      html += '<div class="' + cls + '">';
+      html += '<div class="triage-step-label">Step ' + (idx + 1) + (nd.danger ? ' &bull; Urgent' : '') + '</div>';
+      var disc = '';
+      if (nd.action) {
+        var splitIdx = nd.action.indexOf(' (Disclaimer: ');
+        if (splitIdx !== -1) {
+          html += '<div class="triage-action"><mark>' + nd.action.slice(0, splitIdx) + '</mark></div>';
+          disc = nd.action.slice(splitIdx + 14).replace(/\)$/, '');
+        } else {
+          html += '<div class="triage-action"><mark>' + nd.action + '</mark></div>';
+        }
+      }
+      if (nd.q) html += '<div class="triage-question"><mark>' + nd.q + '</mark></div>';
+      if (disc) html += '<div class="triage-disclaimer">' + disc + '</div>';
+      if (nd.tut && nd.tut.length) {
+        nd.tut.forEach(function(tk) {
+          var t = SURV_TUTORIALS[tk];
+          if (!t) return;
+          html += '<details class="triage-tutorial"><summary>' + t.title + '</summary><ul>';
+          t.steps.forEach(function(s) { html += '<li>' + s + '</li>'; });
+          html += '</ul>';
+          if (t.source) html += '<div class="triage-source">Source: ' + t.source + '</div>';
+          html += '</details>';
+        });
+      }
+      if (nd.q) {
+        html += '<div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin-top:0.75rem;">';
+        html += '<button type="button" class="btn triage-choice-btn ' + (step.choice === 'YES' ? 'btn-primary' : '') + '" onclick="window._fgSurvChoose(' + idx + ',\'YES\',\'' + nd.yes + '\')">YES</button>';
+        html += '<button type="button" class="btn triage-choice-btn ' + (step.choice === 'NO' ? 'btn-primary' : '') + '" onclick="window._fgSurvChoose(' + idx + ',\'NO\',\'' + nd.no + '\')">NO</button>';
+        html += '</div>';
+      } else if (nd.next && isLast) {
+        html += '<div style="margin-top:0.75rem;"><button type="button" class="btn btn-primary triage-choice-btn" onclick="window._fgSurvChoose(' + idx + ',\'Continue\',\'' + nd.next + '\')">Next Step &rarr;</button></div>';
+      }
+      html += '</div>';
+    });
+    box.innerHTML = html;
+    var srcNote = document.getElementById('surv-source-note');
+    if (srcNote && tree.source) {
+      srcNote.textContent = 'References: ' + tree.source + '.';
+    }
+  }
+  window._fgRenderSurv = renderSurvFlow;
+
+  // Morse SOS timing table in units (dot = 1, dash = 3, intra-gap = 1, letter-gap = 3, word-gap = 7)
+  var SOS_UNIT_MS = 180;
+  var SOS_SEQ = [
+    [1,1],[0,1],[1,1],[0,1],[1,1], // S
+    [0,3],
+    [1,3],[0,1],[1,3],[0,1],[1,3], // O
+    [0,3],
+    [1,1],[0,1],[1,1],[0,1],[1,1], // S
+    [0,7]
+  ];
+
+  var sosToneTimer = null, sosToneCtx = null, sosToneOsc = null, sosToneIdx = 0;
+  function stopSOSTone() {
+    if (sosToneTimer) { clearTimeout(sosToneTimer); sosToneTimer = null; }
+    if (sosToneOsc) { try { sosToneOsc.stop(); } catch (e) {} sosToneOsc = null; }
+    var b = document.getElementById('sos-tone-btn');
+    if (b) { b.textContent = 'SOS Tone: Off'; b.className = 'btn'; }
+  }
+  window.toggleSOSTone = function() {
+    if (sosToneTimer) { stopSOSTone(); return; }
+    if (!sosToneCtx && (window.AudioContext || window.webkitAudioContext)) {
+      sosToneCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (sosToneCtx && sosToneCtx.state === 'suspended') sosToneCtx.resume();
+    var b = document.getElementById('sos-tone-btn');
+    if (b) { b.textContent = 'SOS Tone: On'; b.className = 'btn btn-danger'; }
+    sosToneIdx = 0;
+    function step() {
+      var pair = SOS_SEQ[sosToneIdx];
+      sosToneIdx = (sosToneIdx + 1) % SOS_SEQ.length;
+      if (sosToneOsc) { try { sosToneOsc.stop(); } catch (e) {} sosToneOsc = null; }
+      if (pair[0] && sosToneCtx) {
+        var o = sosToneCtx.createOscillator(), g = sosToneCtx.createGain();
+        o.frequency.value = 1000;
+        g.gain.value = 0.2;
+        o.connect(g); g.connect(sosToneCtx.destination);
+        o.start();
+        sosToneOsc = o;
+      }
+      sosToneTimer = setTimeout(step, pair[1] * SOS_UNIT_MS);
+    }
+    step();
+  };
+
+  var sosFlashTimer = null, sosFlashIdx = 0;
+  window.requestSOSFlash = function() {
+    if (sosFlashTimer) { window.stopSOSFlash(); return; }
+    var warn = document.getElementById('sos-epilepsy-warn');
+    if (warn) warn.style.display = warn.style.display === 'block' ? 'none' : 'block';
+  };
+  window.cancelSOSFlash = function() {
+    var warn = document.getElementById('sos-epilepsy-warn');
+    if (warn) warn.style.display = 'none';
+  };
+  window.startSOSFlash = function() {
+    var warn = document.getElementById('sos-epilepsy-warn');
+    var ov = document.getElementById('sos-flash-overlay');
+    var b = document.getElementById('sos-flash-btn');
+    if (warn) warn.style.display = 'none';
+    if (!ov) return;
+    ov.style.display = 'flex';
+    if (b) { b.textContent = 'SOS Flash: On'; b.className = 'btn btn-danger'; }
+    sosFlashIdx = 0;
+    function step() {
+      var pair = SOS_SEQ[sosFlashIdx];
+      sosFlashIdx = (sosFlashIdx + 1) % SOS_SEQ.length;
+      if (pair[0]) ov.classList.add('on'); else ov.classList.remove('on');
+      sosFlashTimer = setTimeout(step, pair[1] * SOS_UNIT_MS);
+    }
+    step();
+  };
+  window.stopSOSFlash = function() {
+    if (sosFlashTimer) { clearTimeout(sosFlashTimer); sosFlashTimer = null; }
+    var ov = document.getElementById('sos-flash-overlay');
+    var b = document.getElementById('sos-flash-btn');
+    if (ov) { ov.style.display = 'none'; ov.classList.remove('on'); }
+    if (b) { b.textContent = 'SOS Flash: Off'; b.className = 'btn'; }
+  };
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && sosFlashTimer) window.stopSOSFlash();
+  });
+
+  renderSurvButtons();
+  selectSurv('priority');
 })();
 </script>
 {{ end }}
