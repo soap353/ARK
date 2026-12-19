@@ -320,7 +320,7 @@
 <div class="card" id="updates">
   <h2>Updates &amp; Rollback</h2>
   <p class="secondary-text" style="margin-bottom: 1rem;">
-    Current version: <strong class="tabular">v{{ .ArkVersion }}</strong>. Check GitHub Releases for new builds or install an air-gapped USB update bundle. Both paths snapshot <code>ark.db</code> automatically before swapping binaries.
+    Current version: <strong class="tabular">v{{ .ArkVersion }}</strong>
   </p>
 
   <!-- GitHub Releases Self-Update -->
@@ -336,7 +336,7 @@
       flex-shrink: 0;
     }
   </style>
-  <div id="gh-self-update-box" style="position: relative; border: 1px solid var(--color-border); border-radius: var(--border-radius); padding: 1rem 1.15rem; background: var(--color-bg); margin-bottom: 1.35rem; max-width: 720px;">
+  <div id="gh-self-update-box" style="position: relative; border-top: 1px solid var(--color-border); padding: 1rem 0 1.25rem; margin-bottom: 1rem; max-width: 720px;">
     <h3 style="margin: 0 0 0.5rem; font-size: 17px;">GitHub Releases Self-Update</h3>
     <form id="gh-update-form" action="/settings/update-github" method="POST" style="display: flex; flex-direction: column; gap: 0.75rem;">
       <div>
@@ -346,13 +346,13 @@
           <button type="button" id="gh-check-btn" class="btn" onclick="checkGitHubRelease()">Check Releases</button>
         </div>
       </div>
-      <div id="gh-release-status" class="secondary-text" style="font-size: 14px;">Click <strong>Check Releases</strong> to query the latest release tag on GitHub.</div>
+      <div id="gh-release-status" class="secondary-text" style="font-size: 14px;">Not checked yet.</div>
       <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; padding-right: 11.5rem;">
         <button type="submit" id="gh-update-btn" class="btn btn-primary">Download &amp; Install Latest Release</button>
         <button type="submit" formaction="/settings/restart" class="btn">Restart Ark Service</button>
       </div>
     </form>
-    <div id="gh-update-loader" aria-live="polite" style="display: none; position: absolute; right: 1.15rem; bottom: 1rem; align-items: center; gap: 0.45rem; font-size: 13px; color: var(--color-text-secondary);">
+    <div id="gh-update-loader" aria-live="polite" style="display: none; position: absolute; right: 0; bottom: 1.25rem; align-items: center; gap: 0.45rem; font-size: 13px; color: var(--color-text-secondary);">
       <span class="gh-spinner" aria-hidden="true"></span>
       <span id="gh-update-loader-text">Downloading release...</span>
     </div>

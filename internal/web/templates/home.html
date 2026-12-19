@@ -125,9 +125,9 @@
       <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
         {{ appIcon .ID }}
         {{ if eq .ProxyMode "native" }}
-        <span class="badge badge-success" style="font-size: 11px;">Built-in</span>
+        <span class="status-dot-label is-running">Built-in</span>
         {{ else }}
-        <span class="badge app-status-badge {{ if eq .Status "running" }}badge-success{{ end }}" style="font-size: 11px; text-transform: capitalize;">{{ .Status }}</span>
+        <span class="status-dot-label app-status-badge {{ if eq .Status "running" }}is-running{{ end }}">{{ .Status }}</span>
         {{ end }}
       </div>
       <div>
@@ -376,7 +376,7 @@
         var badge = tile.querySelector('.app-status-badge');
         if (badge) {
           badge.textContent = status;
-          badge.classList.toggle('badge-success', status === 'running');
+          badge.classList.toggle('is-running', status === 'running');
         }
       }
       if (openUrl) {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{{ .SiteName }} — Site Studio — Ark</title>
+<title>{{ .SiteName }} · Site Studio · Ark</title>
 <link rel="icon" type="image/png" href="/static/ark-logo.png">
 <style>
   *, *::before, *::after { box-sizing: border-box; }
@@ -59,10 +59,10 @@
     background: rgba(139, 155, 176, 0.14); color: var(--text-dim); border: 1px solid var(--border);
   }
   .se-status::before {
-    content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted);
+    content: ''; width: 6px; height: 6px; border-radius: 0; background: var(--text-muted);
   }
   .se-status.running { background: var(--accent-dim); color: var(--accent); border-color: rgba(52, 211, 153, 0.35); }
-  .se-status.running::before { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+  .se-status.running::before { background: var(--accent); }
 
   .se-btn {
     display: inline-flex; align-items: center; gap: 5px; height: 29px; padding: 0 10px;
@@ -145,7 +145,7 @@
   .se-tab.active::after {
     content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--accent);
   }
-  .se-tab-dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); display: none; }
+  .se-tab-dirty { width: 6px; height: 6px; border-radius: 0; background: var(--warn); display: none; }
   .se-tab.dirty .se-tab-dirty { display: inline-block; }
   .se-tab-close {
     width: 18px; height: 18px; border-radius: 0; border: none; background: transparent;
@@ -575,7 +575,7 @@
 
   function syncHeaderUI() {
     siteNameEl.textContent = SITE.name;
-    document.title = SITE.name + ' — Site Studio — Ark';
+    document.title = SITE.name + ' · Site Studio · Ark';
     statusBadge.textContent = SITE.status;
     statusBadge.classList.toggle('running', SITE.status === 'running');
     startBtn.style.display = SITE.status === 'running' ? 'none' : '';
