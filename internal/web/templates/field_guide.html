@@ -278,8 +278,8 @@
     </div>
   </div>
   <div id="sos-epilepsy-warn" role="alertdialog" aria-labelledby="sos-warn-title">
-    <strong id="sos-warn-title" style="color:var(--color-error);display:block;margin-bottom:0.25rem;">Photosensitive Epilepsy Warning</strong>
-    <p style="margin:0 0 0.65rem;">Full-screen SOS Flash rapidly alternates the entire screen between bright white and black. This can trigger seizures in people with photosensitive epilepsy or light sensitivity. Tap anywhere or press Escape to stop once started.</p>
+    <strong id="sos-warn-title" style="color:var(--color-error);display:block;margin-bottom:0.25rem;">Flashing Light Warning (Epilepsy)</strong>
+    <p style="margin:0 0 0.65rem;">This flashes the entire screen rapidly between bright white and black. Flashing lights can trigger seizures if you have epilepsy or light sensitivity. Once started, tap anywhere on the screen or press Escape to stop it right away.</p>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
       <button type="button" class="btn btn-danger" style="min-height:34px;padding:0.2rem 0.85rem;font-size:13px;" onclick="startSOSFlash()">I Understand, Start Flashing</button>
       <button type="button" class="btn" style="min-height:34px;padding:0.2rem 0.85rem;font-size:13px;" onclick="cancelSOSFlash()">Cancel</button>
@@ -1031,141 +1031,141 @@
 
   var SURV_TUTORIALS = {
     stop_plan: {
-      title: 'How to Execute the STOP Protocol',
+      title: 'How to Use the STOP Steps',
       source: 'U.S. Forest Service (USFS); National Park Service (NPS)',
       steps: [
-        'S (Stop): Sit down right away, catch your breath, and drink a sip of water. Avoid walking further while stressed.',
-        'T (Think): Mentally trace the last landmark where you knew your exact position (trail junction, creek crossing, mile marker).',
-        'O (Observe): Pull out your map, compass, or GPS. Check daylight remaining, weather, cell signal, nearby cover, and hazards.',
-        'P (Plan): Decide whether to stay put or retrace a clearly known path. Prioritize shelter and warmth before nightfall.'
+        'S (Stop): Sit down right away, catch your breath, and take a sip of water. Do not keep walking while upset or rushed.',
+        'T (Think): Recall the last place you knew for sure where you were (a trail sign, bridge, creek, or road).',
+        'O (Observe): Check your map, compass, or phone. Notice how much daylight is left, the weather, phone signal, nearby shelter, and dangers.',
+        'P (Plan): Decide to either stay put or walk back along a path you clearly remember. Make sure you have shelter and warmth before dark.'
       ]
     },
     debris_hut: {
-      title: 'How to Build a Debris Hut',
+      title: 'How to Build a Leaf/Brush Hut (Debris Hut)',
       source: 'U.S. Army Survival Manual FM 3-05.70',
       steps: [
-        'Pick a site free of dead overhead branches ("widowmakers"), flash-flood washes, and standing water.',
-        'Prop a sturdy ridgepole onto a low crotch, boulder, or tripod, angled down to the ground so it is just long enough for your body.',
-        'Lean ribbed sticks closely down both sides, then weave thin brush across them so loose debris stays outside.',
-        'Pile dry leaves, pine needles, or grass at least 3 feet (1 m) thick over the entire frame, and lay a 1-foot dry leaf mattress inside. Make a leaf plug to seal the small doorway.'
+        'Choose flat, dry ground with NO dead or loose branches overhead, NO dry creek beds (which flood fast), and NO standing water.',
+        'Rest one end of a strong main pole on a low tree fork, boulder, or tied three-stick stand. Angle the other end to the ground. Make it just long enough for your body.',
+        'Lean smaller side sticks closely down both sides like ribs. Lay thin twigs across them so leaves do not fall inside.',
+        'Pile dry leaves, pine needles, or grass at least 3 feet (1 m) thick over the whole outside. Put a 1-foot-thick bed of dry leaves inside so the cold ground does not chill you. Stuff a pile of leaves into the doorway behind you.'
       ]
     },
     lean_to: {
       title: 'How to Build a Lean-To Shelter',
       source: 'U.S. Army Survival Manual FM 3-05.70',
       steps: [
-        'Orient the back wall directly into the prevailing wind and pick flat, dry ground away from dead trees.',
-        'Tie a taut ridgeline between two trees roughly waist-high (about 7 to 10 feet apart) using taut-line hitches or bowlines.',
-        'Drape a tarp/poncho over the line and stake the back corners down low. Without a tarp, lean rafters against the crossbar and shingle bark or evergreen boughs from the bottom up.',
-        'Insulate the ground with at least 1 foot of dry leaves, grass, or pine boughs before lying down.'
+        'Face the back wall directly toward the wind so wind blows over the roof instead of inside. Pick flat, dry ground away from dead trees.',
+        'Tie a tight rope waist-high between two trees about 7 to 10 feet apart.',
+        'Drape a tarp or poncho over the rope and pin the back corners to the ground. If you have no tarp, lean long sticks against the rope and overlap bark or pine branches from the bottom up so rain runs off.',
+        'Cover the ground inside with at least 1 foot of dry leaves, grass, or pine branches before lying down.'
       ]
     },
     fire_prep: {
-      title: 'How to Stage Tinder, Kindling & Fuel',
+      title: 'How to Set Up Firewood Before Lighting',
       source: 'U.S. Army Survival Manual FM 3-05.70',
       steps: [
-        'Clear a circle at least 3 feet wide down to bare mineral soil (never build on deep duff, peat, or directly under low branches).',
-        'Gather 3 separate piles BEFORE striking a spark: Tinder (dry, hair-thin material like cedar bark, dried grass, or cotton), Kindling (pencil-thick dry twigs), and Fuel (wrist- to forearm-thick dead standing wood).',
-        'Keep water, dirt, or sand right beside the ring to extinguish embers before leaving.'
+        'Clear a circle at least 3 feet wide down to bare dirt or rock. Never build a fire on deep leaves, dry moss, spongy soil, or under low branches.',
+        'Gather 3 piles BEFORE making a spark: 1) Small fluffy starters (dry grass, thin cedar bark, or cotton), 2) Pencil-thick dry twigs, 3) Wrist- to forearm-thick dead sticks taken off trees (drier than sticks on the ground).',
+        'Keep water, dirt, or sand right next to the fire so you can put it out completely before leaving.'
       ]
     },
     ferro_rod: {
-      title: 'How to Ignite Tinder with a Ferro Rod',
+      title: 'How to Start a Fire with a Spark Rod (Ferro Rod)',
       source: 'U.S. Army Survival Manual FM 3-05.70',
       steps: [
-        'Place your fluffy dry tinder nest on dry bark or a flat stick to insulate it from damp ground.',
-        'Brace the tip of the ferro rod directly at the edge of the tinder nest.',
-        'Hold the striker blade still at a firm angle and pull the ferro rod backward sharply to drop sparks straight into the tinder without scattering it.',
-        'Shield the young flame from wind and feed match-stick kindling gradually.'
+        'Put your fluffy dry fire starter on a piece of dry bark or flat stick so damp ground does not cool it.',
+        'Set the tip of the spark rod right at the edge of the starter.',
+        'Hold the metal scraper still and pull the rod straight back firmly. This throws hot sparks right into the starter without knocking it away.',
+        'Block the wind with your body and slowly add pencil-thick twigs once a flame catches.'
       ]
     },
     bow_drill: {
       title: 'How to Make a Bow Drill Friction Fire',
       source: 'U.S. Army Survival Manual FM 3-05.70',
       steps: [
-        'Build 4 parts from dry wood: softwood Fireboard (carve a dimple near the edge plus a V-shaped notch into it), straight thumb-thick Spindle (8 to 12 in), hardwood/stone Socket (lubricated slightly with leaf juice), and a curved green Bow strung with cordage.',
-        'Place a flat bark ember-catcher under the V-notch. Wrap the bowstring once around the spindle.',
-        'Pin the fireboard with one foot, lock your wrist against your shin, and saw smoothly with full bow strokes until dark smoking dust fills the notch.',
-        'Once the coal smokes on its own, gently tap it into your tinder bundle, fold loosely, and blow steadily until it bursts into flame.'
+        'Make 4 parts from dry wood: 1) Flat softwood board (carve a small dent near the edge and a V-notch into the dent), 2) Straight thumb-thick spinning stick (8 to 12 in long), 3) Hard wood or smooth stone top piece (wet the dent slightly so it spins easily), 4) Curved green branch tied tight with strong string or a shoelace.',
+        'Put a flat piece of bark under the V-notch to catch hot dust. Loop the string once around the spinning stick.',
+        'Step on the board to hold it flat. Brace your wrist against your shin and saw the bow smoothly back and forth using long strokes until dark smoking dust fills the notch.',
+        'Wait until the pile of dust smokes on its own. Gently tip it into your dry starter bundle, fold it loosely, and blow softly and steadily until it bursts into flame.'
       ]
     },
     water_boil: {
       title: 'How to Boil Water Safely',
       source: 'EPA; CDC',
       steps: [
-        'If water is cloudy, let sediment settle first, then pour through a clean cloth, coffee filter, or paper towel.',
-        'Bring to a vigorous rolling boil for at least 1 full minute.',
-        'Above 5,000 to 6,500 ft (1,500 to 2,000 m) elevation, boil for 3 full minutes.',
-        'Let cool naturally and store in a clean, covered container.'
+        'If the water is muddy or cloudy, let dirt settle to the bottom first. Then pour it through a clean cloth, coffee filter, or paper towel.',
+        'Heat the water until big bubbles roll across the whole surface for at least 1 full minute.',
+        'If you are high in the mountains (above 5,000 to 6,500 ft / 1,500 to 2,000 m), boil for 3 full minutes.',
+        'Let it cool on its own and keep it in a clean, closed container.'
       ]
     },
     water_bleach: {
-      title: 'How to Disinfect Water with Household Bleach',
+      title: 'How to Clean Water with Household Bleach',
       source: 'EPA; CDC',
       steps: [
-        'Use ONLY plain, unscented liquid chlorine bleach (5% to 9% sodium hypochlorite) with no added cleaners or color-safe agents.',
-        'Filter cloudy water through a clean cloth or coffee filter first.',
-        'Clear water: add 8 drops (about 1/8 tsp) per 1 gallon. Cloudy, colored, or very cold water: double to 16 drops (1/4 tsp) per 1 gallon.',
-        'Stir well and wait at least 30 minutes before drinking. It should have a faint chlorine smell.'
+        'Use ONLY plain, unscented liquid bleach (labeled 5% to 9% sodium hypochlorite). Do NOT use scented, color-safe, or splash-less bleach.',
+        'Pour cloudy water through a clean cloth or coffee filter first.',
+        'Clear water: add 8 drops (about 1/8 tsp) per 1 gallon. Cloudy, colored, or very cold water: add 16 drops (1/4 tsp) per 1 gallon.',
+        'Stir well and wait at least 30 minutes before drinking. It should have a faint bleach smell.'
       ]
     },
     signal_mirror: {
       title: 'How to Aim a Signal Mirror',
       source: 'U.S. Army Survival Manual FM 3-05.70; USFS',
       steps: [
-        'Hold the mirror close to your face and face toward the sun.',
-        'Extend your free arm toward the aircraft, boat, or distant ridgeline and make a V-sign with two fingers framing the target.',
-        'Reflect the sunlight onto your extended fingers so you can see the bright spot, then sweep the reflected beam across the target in sets of 3 flashes.'
+        'Stand facing toward the sun and hold the mirror close to your face.',
+        'Hold your other arm straight out toward the plane, boat, or hill. Make a V-sign with two fingers around the target.',
+        'Bounce sunlight onto those two fingers, then sweep the bright flash slowly across the target in sets of 3 flashes.'
       ]
     },
     ground_air: {
-      title: 'Ground-to-Air Signal Symbols',
+      title: 'Ground Signals for Search Planes',
       source: 'U.S. Army Survival Manual FM 3-05.70; Civil Air Patrol',
       steps: [
-        'Make symbols at least 10 to 20 feet tall in an open clearing using strong contrast (bright gear/logs on dark soil, dark branches on snow/sand).',
-        'X = In distress, require immediate assistance.',
-        'V = Require assistance (non-life-threatening).',
-        'I = Require medical assistance.',
-        'Arrow = Proceeding in this direction. Y / OK = Yes / All clear. N / NO = No / Unable to proceed.'
+        'Build shapes at least 10 to 20 feet tall in an open clearing. Use colors that stand out against the ground (bright clothes or light logs on dark dirt; dark branches on snow or sand).',
+        'X = Emergency, need help right now.',
+        'V = Need help (not an immediate life-or-death emergency).',
+        'I = Need medical help.',
+        'Arrow = Walking this way. Y / OK = Yes / All clear. N / NO = No / Cannot move.'
       ]
     },
     edibility_test: {
-      title: 'Universal Edibility Test (Last Resort Only)',
+      title: 'Emergency Plant Test (Last Resort Only)',
       source: 'U.S. Army Survival Manual FM 3-05.70',
       steps: [
-        'NEVER use this test on mushrooms or fungi. Avoid milky sap, umbrella-shaped flowers (hemlock family), shiny/waxy leaves, spines, white/yellow berries, and almond smells.',
-        'Fast 8 hours (purified water only). Test ONE plant part at a time (leaves, stem, root separately).',
-        'Skin test: hold on inner wrist/elbow for 15 minutes. Lip test: touch outer lip for 3 minutes. Tongue test: hold on tongue 15 minutes. Chew test: chew and hold 15 minutes (spit if bitter, soapy, burning, or numbing).',
-        'Swallow a small pinch and wait 8 hours. If no illness occurs, eat 1 tablespoon prepared the same way and wait another 8 hours.'
+        'NEVER test wild mushrooms this way. Skip any plant with milky sap, umbrella-shaped flower clusters (like poison hemlock), shiny/waxy leaves, spines, white or yellow berries, or an almond smell.',
+        'Do not eat anything for 8 hours first (drink only clean water). Test only ONE part of the plant at a time (leaves, stem, or root separately).',
+        'Skin check: rub on inner wrist or elbow and wait 15 minutes. Lip check: touch outer lip and wait 3 minutes. Tongue check: hold on tongue 15 minutes. Chew check: chew and hold 15 minutes (spit it out if bitter, soapy, burning, or numbing).',
+        'Swallow a tiny pinch and wait 8 hours. If you feel totally fine, eat 1 tablespoon cooked the same way and wait another 8 hours.'
       ]
     },
     ice_rescue: {
-      title: 'How to Self-Rescue After Falling Through Ice',
+      title: 'How to Get Out If You Fall Through Ice',
       source: 'National Weather Service (NWS); U.S. Coast Guard (USCG); Cold Water Boot Camp',
       steps: [
-        '1-10-1 Rule: You have about 1 minute to control breathing (cold shock gasp), 10 minutes of meaningful muscle movement, and roughly 1 hour before severe hypothermia unconsciousness.',
-        'Keep your face out of the water and focus on slowing your breathing during the first minute.',
-        'Turn back toward the direction you came from (that ice just held your weight). Place forearms flat on the edge and kick legs vigorously behind you until your body is horizontal.',
-        'Pull yourself forward onto the ice sheet (use ice picks if carried). Do NOT stand up: roll or crawl flat away from the hole along your old tracks to spread your weight.'
+        'Remember 1-10-1: You have about 1 minute to calm your breathing after the initial cold gasp, 10 minutes before your hands and arms lose strength, and about 1 hour before severe freezing unconsciousness.',
+        'Keep your face above water and focus only on slowing your breath for the first minute.',
+        'Turn back to face the path you just walked (that ice just held your weight). Put both forearms flat on the edge and kick your legs hard behind you until your body floats flat on the surface.',
+        'Pull yourself forward onto the ice (dig in ice picks or keys if you have them). Do NOT stand up: roll or crawl flat back along your old tracks to spread your weight out.'
       ]
     },
     cathole: {
-      title: 'How to Dig a Leave No Trace Cathole',
+      title: 'How to Dig a Waste Hole Outdoors (Cathole)',
       source: 'Leave No Trace Center for Outdoor Ethics; NPS',
       steps: [
-        'Walk at least 200 feet (about 70 adult steps) away from lakes, streams, springs, trails, campsites, and dry washes.',
-        'Dig a hole 6 to 8 inches deep and 4 to 6 inches wide into dark organic soil (4 to 6 inches in arid deserts).',
-        'Cover completely with original dirt, tamp down, and disguise with leaves or twigs. Pack out wet wipes and hygiene products; wash or sanitize hands afterward.'
+        'Walk at least 200 feet (about 70 big steps) away from lakes, streams, springs, trails, campsites, and dry creek beds.',
+        'Dig a hole 6 to 8 inches deep and 4 to 6 inches wide in dark dirt (4 to 6 inches deep in dry desert soil).',
+        'Fill the hole back in with the original dirt, press it down, and cover the spot with leaves or twigs. Put wet wipes and pads in a sealed trash bag to carry out. Wash or sanitize hands afterward.'
       ]
     },
     knots: {
-      title: '4 Essential Survival Knots',
+      title: '4 Basic Survival Knots',
       source: 'U.S. Army Survival Manual FM 3-05.70; Scouting America',
       steps: [
-        'Bowline (fixed non-slip loop): Make a small overhand loop, bring working end up through the loop, around behind the standing line, and back down through the loop.',
-        'Clove Hitch (quick anchor tie): Wrap cord around post, cross over itself on the second wrap, and tuck the working end under the last wrap.',
-        'Taut-Line Hitch (adjustable guy line): Wrap working end around standing line twice inside the loop, pull out, make one more half-hitch above the loop, and dress tightly to slide.',
-        'Square Knot (join two equal ropes): Right over left and under, then left over right and under. Never use for life-support loads.'
+        'Bowline (strong loop that will not slip): Make a small loop in the main rope. Push the free end UP through it, wrap it around behind the main rope, and push it back DOWN through the loop.',
+        'Clove Hitch (fast tie to a post or tree): Wrap the rope around the post, cross over the first wrap on the second turn, and tuck the free end under that second wrap.',
+        'Taut-Line Hitch (sliding loop to tighten a tent line): Loop the free end around the main rope twice inside the loop, pull out, make one more loop above it, and pull snug so it slides only when pushed.',
+        'Square Knot (ties two same-size ropes together): Right over left and under, then left over right and under. Never use this knot to hold a person\'s weight.'
       ]
     }
   };
@@ -1177,13 +1177,13 @@
       source: 'U.S. Army FM 3-05.70; USFS; NPS; CDC',
       start: 'p1',
       nodes: {
-        p1: { action: 'Stop moving, sit down, breathe slowly, and run STOP (Stop, Think, Observe, Plan). Rule of 3s: ~3 min without air, ~3 hrs in harsh exposure, ~3 days without water, ~3 weeks without food.', q: 'Is there an immediate life threat (heavy bleeding, blocked airway, fire, flash flood, lightning)?', yes: 'p2', no: 'p3', danger: true, tut: ['stop_plan'] },
-        p2: { action: 'Address the immediate threat right now: move to safe ground, stop bleeding, or switch to the Triage & Trauma Flow Map tab. Do not stop to gather gear first.', danger: true },
-        p3: { q: 'Are you exposed to wind, rain, cold, extreme heat, or within 2 hours of dark?', yes: 'p4', no: 'p5' },
-        p4: { action: 'Priority 1 is SHELTER & INSULATION: get out of wind and wet clothing, insulate off the cold ground, and build a debris hut or lean-to (jump to Shelter in dropdown). Build a warming fire only after shelter is safe.', tut: ['debris_hut', 'lean_to'] },
-        p5: { q: 'Do you have safe drinking water for the next 24 hours?', yes: 'p6', no: 'p7' },
-        p6: { action: 'Priority is SIGNALING & STAYING PUT: prepare 3 whistle blasts, mirror flashes, or high-contrast ground symbols (jump to Signaling in dropdown). Conserve phone battery and water.', tut: ['signal_mirror', 'ground_air'] },
-        p7: { action: 'Priority is WATER & DISINFECTION: collect flowing water away from animal trails, filter out sediment, and boil (1 min, or 3 min above 5,000 to 6,500 ft) or disinfect with plain bleach (jump to Water in dropdown).', tut: ['water_boil', 'water_bleach'] }
+        p1: { action: 'Stop walking, sit down, take slow breaths, and run STOP (Stop, Think, Observe, Plan). Rule of 3s: about 3 minutes without air, 3 hours in extreme cold/wind/heat, 3 days without water, and 3 weeks without food.', q: 'Is there an immediate danger right now (heavy bleeding, trouble breathing, fire, fast-rising water, or lightning)?', yes: 'p2', no: 'p3', danger: true, tut: ['stop_plan'] },
+        p2: { action: 'Deal with the danger FIRST: move to safe ground, stop heavy bleeding, or switch to the Triage & Trauma Flow Map tab. Do not stop to pack gear first.', danger: true },
+        p3: { q: 'Are you in wind, rain, cold, extreme heat, or less than 2 hours from dark?', yes: 'p4', no: 'p5' },
+        p4: { action: 'Build SHELTER first: get out of wind and wet clothes, put dry material under you so cold ground does not chill you, and build a lean-to or leaf/brush hut (pick Shelter in the menu above). Build a fire only after your spot is safe.', tut: ['debris_hut', 'lean_to'] },
+        p5: { q: 'Do you have clean drinking water for the next 24 hours?', yes: 'p6', no: 'p7' },
+        p6: { action: 'Stay put and focus on SIGNALING: get ready to make 3 whistle blasts, 3 mirror flashes, or large shapes on open ground (pick Signaling in the menu above). Save your phone battery and water.', tut: ['signal_mirror', 'ground_air'] },
+        p7: { action: 'Find and clean WATER: take moving water away from animal trails, pour muddy water through a cloth first, and boil it (1 min, or 3 min above 5,000 to 6,500 ft) or use plain bleach (pick Water in the menu above).', tut: ['water_boil', 'water_bleach'] }
       }
     },
     shelter: {
@@ -1191,11 +1191,11 @@
       source: 'U.S. Army Survival Manual FM 3-05.70; NPS',
       start: 'sh1',
       nodes: {
-        sh1: { q: 'Does your spot have dead overhead branches ("widowmakers"), dry washes/flood paths, rockslide slopes, or low hollows?', yes: 'sh2', no: 'sh3', danger: true },
-        sh2: { action: 'Move to safer ground right now. Falling dead limbs and sudden runoff kill sleepers silently. Look straight up before choosing any spot.', next: 'sh3', danger: true },
-        sh3: { q: 'Do you have a tarp, poncho, or emergency blanket plus cordage?', yes: 'sh4', no: 'sh5' },
-        sh4: { action: 'Build a Lean-To or A-Frame shelter with the back wall facing into the wind. Keep it small enough to trap body heat. Lay at least 1 foot of dry leaves or pine boughs underneath you so cold ground does not drain your heat.', tut: ['lean_to', 'knots'] },
-        sh5: { action: 'Build a natural Debris Hut: ridgepole, ribbed sticks, lattice brush, and at least 3 feet (1 m) of dry leaves/grass piled on top, plus 1 foot of dry bedding inside and a leaf door plug. (Disclaimer: Do not light an open fire inside a dry debris hut or enclosed shelter due to rapid fire spread and carbon monoxide poisoning.)', tut: ['debris_hut'] }
+        sh1: { q: 'Look up and around: are there dead or loose branches overhead, dry creek beds (flood risk), loose rock slopes, or low wet spots?', yes: 'sh2', no: 'sh3', danger: true },
+        sh2: { action: 'Move to safer ground right now. Falling dead branches and sudden water rush kill people while they sleep. Always look straight up before picking a spot.', next: 'sh3', danger: true },
+        sh3: { q: 'Do you have a tarp, poncho, or emergency blanket AND rope?', yes: 'sh4', no: 'sh5' },
+        sh4: { action: 'Build a Lean-To shelter with its back facing into the wind. Keep it small so your body heat stays inside. Put at least 1 foot of dry leaves or pine branches underneath you to block cold ground.', tut: ['lean_to', 'knots'] },
+        sh5: { action: 'Build a leaf/brush hut: prop a main top pole, lean rib sticks along both sides, add thin twigs across them, pile 3 feet (1 m) of dry leaves or grass on top, add 1 foot of dry bedding inside, and plug the small door with leaves. (Disclaimer: Never light an open fire inside a dry leaf hut or closed shelter—it catches fire fast and fills with deadly gas.)', tut: ['debris_hut'] }
       }
     },
     fire: {
@@ -1203,12 +1203,12 @@
       source: 'U.S. Army Survival Manual FM 3-05.70; USFS',
       start: 'fi1',
       nodes: {
-        fi1: { q: 'Is it safe and legal to light a fire (no extreme wind, dry wildfire zone, low branches, or enclosed tent/vehicle)?', yes: 'fi2', no: 'fi6', danger: true },
-        fi2: { action: 'Clear at least a 3-foot circle down to bare mineral soil. Gather all 3 piles (tinder, kindling, fuel) and keep water or dirt ready to put it out. (Disclaimer: Never burn unvented fires inside a tent, snow cave, or vehicle; carbon monoxide is odorless and deadly.)', next: 'fi3', tut: ['fire_prep'] },
-        fi3: { q: 'Do you have a lighter, storm matches, or a ferro rod?', yes: 'fi4', no: 'fi5' },
-        fi4: { action: 'Shield your dry tinder from wind. With a ferro rod, brace the tip at the tinder and pull the rod backward sharply into the striker so sparks land cleanly without scattering the nest. Add pencil-thick kindling gradually.', tut: ['ferro_rod'] },
-        fi5: { action: 'Primitive friction fire (Bow Drill): use bone-dry softwood for the fireboard and spindle, carve a V-notch over a bark ember catcher, and saw steadily until a self-smoking coal drops. Transfer gently into tinder and blow into flame. (Disclaimer: Friction fire takes heavy calories and sweat; in wet cold weather, prioritize dry shelter insulation first if tinder is soaked.)', tut: ['bow_drill'] },
-        fi6: { action: 'Skip the fire right now. Rely on dry layered clothing, ground insulation, and wind protection. Never risk triggering a wildfire or suffocating in carbon monoxide.', danger: true }
+        fi1: { q: 'Is it safe and legal to build a fire here (calm wind, not a dry wildfire zone, no low tree branches, and NOT inside a tent or car)?', yes: 'fi2', no: 'fi6', danger: true },
+        fi2: { action: 'Clear at least a 3-foot circle down to bare dirt or rock. Gather all 3 piles (dry starters, thin twigs, larger sticks) and keep water or dirt beside you to put it out. (Disclaimer: Never burn a fire inside a tent, snow cave, or vehicle without wide-open airflow; invisible carbon monoxide gas can kill you.)', next: 'fi3', tut: ['fire_prep'] },
+        fi3: { q: 'Do you have a lighter, matches, or a spark rod (ferro rod)?', yes: 'fi4', no: 'fi5' },
+        fi4: { action: 'Block the wind from your dry starter pile. With a spark rod, rest the tip at the starter and pull the rod straight back into the scraper so sparks drop cleanly into the pile. Add thin dry twigs slowly once it lights.', tut: ['ferro_rod'] },
+        fi5: { action: 'Use a Bow Drill friction fire: carve a V-notch in a dry softwood board, place bark under the notch, and spin a dry stick with a strung bow until dark dust smokes on its own. Tip the glowing coal into dry starter material and blow softly into flame. (Disclaimer: Friction fire burns a lot of energy and causes sweat; in wet, cold weather, build dry shelter first if all wood is soaked.)', tut: ['bow_drill'] },
+        fi6: { action: 'Do NOT light a fire. Use dry extra clothes, dry ground bedding, and a windbreak instead. Never risk starting a wildfire or breathing deadly exhaust gas.', danger: true }
       }
     },
     water: {
@@ -1216,11 +1216,11 @@
       source: 'EPA; CDC; U.S. Army Survival Manual FM 3-05.70',
       start: 'wt1',
       nodes: {
-        wt1: { action: 'Collect from the clearest moving source available (streams, springs, rainwater). Avoid stagnant pools, mine runoff, or water near heavy livestock. Never drink seawater or urine.', q: 'Is the water cloudy, muddy, or full of floating debris?', yes: 'wt2', no: 'wt3' },
-        wt2: { action: 'Let sediment settle in a container for 15 to 30 minutes, then pour slowly through a clean cloth, coffee filter, or paper towel before disinfecting.', next: 'wt3' },
+        wt1: { action: 'Take water from the clearest moving source you can find (stream, spring, or rain). Stay away from still scummy pools, old mines, or livestock areas. Never drink seawater or urine.', q: 'Is the water muddy, cloudy, or full of floating bits?', yes: 'wt2', no: 'wt3' },
+        wt2: { action: 'Let the dirt settle for 15 to 30 minutes, then slowly pour the water through a clean cloth, coffee filter, or paper towel before cleaning it.', next: 'wt3' },
         wt3: { q: 'Can you boil the water?', yes: 'wt4', no: 'wt5' },
-        wt4: { action: 'Bring to a rolling boil for at least 1 full minute (or 3 full minutes above 5,000 to 6,500 ft / 1,500 to 2,000 m). Cool naturally and store in a covered clean container. Boiling is the most reliable method against bacteria, viruses, and parasites.', tut: ['water_boil'] },
-        wt5: { action: 'Disinfect with plain unscented liquid bleach (5% to 9% sodium hypochlorite) ONLY: 8 drops (1/8 tsp) per gallon of clear water, or 16 drops (1/4 tsp) if cloudy, colored, or very cold. Stir and wait 30 minutes. (Disclaimer: Chemical bleach is less effective than boiling against Cryptosporidium parasites and does not remove chemical or heavy-metal pollution.)', tut: ['water_bleach'] }
+        wt4: { action: 'Boil hard for at least 1 full minute (or 3 full minutes above 5,000 to 6,500 ft / 1,500 to 2,000 m). Let it cool and store in a clean closed container. Boiling kills germs, viruses, and parasites better than any other field method.', tut: ['water_boil'] },
+        wt5: { action: 'Add ONLY plain, unscented liquid bleach (labeled 5% to 9% sodium hypochlorite): 8 drops (1/8 tsp) per gallon of clear water, or 16 drops (1/4 tsp) if cloudy, colored, or very cold. Stir and wait 30 minutes. (Disclaimer: Bleach does not kill every tough parasite (like Cryptosporidium) as well as boiling, and it does not remove fuel, chemicals, or heavy metals.)', tut: ['water_bleach'] }
       }
     },
     navigation: {
@@ -1228,11 +1228,11 @@
       source: 'U.S. Forest Service (USFS); National Park Service (NPS)',
       start: 'nv1',
       nodes: {
-        nv1: { action: 'Use STOP immediately. Do NOT keep walking blindly or guess shortcuts—wandering expands the search area and drains your strength.', q: 'Do you know for certain how to walk back to the last trail or landmark you saw?', yes: 'nv2', no: 'nv3', tut: ['stop_plan'] },
-        nv2: { action: 'Mark your current spot first (stick arrow or bright ribbon) and retrace your known path slowly in daylight. If the trail still looks wrong after 15 minutes, stop and stay put.' },
-        nv3: { q: 'Do you have cell service right now?', yes: 'nv4', no: 'nv5' },
-        nv4: { action: 'Call 911 or local SAR once with your exact trailhead, time started, GPS coordinates (if shown), water left, and injuries. Then switch phone to Airplane Mode or Low Power Mode to save battery for ping/callback.' },
-        nv5: { action: 'Stay put in a safe, visible spot near water if available. Prepare shelter before dark and set up active signals (whistle, mirror, ground-to-air symbols). Search teams look along your last planned route first.', tut: ['signal_mirror', 'ground_air'] }
+        nv1: { action: 'Stop moving right away and use STOP. Do NOT guess shortcuts or keep walking—moving further makes it much harder for rescuers to find you and drains your energy.', q: 'Do you know for sure how to walk back to the last trail or landmark you saw?', yes: 'nv2', no: 'nv3', tut: ['stop_plan'] },
+        nv2: { action: 'Mark your current spot first (stick arrow or bright ribbon) and walk slowly back along the path you know in daylight. If it still looks wrong after 15 minutes, stop and stay put.' },
+        nv3: { q: 'Do you have phone service right now?', yes: 'nv4', no: 'nv5' },
+        nv4: { action: 'Call 911 or local search and rescue once. Tell them where you started, when you left, your map/GPS numbers (if shown), water left, and any injuries. Then turn on Airplane Mode or Low Power Mode to save your battery.' },
+        nv5: { action: 'Stay put in a safe, open spot near water if available. Build shelter before dark and set up signals (whistle, mirror, large ground shapes). Rescuers check your planned route first.', tut: ['signal_mirror', 'ground_air'] }
       }
     },
     signaling: {
@@ -1240,9 +1240,9 @@
       source: 'U.S. Army FM 3-05.70; USFS; NPS',
       start: 'sg1',
       nodes: {
-        sg1: { action: 'Universal distress rule: repeat ANY signal THREE times (3 whistle blasts, 3 mirror flashes, 3 fires in a triangle or line). Pause, listen for an answer, and repeat.', q: 'Is it daytime with clear sky or open terrain?', yes: 'sg2', no: 'sg3' },
-        sg2: { action: 'Active daytime signaling: sweep aircraft/ridgelines with a signal mirror (sets of 3 flashes) and lay out 10 to 20 ft high-contrast ground symbols (X = urgent distress, V = help needed, I = medical). Add green boughs to a safe signal fire for thick smoke. (Disclaimer: Never leave a signal fire unattended or start one in dry wildfire terrain.)', tut: ['signal_mirror', 'ground_air'] },
-        sg3: { action: 'Night or heavy forest signaling: use SOS Tone above or blow a whistle in 3 sharp blasts (sound travels far farther than shouting). Flash SOS (... --- ...) with a headlamp/flashlight or the SOS Flash button above toward ridges or aircraft. Stay visible in an opening if safe.' }
+        sg1: { action: 'The worldwide call for help is THREE of anything (3 whistle blasts, 3 mirror flashes, or 3 fires in a row or triangle). Pause, listen for a reply, then repeat.', q: 'Is it daytime with sun or open sky?', yes: 'sg2', no: 'sg3' },
+        sg2: { action: 'Sweep planes or far ridges with a signal mirror (3 flashes at a time). Lay out 10 to 20 ft bright shapes on open ground (X = urgent emergency, V = need help, I = medical help). Put fresh green leaves or branches on a safe fire to make thick smoke. (Disclaimer: Never leave a signal fire alone or light one in dry wildfire terrain.)', tut: ['signal_mirror', 'ground_air'] },
+        sg3: { action: 'At night or in thick trees: tap SOS Tone above or blow a whistle in 3 sharp blasts (a whistle carries far farther than yelling). Flash SOS (... --- ...) with a flashlight or the SOS Flash button above toward planes or open ridges.' }
       }
     },
     foraging: {
@@ -1250,11 +1250,11 @@
       source: 'U.S. Army Survival Manual FM 3-05.70',
       start: 'fg1',
       nodes: {
-        fg1: { action: 'Humans can survive roughly 3 weeks without food. Never spend precious calories or water eating risky plants during a short 1 to 3 day emergency.', q: 'Are you looking at wild mushrooms or fungi?', yes: 'fg2', no: 'fg3', danger: true },
-        fg2: { action: 'DO NOT EAT wild mushrooms unless you have expert mycological certainty. Deadly species can kill in tiny amounts, and field edibility tests DO NOT detect mushroom toxins.', danger: true },
-        fg3: { q: 'Can you 100% positively identify the plant and know the edible part?', yes: 'fg4', no: 'fg5' },
-        fg4: { action: 'Harvest sparingly away from roads/pesticides. Eat only the known safe part, prepared properly (cooking reduces many plant irritants and parasites).' },
-        fg5: { action: 'Treat unknown plants as unsafe. Avoid milky sap, umbrella-shaped flowers (hemlock family), shiny/waxy leaves, spines, white/yellow berries, and almond smells. Only in true prolonged starvation, follow the 24-hour Universal Edibility Test strictly one plant part at a time. (Disclaimer: Accidental plant poisoning causes vomiting, dehydration, organ failure, or death; test only as an absolute last resort.)', tut: ['edibility_test'] }
+        fg1: { action: 'A healthy person can last about 3 weeks without food. Do not risk getting sick from unknown plants during a short 1 to 3 day emergency.', q: 'Are you looking at wild mushrooms?', yes: 'fg2', no: 'fg3', danger: true },
+        fg2: { action: 'DO NOT EAT wild mushrooms unless you know them with expert certainty. Some deadly mushrooms look identical to safe ones, and field tests do NOT catch mushroom poisons.', danger: true },
+        fg3: { q: 'Do you know this exact plant for sure AND which part is safe to eat?', yes: 'fg4', no: 'fg5' },
+        fg4: { action: 'Pick only away from roads and weed sprays. Eat only the known safe part, and cook it when possible to remove mild irritants and germs.' },
+        fg5: { action: 'Treat unknown plants as UNSAFE. Stay away from milky sap, umbrella-shaped flower clusters (like poison hemlock), shiny/waxy leaves, spines, white or yellow berries, and almond smells. Only in long-term starvation, follow the 24-hour Emergency Plant Test one part at a time. (Disclaimer: Poisonous plants can cause vomiting, severe water loss, organ damage, or death; test only as a last resort.)', tut: ['edibility_test'] }
       }
     },
     wildlife: {
@@ -1262,15 +1262,15 @@
       source: 'NPS; U.S. Forest Service (USFS)',
       start: 'wl1',
       nodes: {
-        wl1: { action: 'Keep at least 100 yards (300 ft) from bears and large predators, and 25 yards (75 ft) from moose, elk, and deer. NEVER run from predators.', q: 'Is it a bear encounter?', yes: 'wl2', no: 'wl5', danger: true },
-        wl2: { q: 'Is it a Black Bear (no shoulder hump, taller ears) or a Grizzly/Brown Bear (shoulder hump, dished face)?', yes: 'wl3', no: 'wl4', danger: true },
-        wl3: { action: 'BLACK BEAR: Stand tall, look large, speak firmly, have bear spray ready, and back away slowly—never run. If it makes contact or attacks, FIGHT BACK hard targeting the muzzle, face, and eyes. Do NOT play dead.', danger: true },
-        wl4: { action: 'GRIZZLY / BROWN BEAR: Stay calm, avoid direct eye contact, speak in a low steady voice, ready bear spray, and back away slowly. If it attacks defensively, PLAY DEAD (lie flat on stomach, hands laced behind neck, elbows/legs spread wide). Stay still until completely gone. (Disclaimer: If a grizzly attacks at night or stalks you like prey, fight back aggressively.)', danger: true },
+        wl1: { action: 'Stay at least 100 yards (300 ft) from bears and large hunters, and 25 yards (75 ft) from moose, elk, and deer. NEVER run from a bear or mountain lion.', q: 'Is this a bear?', yes: 'wl2', no: 'wl5', danger: true },
+        wl2: { q: 'Is it a Black Bear (flat back with NO shoulder hump, taller pointed ears)?', yes: 'wl3', no: 'wl4', danger: true },
+        wl3: { action: 'BLACK BEAR: Stand tall, look big, talk in a loud firm voice, hold bear spray ready, and back away slowly—never run. If it touches or attacks you, FIGHT BACK hard and hit its nose, face, and eyes. Do NOT play dead.', danger: true },
+        wl4: { action: 'GRIZZLY / BROWN BEAR (big shoulder hump, rounder face): Stay calm, do NOT stare into its eyes, speak in a low calm voice, hold bear spray ready, and back away slowly. If it attacks defensively, PLAY DEAD (lie flat on your stomach, clasp hands behind your neck, spread elbows and legs wide so it cannot flip you). Wait until it is completely gone before moving. (Disclaimer: If a grizzly stalks you like prey or attacks at night, fight back hard.)', danger: true },
         wl5: { q: 'Is it a mountain lion / cougar?', yes: 'wl6', no: 'wl7', danger: true },
-        wl6: { action: 'MOUNTAIN LION: Do NOT run and do NOT crouch. Maintain eye contact, raise arms/open jacket to look huge, shout firmly, throw rocks/sticks if it approaches, and back away slowly. If attacked, FIGHT BACK fiercely targeting eyes and face.', danger: true },
-        wl7: { q: 'Is it a moose or large charging ungulate?', yes: 'wl8', no: 'wl9' },
-        wl8: { action: 'MOOSE: Watch for flattened ears, lowered head, or raised neck hair. Back away calmly. If a moose charges, RUN and put a solid thick tree or boulder between you to break line of sight. If knocked down, curl into a ball and protect your head.', danger: true },
-        wl9: { action: 'RATTLESNAKE / VENOMOUS SNAKE: Stop immediately, step back at least 6 feet, and give the snake an escape path. Never try to catch, kill, or move it. If bitten, switch to the Triage & Trauma Flow Map -> Snakebites protocol right away.' }
+        wl6: { action: 'MOUNTAIN LION: Do NOT run and do NOT bend down. Keep looking at it, raise your arms or open your jacket to look huge, shout firmly, throw rocks or sticks if it comes closer, and back away slowly. If it attacks, FIGHT BACK hard targeting its eyes and face.', danger: true },
+        wl7: { q: 'Is it a moose or large antlered animal (like an elk or deer)?', yes: 'wl8', no: 'wl9' },
+        wl8: { action: 'MOOSE / ELK: Watch for pinned-back ears, lowered head, or raised neck hair. Back away calmly. If it charges, RUN and put a thick tree or big rock between you and the animal. If knocked down, curl into a ball and cover your head.', danger: true },
+        wl9: { action: 'RATTLESNAKE / VENOMOUS SNAKE: Stop immediately, step back at least 6 feet, and give the snake room to leave. Never try to catch, hit, or move it. If bitten, switch to the Triage & Trauma Flow Map -> Snakebites steps right away.' }
       }
     },
     ice_water: {
@@ -1279,10 +1279,10 @@
       start: 'iw1',
       nodes: {
         iw1: { q: 'Did someone just fall through ice into freezing water?', yes: 'iw2', no: 'iw3', danger: true },
-        iw2: { action: 'Follow 1-10-1: spend the first 1 minute controlling breathing (keep face above water). You have ~10 minutes of muscle control to self-rescue: turn back toward where you walked from, kick legs horizontally, pull forearms onto the ice edge, and ROLL/CRAWL flat away—do NOT stand up. If rescuing another, do not walk to the edge; reach or throw a rope/branch while lying flat.', danger: true, tut: ['ice_rescue'] },
-        iw3: { q: 'Are you looking at a flooded road, low-water bridge, or fast swollen river?', yes: 'iw4', no: 'iw5', danger: true },
-        iw4: { action: 'TURN AROUND, DON\'T DROWN. Just 6 inches of moving water can knock an adult down or stall a car; 12 inches floats a small car; 18 to 24 inches sweeps away SUVs and trucks. Never drive or wade across unknown floodwater.', danger: true },
-        iw5: { action: 'No ice is 100% safe ice. Currents, springs, and warm spells thin ice invisibly. Check with local rangers or authorities before stepping on frozen lakes or rivers, and never cross alone.' }
+        iw2: { action: 'Remember 1-10-1: use the first 1 minute to calm your breathing (keep your face above water). You have about 10 minutes before hands lose strength: turn back toward where you walked from, kick legs hard until flat on the surface, pull your elbows onto the ice edge, and ROLL or CRAWL flat away—do NOT stand up. If helping someone else, stay flat and reach or throw a rope or branch.', danger: true, tut: ['ice_rescue'] },
+        iw3: { q: 'Are you facing a flooded road, covered bridge, or fast-moving river?', yes: 'iw4', no: 'iw5', danger: true },
+        iw4: { action: 'TURN AROUND, DO NOT CROSS. Just 6 inches of fast water can knock an adult down or stall a car; 12 inches floats a small car; 18 to 24 inches sweeps away SUVs and trucks. Never drive or walk through moving floodwater.', danger: true },
+        iw5: { action: 'No ice is 100% safe. Moving water, springs, and warm weather thin ice from below where you cannot see it. Check with local rangers or officials before stepping on frozen lakes or rivers, and never walk on ice alone.' }
       }
     },
     weather_storm: {
@@ -1290,11 +1290,11 @@
       source: 'Ready.gov; FEMA; National Weather Service (NWS)',
       start: 'ws1',
       nodes: {
-        ws1: { q: 'Is there a Tornado Warning, rotating funnel, or loud roaring wind?', yes: 'ws2', no: 'ws3', danger: true },
-        ws2: { action: 'Go IMMEDIATELY to a basement, storm cellar, or lowest interior windowless room/hallway under sturdy framing. Cover your head and neck. Leave mobile homes before arrival if sturdy shelter is nearby; never take shelter under highway overpasses.', danger: true },
+        ws1: { q: 'Is there a Tornado Warning, spinning funnel cloud, or loud roaring wind?', yes: 'ws2', no: 'ws3', danger: true },
+        ws2: { action: 'Go RIGHT AWAY to a basement, storm cellar, or the lowest windowless inside room or hallway. Cover your head and neck. Leave mobile homes before the storm hits if a sturdy building is nearby. Never hide under a highway bridge.', danger: true },
         ws3: { q: 'Can you hear thunder or see lightning?', yes: 'ws4', no: 'ws5' },
-        ws4: { action: 'When thunder roars, go indoors. Shelter in a fully enclosed wired building or hard-topped metal vehicle for at least 30 minutes after the last thunder clap. Avoid open fields, hilltops, tall isolated trees, metal fences, and water.' },
-        ws5: { action: 'Severe thunderstorm / high wind: move inside away from windows and glass doors, keep a battery/crank weather radio ready, and watch for fallen power lines (assume every downed line is live).' }
+        ws4: { action: 'When thunder roars, go indoors. Stay inside a fully enclosed building or a hard-topped metal car until 30 minutes after the last thunder clap. Stay out of open fields, hilltops, tall lone trees, metal fences, and water.' },
+        ws5: { action: 'Severe storm or high wind: stay inside away from windows and glass doors. Keep a battery or hand-crank radio nearby. Treat every fallen power line as live and deadly.' }
       }
     },
     weather_flood: {
@@ -1302,11 +1302,11 @@
       source: 'Ready.gov; FEMA; National Weather Service (NWS)',
       start: 'wf1',
       nodes: {
-        wf1: { q: 'Are you on the coast after a strong earthquake or tsunami warning?', yes: 'wf2', no: 'wf3', danger: true },
-        wf2: { action: 'Move IMMEDIATELY inland or to high ground on foot—do NOT wait to see the ocean pull back or watch waves. Stay away from the coast until officials issue an all-clear (later waves can be larger).', danger: true },
-        wf3: { q: 'Is a hurricane or major flood approaching?', yes: 'wf4', no: 'wf5' },
-        wf4: { action: 'Follow mandatory evacuation orders immediately. If sheltering in place for wind, stay in an interior windowless room away from storm surge zones. Never wade, swim, or drive through floodwater (Turn Around, Don\'t Drown).' },
-        wf5: { action: 'If water rises inside a building, move to the highest floor—do NOT enter a closed attic without a roof exit where you could be trapped.' }
+        wf1: { q: 'Are you near the ocean after a strong earthquake or tsunami warning?', yes: 'wf2', no: 'wf3', danger: true },
+        wf2: { action: 'Walk or move inland and uphill RIGHT AWAY—do NOT wait to watch the water pull back or see waves. Stay away from the shore until officials say it is safe (later waves can be bigger than the first).', danger: true },
+        wf3: { q: 'Is a hurricane or big flood coming?', yes: 'wf4', no: 'wf5' },
+        wf4: { action: 'Follow official orders to leave the area right away. If staying inside for high wind, pick an inside windowless room away from coastal flood zones. Never walk, swim, or drive through floodwater.', danger: true },
+        wf5: { action: 'If water rises inside a building, go to the highest floor. Do NOT go into a closed attic without a roof exit where rising water can trap you.' }
       }
     },
     weather_quake_fire: {
@@ -1315,8 +1315,8 @@
       start: 'wq1',
       nodes: {
         wq1: { q: 'Is the ground shaking right now (earthquake)?', yes: 'wq2', no: 'wq3', danger: true },
-        wq2: { action: 'DROP, COVER, AND HOLD ON. Drop to hands and knees, cover your head and neck (under a sturdy table if nearby), and hold on until shaking stops. Stay away from glass, windows, and exterior walls. Do not run outside during shaking. (Disclaimer: After the quake, expect aftershocks; if near the coast, immediately move to high ground for tsunami safety.)', danger: true },
-        wq3: { action: 'Wildfire threat: evacuate IMMEDIATELY when ordered—do not wait to gather belongings. Keep windows/doors closed, turn off HVAC intake so smoke stays out, and wear an N95 mask if smoke is thick. If trapped in a car, park in a clear low-brush spot, roll windows up, cover yourself with a wool blanket/coat, stay low, and call 911.', danger: true }
+        wq2: { action: 'DROP, COVER, AND HOLD ON. Drop to your hands and knees, cover your head and neck (crawl under a sturdy table if one is close), and hold on until the shaking stops. Stay away from glass, windows, and outside walls. Do NOT run outside while shaking. (Disclaimer: Smaller aftershocks often follow; if you are near the coast, move straight to high ground for tsunami safety.)', danger: true },
+        wq3: { action: 'Wildfire nearby: leave RIGHT AWAY when ordered—do not stop to pack things. Keep windows and doors shut, turn off air conditioner, heater, and fan vents so smoke stays out, and wear an N95 mask in heavy smoke. If trapped in a car, park in a clear low-grass area, roll windows up, cover up with a wool blanket or heavy coat, stay low, and call 911.', danger: true }
       }
     },
     vehicle: {
@@ -1324,9 +1324,9 @@
       source: 'National Weather Service (NWS); Ready.gov',
       start: 'vh1',
       nodes: {
-        vh1: { q: 'Is your vehicle stranded in a blizzard or extreme winter storm?', yes: 'vh2', no: 'vh3', danger: true },
-        vh2: { action: 'STAY WITH YOUR VEHICLE—do not walk into whiteout cold. Clear the EXHAUST PIPE of snow/mud completely BEFORE running the engine. Run the heater ~10 min/hour with one window cracked slightly for fresh air, tie bright cloth to the antenna/door, run dome light at night when engine runs, and lift the hood once snow stops. (Disclaimer: A snow-blocked tailpipe pumps lethal carbon monoxide into the cabin; avoid heavy shoveling that causes sweat/heart strain.)', danger: true },
-        vh3: { action: 'Stranded in extreme heat: stay near vehicle shade (not inside a locked hot oven without airflow), drink water steadily, put a bright distress sign or open hood up, and stay put so rescuers can find your vehicle. Walk out only if help is safely in clear sight.' }
+        vh1: { q: 'Is your car stuck in a blizzard or severe winter storm?', yes: 'vh2', no: 'vh3', danger: true },
+        vh2: { action: 'STAY WITH YOUR CAR—do not walk into blowing snow where you cannot see. Clear ALL snow and mud off the EXHAUST PIPE before starting the engine. Run the heater about 10 minutes each hour with one window cracked open slightly. Tie bright cloth to the antenna or door, turn the inside light on at night while the engine runs, and lift the hood once snow stops. (Disclaimer: A blocked exhaust pipe fills the car with deadly, invisible carbon monoxide gas; avoid heavy shoveling that causes sweat and heart strain.)', danger: true },
+        vh3: { action: 'Stuck in extreme heat: stay in the shade next to the car (do not sit shut inside a hot car with no airflow). Sip water steadily, pop the hood up or set a bright sign, and stay put so rescuers can find your car. Only walk if help is clearly in sight.' }
       }
     },
     griddown: {
@@ -1334,9 +1334,9 @@
       source: 'CDC; Ready.gov; FEMA',
       start: 'gd1',
       nodes: {
-        gd1: { q: 'Are you using or planning to use a portable gas generator?', yes: 'gd2', no: 'gd3', danger: true },
-        gd2: { action: 'Place portable generators OUTDOORS at least 20 feet (6 m) away from ALL doors, windows, and vents—NEVER in a garage, basement, or porch even with doors open. Use a heavy-duty outdoor cord and verify battery-backed CO detectors work on every floor. (Disclaimer: Carbon monoxide gas is invisible, odorless, and kills within minutes. Never plug a generator straight into a wall outlet without a transfer switch.)', danger: true },
-        gd3: { action: 'Keep refrigerator and freezer doors closed. A fridge holds food safely for ~4 hours, a half-full freezer ~24 hours, and a full freezer ~48 hours. After 4 hours without power, discard perishable fridge foods (meat, dairy, eggs, leftovers). When in doubt, throw it out—do not taste to test.' }
+        gd1: { q: 'Are you using a portable gas generator?', yes: 'gd2', no: 'gd3', danger: true },
+        gd2: { action: 'Keep portable generators OUTDOORS at least 20 feet (6 m) from ALL doors, windows, and vents—NEVER inside a garage, basement, or porch even with doors open. Use a heavy-duty outdoor extension cord and make sure battery-backed carbon monoxide alarms work on every floor. (Disclaimer: Carbon monoxide gas has no smell, cannot be seen, and kills in minutes. Never plug a generator straight into a wall outlet without a proper generator switch installed by an electrician.)', danger: true },
+        gd3: { action: 'Keep fridge and freezer doors shut. A fridge keeps food safe for about 4 hours, a half-full freezer for about 24 hours, and a full freezer for about 48 hours. After 4 hours without power, throw away meat, dairy, eggs, and leftovers from the fridge. When in doubt, throw it out—never taste food to check if it is safe.' }
       }
     },
     hygiene_knots: {
@@ -1344,9 +1344,9 @@
       source: 'Leave No Trace Center for Outdoor Ethics; NPS; U.S. Army FM 3-05.70',
       start: 'hk1',
       nodes: {
-        hk1: { q: 'Do you need human waste / camp sanitation guidelines?', yes: 'hk2', no: 'hk3' },
-        hk2: { action: 'Dig a cathole 6 to 8 inches deep (4 to 6 in in deserts), at least 200 feet (70 steps) from water, trails, camps, and dry washes. Cover completely and disguise. Pack out wet wipes and hygiene products—even biodegradable ones. Always sanitize or wash hands with soap 200+ ft from water.', tut: ['cathole'] },
-        hk3: { action: 'Master the 4 core knots: Bowline (fixed non-slip loop), Clove Hitch (quick post tie), Taut-Line Hitch (adjustable shelter guy line), and Square Knot (light non-critical joins).', tut: ['knots'] }
+        hk1: { q: 'Do you need rules for bathroom waste and camp cleaning?', yes: 'hk2', no: 'hk3' },
+        hk2: { action: 'Dig a waste hole (cathole) 6 to 8 inches deep (4 to 6 in in dry desert soil), at least 200 feet (70 big steps) from water, trails, camps, and dry creek beds. Cover it completely with dirt. Carry out wet wipes and pads in a trash bag—even biodegradable ones. Wash or sanitize hands at least 200 ft away from water.', tut: ['cathole'] },
+        hk3: { action: 'Learn the 4 basic knots: Bowline (loop that will not slip), Clove Hitch (fast tie to a post), Taut-Line Hitch (adjustable tent rope), and Square Knot (ties two same-size ropes for light jobs).', tut: ['knots'] }
       }
     }
   };
