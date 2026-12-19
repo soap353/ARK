@@ -178,14 +178,14 @@
       <button type="button" class="btn ask-scope-pill" data-scope="notes" title="Search only personal notes and documents you manually indexed for AI" onclick="setAskScope('notes',this)">My Notes</button>
       <button type="button" class="btn ask-scope-pill" data-scope="attached" title="Answer using only the image or document attached to this message" onclick="setAskScope('attached',this)">Attachment Only</button>
       <span style="flex:1;"></span>
-      <div class="ai-mode-seg" role="group" aria-label="AI response mode">
-        <button type="button" id="ask-mode-quick" class="active" title="Fast, concise answers with tight local context" onclick="setAskThinkMode(false)">Quick</button>
-        <button type="button" id="ask-mode-thinking" title="Extended step-by-step thinking with deeper local context for higher quality answers" onclick="setAskThinkMode(true)">Thinking</button>
-      </div>
       <label id="ask-topk-wrap" title="topK controls how many matching passages Ark pulls from your local library for the AI to read (1–15). Low (1–4) = faster and laser-focused on the top match; High (8–15) = broader research across more pages, but slower and uses more context memory." style="display:none;align-items:center;gap:4px;padding:1px 7px;border:1px solid var(--color-border);border-radius:var(--border-radius);background:var(--color-bg);color:var(--color-text-secondary);white-space:nowrap;">
         <span>topK</span>
         <input type="number" id="ask-topk" min="1" max="15" value="6" class="tabular" aria-label="topK retrieved passages" style="width:44px;border:none;background:transparent;color:var(--color-text-primary);font-size:12px;font-weight:700;padding:2px 0;text-align:center;" onchange="saveAskTopK(this.value)">
       </label>
+      <div class="ai-mode-seg" role="group" aria-label="AI response mode">
+        <button type="button" id="ask-mode-quick" class="active" title="Fast, concise answers with tight local context" onclick="setAskThinkMode(false)">Quick</button>
+        <button type="button" id="ask-mode-thinking" title="Extended step-by-step thinking with deeper local context for higher quality answers" onclick="setAskThinkMode(true)">Thinking</button>
+      </div>
       <label class="ask-opt-check" title="Forces the AI to answer strictly from files found on Ark—if nothing local matches, it refuses to guess from memory">
         <input type="checkbox" id="ask-sources-only" style="margin:0;">
         <span>Sources Only</span>
