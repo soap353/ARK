@@ -16,7 +16,7 @@
     <button type="submit" class="btn btn-primary search-submit-btn">Search</button>
   </form>
   <div id="home-search-autocorrect" style="display:none;margin-top:0.65rem;font-size:14px;color:var(--color-text-secondary);"></div>
-  <div id="home-search-results" style="display:none;margin-top:0.85rem;display:none;flex-direction:column;gap:0.55rem;"></div>
+  <div id="home-search-results" style="display:none;margin-top:0.85rem;flex-direction:column;gap:0.55rem;"></div>
 </section>
 
 <script>
@@ -158,9 +158,9 @@
     <div style="padding: 1.35rem 1.5rem;">
       <!-- Top-center mode switcher -->
       <div style="display: flex; justify-content: center; margin-bottom: 0.9rem;">
-        <div role="tablist" aria-label="Custom creation type" style="display: inline-flex; padding: 3px; border-radius: 999px; background: var(--color-bg); border: 1px solid var(--color-border); gap: 3px;">
-          <button type="button" id="cam-tab-docker" role="tab" aria-selected="true" class="btn btn-primary" style="min-height: 30px; padding: 0.15rem 0.9rem; font-size: 13px; border-radius: 999px;" onclick="switchCustomModalTab('docker')">Docker Image</button>
-          <button type="button" id="cam-tab-site" role="tab" aria-selected="false" class="btn" style="min-height: 30px; padding: 0.15rem 0.9rem; font-size: 13px; border-radius: 999px; border-color: transparent; background: transparent;" onclick="switchCustomModalTab('site')">Host Website</button>
+        <div role="tablist" aria-label="Custom creation type" style="display: inline-flex; padding: 3px; border-radius: var(--border-radius); background: var(--color-bg); border: 1px solid var(--color-border); gap: 3px;">
+          <button type="button" id="cam-tab-docker" role="tab" aria-selected="true" class="btn btn-primary" style="min-height: 30px; padding: 0.15rem 0.9rem; font-size: 13px; border-radius: var(--border-radius);" onclick="switchCustomModalTab('docker')">Docker Image</button>
+          <button type="button" id="cam-tab-site" role="tab" aria-selected="false" class="btn" style="min-height: 30px; padding: 0.15rem 0.9rem; font-size: 13px; border-radius: var(--border-radius); border-color: transparent; background: transparent;" onclick="switchCustomModalTab('site')">Host Website</button>
         </div>
       </div>
 

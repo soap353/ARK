@@ -147,18 +147,17 @@ function fetchKiwixPage() {
       tbodyEl.innerHTML = items.map(function(item) {
         var langRaw = (item.language || '').split(',').map(function(s) { return s.trim(); }).filter(Boolean);
         var langShort = langRaw.length > 3 ? (langRaw.slice(0, 3).join(', ') + ' +' + (langRaw.length - 3)) : langRaw.join(', ');
-        var badges = '<div style="display:flex;gap:0.25rem;flex-wrap:wrap;max-width:210px;">' +
-          '<span class="badge">' + escHTML(item.category || 'other') + '</span>' +
-          (langShort ? '<span class="badge" title="' + escHTML(item.language) + '">' + escHTML(langShort) + '</span>' : '') +
-          (item.flavour ? '<span class="badge">' + escHTML(item.flavour) + '</span>' : '') +
-          '</div>';
-        var inst = item.installed ? ' <span class="badge badge-success">Installed</span>' : '';
+        var metaParts = [escHTML(item.category || 'other')];
+        if (langShort) metaParts.push('<span title="' + escHTML(item.language) + '">' + escHTML(langShort) + '</span>');
+        if (item.flavour) metaParts.push(escHTML(item.flavour));
+        var badges = '<span class="secondary-text" style="font-size:13px;display:inline-block;max-width:210px;">' + metaParts.join(' &middot; ') + '</span>';
+        var inst = item.installed ? ' <span class="status-dot-label is-running" style="margin-left:0.35rem;">Installed</span>' : '';
         var btnCls = item.installed ? 'btn' : 'btn btn-primary';
         var btnTxt = item.installed ? 'Downloaded' : 'Download ZIM';
         return '<tr>' +
           '<td style="min-width:240px;"><strong>' + escHTML(item.title) + '</strong>' + inst + '<div class="secondary-text" style="font-size:13px;margin-top:2px;">' + escHTML(item.summary) + '</div></td>' +
           '<td>' + badges + '</td>' +
-          '<td class="tabular" style="white-space:nowrap;">' + escHTML(item.size_text) + '</td>' +
+          '<td class="num" style="white-space:nowrap;">' + escHTML(item.size_text) + '</td>' +
           '<td class="secondary-text tabular" style="white-space:nowrap;">' + escHTML(item.updated || '-') + '</td>' +
           '<td><form action="/api/jobs" method="POST" data-dl-label="' + escHTML(item.title) + '" style="margin:0;">' +
             '<input type="hidden" name="type" value="kiwix_zim">' +

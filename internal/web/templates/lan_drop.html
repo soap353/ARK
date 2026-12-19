@@ -84,7 +84,7 @@
     <details id="ld-online-panel" style="margin-bottom:0.9rem;padding:0.55rem 0.8rem;border-radius:8px;background:rgba(42,67,56,0.05);border:1px solid var(--color-border);">
       <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;user-select:none;">
         <span style="display:inline-flex;align-items:center;gap:0.45rem;font-size:13px;font-weight:600;">
-          <span style="width:8px;height:8px;border-radius:50%;background:#16A34A;display:inline-block;"></span>
+          <span style="width:8px;height:8px;border-radius:50%;background:var(--color-success);display:inline-block;"></span>
           <span>Online (<span id="ld-online-count">0</span>)</span>
         </span>
         <span class="secondary-text" style="font-size:12px;">Click to view who's online &amp; filter feed</span>
@@ -95,7 +95,7 @@
           <button type="button" class="btn ld-dev-btn" data-dev="remote" onclick="setLANDropDevice('remote')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;">Remote LAN Only</button>
           {{ range .ConnectedDevices }}
           <button type="button" class="btn ld-dev-btn" data-dev="{{ .Addr }}" data-online="{{ if .Online }}1{{ else }}0{{ end }}" onclick="setLANDropDevice('{{ .Addr }}')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;display:inline-flex;align-items:center;gap:5px;">
-            <span style="width:7px;height:7px;border-radius:50%;background:{{ if .Online }}#16A34A{{ else }}#9CA3AF{{ end }};display:inline-block;"></span>
+            <span style="width:7px;height:7px;border-radius:50%;background:{{ if .Online }}var(--color-success){{ else }}var(--color-text-secondary){{ end }};display:inline-block;"></span>
             <span>{{ .Label }}</span>
             {{ if gt .PostCount 0 }}<span class="secondary-text">({{ .PostCount }})</span>{{ end }}
           </button>
@@ -494,7 +494,7 @@
     var onlineCount = 0;
     (devices || []).forEach(function(d) {
       if (d.online) onlineCount++;
-      var dot = '<span style="width:7px;height:7px;border-radius:50%;background:' + (d.online ? '#16A34A' : '#9CA3AF') + ';display:inline-block;"></span>';
+      var dot = '<span style="width:7px;height:7px;border-radius:50%;background:' + (d.online ? 'var(--color-success)' : 'var(--color-text-secondary)') + ';display:inline-block;"></span>';
       var cnt = d.post_count > 0 ? ' <span class="secondary-text">(' + d.post_count + ')</span>' : '';
       html += mkBtn(d.addr, dot + '<span>' + escHtml(d.label || d.addr) + '</span>' + cnt, !!d.online);
     });

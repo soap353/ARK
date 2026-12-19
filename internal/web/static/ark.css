@@ -71,9 +71,7 @@ html[data-theme="topo"] {
 }
 
 html[data-theme="topo"] body {
-  background-image: linear-gradient(to right, rgba(15, 27, 29, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 27, 29, 0.03) 1px, transparent 1px);
-  background-size: 22px 22px;
+  background-image: none;
 }
 
 html[data-theme="topo"] .sidebar-link {
@@ -117,7 +115,7 @@ html[data-theme="nightwatch"] {
 }
 
 html[data-theme="nightwatch"] body {
-  background-image: radial-gradient(rgba(52, 211, 153, 0.05) 1px, transparent 0);
+  background-image: none;
 }
 
 html[data-theme="nightwatch"] .badge-success {
@@ -258,8 +256,7 @@ html[data-theme="bunker"] {
   --leaf-opacity: 0.105;
 }
 html[data-theme="bunker"] body {
-  background-image: linear-gradient(to bottom, rgba(74, 222, 128, 0.03) 1px, transparent 1px);
-  background-size: 100% 4px;
+  background-image: none;
 }
 html[data-theme="bunker"] .badge-success,
 html[data-theme="bunker"] .badge-accent { background-color: rgba(74, 222, 128, 0.14); border-color: rgba(74, 222, 128, 0.45); color: #4ADE80; }
@@ -341,8 +338,6 @@ html[data-theme="desert"] {
 
 body {
   background-color: var(--color-bg);
-  background-image: radial-gradient(rgba(27, 46, 38, 0.045) 1px, transparent 0);
-  background-size: 24px 24px;
   color: var(--color-text-primary);
   font-family: var(--font-base);
   font-size: var(--font-size-base);
@@ -521,6 +516,30 @@ textarea:focus-visible {
 .status-dot-label.is-running::before {
   background-color: var(--color-success);
   opacity: 1;
+}
+.status-dot-label.is-error {
+  color: var(--color-error);
+}
+.status-dot-label.is-error::before {
+  background-color: var(--color-error);
+  opacity: 1;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-sm {
+  min-height: 34px;
+  padding: 0.25rem 0.7rem;
+  font-size: 13px;
+}
+
+.btn-xs {
+  min-height: 26px;
+  padding: 0.1rem 0.5rem;
+  font-size: 12px;
 }
 
 .sidebar-link.active svg {

@@ -422,9 +422,9 @@
       var sig = (m.snr || m.rssi) ? ('<span class="secondary-text tabular" style="font-size:11px;">' + (m.snr ? ('SNR ' + m.snr.toFixed(1) + ' dB ') : '') + (m.rssi ? ('RSSI ' + m.rssi + ' dBm') : '') + '</span>') : '';
       var statusBadge = '';
       if (isTx) {
-        if (m.status === 'acked') statusBadge = '<span class="badge badge-success" style="font-size:10px;">Delivered</span>';
+        if (m.status === 'acked') statusBadge = '<span class="status-dot-label is-running" style="font-size:11px;">Delivered</span>';
         else if (m.status === 'failed') statusBadge = '<span class="badge badge-error" style="font-size:10px;">Failed</span>' + (window.ARK_IS_LOCAL ? ' <button type="button" class="btn" title="Retransmit this failed message over the radio" style="min-height:22px;padding:0 0.4rem;font-size:11px;" data-retry-body="' + esc(m.body) + '" data-retry-ch="' + esc(m.channel) + '" data-retry-to="' + esc(m.to_id) + '" onclick="meshRetryBtn(this)">Retry</button>' : '');
-        else statusBadge = '<span class="badge" style="font-size:10px;">Sent</span>';
+        else statusBadge = '<span class="status-dot-label" style="font-size:11px;">Sent</span>';
       } else if (m.unread) {
         statusBadge = '<span class="badge badge-accent" style="font-size:10px;">New</span>';
       }

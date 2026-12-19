@@ -325,14 +325,17 @@ function searchKiwixCatalog() {
       }
       statusEl.textContent = 'Showing ' + items.length + (data.total ? ' of ' + data.total : '') + ' entries from library.kiwix.org';
       tbodyEl.innerHTML = items.map(function(item) {
-        var metaBadge = '<span class="badge">' + escapeHTML(item.category || 'other') + '</span> <span class="badge">' + escapeHTML(item.language || '') + '</span>' + (item.flavour ? ' <span class="badge">' + escapeHTML(item.flavour) + '</span>' : '');
+        var metaParts = [escapeHTML(item.category || 'other')];
+        if (item.language) metaParts.push(escapeHTML(item.language));
+        if (item.flavour) metaParts.push(escapeHTML(item.flavour));
+        var metaBadge = '<span class="secondary-text" style="font-size:13px;">' + metaParts.join(' &middot; ') + '</span>';
         var btnLabel = item.installed ? 'Downloaded' : 'Download ZIM';
         var btnClass = item.installed ? 'btn' : 'btn btn-primary';
-        var installedTag = item.installed ? ' <span class="badge badge-success">Installed</span>' : '';
+        var installedTag = item.installed ? ' <span class="status-dot-label is-running" style="margin-left:0.35rem;">Installed</span>' : '';
         return '<tr>' +
           '<td><strong>' + escapeHTML(item.title) + '</strong>' + installedTag + '<div class="secondary-text" style="font-size:13px; margin-top:2px;">' + escapeHTML(item.summary) + '</div></td>' +
           '<td>' + metaBadge + '</td>' +
-          '<td style="white-space:nowrap;">' + escapeHTML(item.size_text) + '</td>' +
+          '<td class="num" style="white-space:nowrap;">' + escapeHTML(item.size_text) + '</td>' +
           '<td class="secondary-text" style="white-space:nowrap;">' + escapeHTML(item.updated || '-') + '</td>' +
           '<td><form action="/api/jobs" method="POST" data-dl-label="' + escapeHTML(item.title) + '" style="margin:0;">' +
             '<input type="hidden" name="type" value="kiwix_zim">' +

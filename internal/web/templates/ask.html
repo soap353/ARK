@@ -360,7 +360,7 @@
         <tr>
           <th>Title</th>
           <th>Type</th>
-          <th>Chunks</th>
+          <th class="num">Chunks</th>
           <th>Source</th>
           <th>Actions</th>
         </tr>
@@ -369,8 +369,8 @@
         {{ range .RAGDocs }}
         <tr>
           <td><strong>{{ .Title }}</strong></td>
-          <td><span class="badge">{{ .SourceType }}</span></td>
-          <td class="tabular">{{ .IndexedPages }}</td>
+          <td class="secondary-text" style="font-size: 13px;">{{ .SourceType }}</td>
+          <td class="num">{{ .IndexedPages }}</td>
           <td class="secondary-text" style="font-size: 13px;">{{ .SourcePath }}</td>
           <td>
             {{ if $.IsLocal }}

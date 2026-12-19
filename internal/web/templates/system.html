@@ -130,9 +130,9 @@
           </td>
           <td>
             {{ if eq .Status "done" }}
-            <span class="badge badge-success">Done</span>
+            <span class="status-dot-label is-running">Done</span>
             {{ else if eq .Status "running" }}
-            <span class="badge badge-accent">Running</span>
+            <span class="status-dot-label is-running">Running</span>
             {{ else if or (eq .Status "failed") (eq .Status "cancelled") }}
             <span class="badge badge-error">{{ .Status }}</span>
             {{ end }}
@@ -240,14 +240,14 @@
           <td><strong>{{ .Name }}</strong> <span class="secondary-text" style="font-size: 13px;">({{ .AppID }})</span></td>
           <td class="secondary-text" style="font-size: 14px;"><code>{{ .Image }}</code></td>
           <td>
-            <span class="badge {{ if eq .Status "running" }}badge-success{{ else }}badge{{ end }}">{{ .Status }}</span>
+            <span class="status-dot-label {{ if eq .Status "running" }}is-running{{ end }}">{{ .Status }}</span>
           </td>
-          <td class="tabular">{{ .CPUText }}</td>
-          <td class="tabular">{{ .MemoryText }}</td>
+          <td class="num">{{ .CPUText }}</td>
+          <td class="num">{{ .MemoryText }}</td>
           <td>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
               {{ if eq .AppID "core" }}
-              <span class="badge badge-accent" style="align-self: center;">Core UI</span>
+              <span class="secondary-text" style="font-size: 13px; align-self: center;">Core UI</span>
               {{ else if eq .Status "running" }}
               <form action="/api/containers/restart" method="POST" style="margin: 0;">
                 <input type="hidden" name="id" value="{{ .AppID }}">
@@ -301,9 +301,9 @@
       <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
         <span class="tabular">{{ .IP }}{{ if .AssignedName }} ({{ .AssignedName }}){{ end }}</span>
         {{ if .IsHostIP }}
-        <span class="badge badge-success" style="font-size: 11px;">Host</span>
+        <span class="status-dot-label is-running">Host</span>
         {{ else if .IsAdmin }}
-        <span class="badge badge-accent" style="font-size: 11px;">Admin</span>
+        <span class="status-dot-label">Admin</span>
         {{ end }}
       </div>
       <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
