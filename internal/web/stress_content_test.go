@@ -567,7 +567,7 @@ func TestStressSevenFeatures(t *testing.T) {
 	}{
 		{"/wiki", []string{"Field Wiki", "Water Tank Log", "Revision History"}},
 		{"/system", []string{"Storage Analyzer", "demo_en_maxi_2026-01.zim"}},
-		{"/maps", []string{"btn-measure", "btn-route", "pin-export-select", "pin-import-file", "map-route-panel"}},
+		{"/maps", []string{"btn-measure", "btn-route", "pin-export-select", "pin-import-file", "map-route-panel", "draggable: true", "Drag to move Start (A)"}},
 	} {
 		r := httptest.NewRequest(http.MethodGet, tc.path, nil)
 		r.RemoteAddr = "127.0.0.1:54321"

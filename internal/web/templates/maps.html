@@ -1585,7 +1585,7 @@
   };
 
   // ---------------- #4 Measure Distance, Bearing & Area Tool ----------------
-  var measureMode = false, measurePts = [], measureMarkers = [];
+  var measureMode = false, measurePts = [], measureMarkers = [], lastMarkerDragEnd = 0;
   function bearingDeg(lat1, lng1, lat2, lng2) {
     var r = Math.PI / 180;
     var y = Math.sin((lng2 - lng1) * r) * Math.cos(lat2 * r);
@@ -1604,10 +1604,8 @@
     }
     return Math.abs(sum * R * R / 2);
   }
-  function updateMeasureLayer() {
+  function updateMeasureGeometry() {
     if (!map) return;
-    measureMarkers.forEach(function(m) { m.remove(); });
-    measureMarkers = [];
     var feats = [];
     if (measurePts.length >= 2) {
       feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: measurePts.map(function(p) { return [p.lng, p.lat]; }) }, properties: {} });
@@ -1625,12 +1623,6 @@
       map.addLayer({ id: 'ark-measure-fill', type: 'fill', source: 'ark-measure-src', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#0284C7', 'fill-opacity': 0.14 } });
       map.addLayer({ id: 'ark-measure-line', type: 'line', source: 'ark-measure-src', paint: { 'line-color': '#0284C7', 'line-width': 2.5, 'line-dasharray': [2, 2] } });
     }
-    measurePts.forEach(function(p, idx) {
-      var el = document.createElement('div');
-      el.style.cssText = 'width:16px;height:16px;border-radius:999px;background:#0284C7;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;';
-      el.textContent = String(idx + 1);
-      measureMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map));
-    });
     var ro = document.getElementById('map-measure-readout');
     if (ro) {
       if (measurePts.length < 2) ro.textContent = measurePts.length === 1 ? 'Click next point to measure...' : 'Click 2+ points to measure';
@@ -1646,6 +1638,34 @@
         ro.textContent = txt;
       }
     }
+  }
+  function updateMeasureLayer() {
+    if (!map) return;
+    updateMeasureGeometry();
+    measureMarkers.forEach(function(m) { m.remove(); });
+    measureMarkers = [];
+    measurePts.forEach(function(p, idx) {
+      var el = document.createElement('div');
+      el.style.cssText = 'width:20px;height:20px;border-radius:999px;background:#0284C7;color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.3);cursor:grab;user-select:none;touch-action:none;';
+      el.textContent = String(idx + 1);
+      el.title = 'Drag to move point ' + (idx + 1);
+      el.addEventListener('click', function(ev) { ev.stopPropagation(); });
+      var mk = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([p.lng, p.lat]).addTo(map);
+      mk.on('dragstart', function() { el.style.cursor = 'grabbing'; });
+      mk.on('drag', function() {
+        var ll = mk.getLngLat();
+        measurePts[idx] = { lat: ll.lat, lng: ll.lng };
+        updateMeasureGeometry();
+      });
+      mk.on('dragend', function() {
+        el.style.cursor = 'grab';
+        lastMarkerDragEnd = Date.now();
+        var ll = mk.getLngLat();
+        measurePts[idx] = { lat: ll.lat, lng: ll.lng };
+        updateMeasureGeometry();
+      });
+      measureMarkers.push(mk);
+    });
   }
   window.toggleMeasureMode = function(force) {
     measureMode = (typeof force === 'boolean') ? force : !measureMode;
@@ -1680,7 +1700,7 @@
     routeMarkers.forEach(function(m) { m.remove(); });
     routeMarkers = [];
     if (map && map.getSource('ark-route-src')) map.getSource('ark-route-src').setData({ type: 'FeatureCollection', features: [] });
-    document.getElementById('route-status').textContent = 'Click map to place Start (A), then End (B).';
+    document.getElementById('route-status').textContent = 'Click map to place Start (A), then End (B). Drag A/B to adjust.';
     document.getElementById('route-summary').style.display = 'none';
     document.getElementById('route-steps').style.display = 'none';
     document.getElementById('route-elev-details').style.display = 'none';
@@ -1694,12 +1714,38 @@
     routeMarkers.forEach(function(m) { m.remove(); });
     routeMarkers = [];
     if (!map) return;
-    [[routeStart, 'A', '#2E6F40'], [routeEnd, 'B', '#B91C1C']].forEach(function(item) {
-      if (!item[0]) return;
+    [
+      { pt: routeStart, which: 'start', label: 'A', color: '#2E6F40', title: 'Drag to move Start (A)' },
+      { pt: routeEnd, which: 'end', label: 'B', color: '#B91C1C', title: 'Drag to move End (B)' }
+    ].forEach(function(item) {
+      if (!item.pt) return;
       var el = document.createElement('div');
-      el.style.cssText = 'width:22px;height:22px;border-radius:999px;background:' + item[2] + ';color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);';
-      el.textContent = item[1];
-      routeMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([item[0].lng, item[0].lat]).addTo(map));
+      el.style.cssText = 'width:22px;height:22px;border-radius:999px;background:' + item.color + ';color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);cursor:grab;user-select:none;touch-action:none;';
+      el.textContent = item.label;
+      el.title = item.title;
+      el.addEventListener('click', function(ev) { ev.stopPropagation(); });
+      var mk = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([item.pt.lng, item.pt.lat]).addTo(map);
+      mk.on('dragstart', function() { el.style.cursor = 'grabbing'; });
+      mk.on('drag', function() {
+        var ll = mk.getLngLat();
+        if (item.which === 'start') routeStart = { lat: ll.lat, lng: ll.lng };
+        else routeEnd = { lat: ll.lat, lng: ll.lng };
+        if (routeStart && routeEnd && map.getSource('ark-route-src')) {
+          map.getSource('ark-route-src').setData({
+            type: 'FeatureCollection',
+            features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[routeStart.lng, routeStart.lat], [routeEnd.lng, routeEnd.lat]] }, properties: {} }]
+          });
+        }
+      });
+      mk.on('dragend', function() {
+        el.style.cursor = 'grab';
+        lastMarkerDragEnd = Date.now();
+        var ll = mk.getLngLat();
+        if (item.which === 'start') routeStart = { lat: ll.lat, lng: ll.lng };
+        else routeEnd = { lat: ll.lat, lng: ll.lng };
+        if (routeStart && routeEnd) recomputeRoute();
+      });
+      routeMarkers.push(mk);
     });
   }
 
@@ -1883,6 +1929,7 @@
 
   if (map) {
     map.on('click', function(e) {
+      if (Date.now() - lastMarkerDragEnd < 200) return;
       if (measureMode) {
         measurePts.push({ lat: e.lngLat.lat, lng: e.lngLat.lng });
         updateMeasureLayer();
