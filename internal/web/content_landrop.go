@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"ark/internal/system"
@@ -376,7 +377,58 @@ func (s *Server) listAllLANClients() []LANClientView {
 	return out
 }
 
+var (
+	lanHostCache   sync.Map // ip -> string (resolved hostname or "")
+	lanHostPending sync.Map // ip -> struct{}
+)
+
+func resolveLANHostnameAsync(ip string, isRemote bool) string {
+	if ip == "" {
+		return ""
+	}
+	if !isRemote {
+		if h, err := os.Hostname(); err == nil && strings.TrimSpace(h) != "" {
+			return strings.TrimSuffix(strings.TrimSpace(h), ".local")
+		}
+		return ""
+	}
+	if v, ok := lanHostCache.Load(ip); ok {
+		return v.(string)
+	}
+	if _, loaded := lanHostPending.LoadOrStore(ip, struct{}{}); !loaded {
+		go func(targetIP string) {
+			defer lanHostPending.Delete(targetIP)
+			ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+			defer cancel()
+			names, err := net.DefaultResolver.LookupAddr(ctx, targetIP)
+			resolved := ""
+			if err == nil && len(names) > 0 {
+				h := strings.TrimSuffix(strings.TrimSpace(names[0]), ".")
+				h = strings.TrimSuffix(h, ".local")
+				if h != "" && h != targetIP {
+					resolved = h
+				}
+			}
+			lanHostCache.Store(targetIP, resolved)
+		}(ip)
+	}
+	return ""
+}
+
 func (s *Server) buildConnectedDevices(posts []LANDropPostView) []LANDropDeviceView {
+	assignedNames := make(map[string]string)
+	if s.db != nil {
+		if rows, err := s.db.Query(`SELECT ip, COALESCE(assigned_name, '') FROM lan_clients WHERE COALESCE(assigned_name, '') != ''`); err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var ip, name string
+				if rows.Scan(&ip, &name) == nil && ip != "" && name != "" {
+					assignedNames[ip] = name
+				}
+			}
+		}
+	}
+
 	byAddr := make(map[string]*LANDropDeviceView)
 	ensure := func(addr string) *LANDropDeviceView {
 		if d, ok := byAddr[addr]; ok {
@@ -387,10 +439,16 @@ func (s *Server) buildConnectedDevices(posts []LANDropPostView) []LANDropDeviceV
 		if !remote {
 			lbl = "Host (" + addr + ")"
 		}
+		chosen := assignedNames[addr]
+		if chosen == "" && !remote {
+			chosen = "Host"
+		}
 		d := &LANDropDeviceView{
-			Addr:     addr,
-			Label:    lbl,
-			IsRemote: remote,
+			Addr:       addr,
+			Label:      lbl,
+			ChosenName: chosen,
+			DeviceName: resolveLANHostnameAsync(addr, remote),
+			IsRemote:   remote,
 		}
 		byAddr[addr] = d
 		return d
@@ -405,6 +463,10 @@ func (s *Server) buildConnectedDevices(posts []LANDropPostView) []LANDropDeviceV
 		d := ensure(rec.Addr)
 		d.Online = now.Sub(rec.LastSeen) <= 5*time.Minute
 		d.LastSeen = rec.LastSeen.Format("15:04:05")
+		d.DeviceKind = rec.Device
+		if d.DeviceName == "" {
+			d.DeviceName = rec.Device
+		}
 		if d.IsRemote && rec.Device != "" {
 			d.Label = rec.Device + " · " + rec.Addr
 		} else if !d.IsRemote {
@@ -420,13 +482,28 @@ func (s *Server) buildConnectedDevices(posts []LANDropPostView) []LANDropDeviceV
 		}
 		d := ensure(addr)
 		d.PostCount++
-		if d.IsRemote && p.Author != "" && p.Author != "Guest" && !strings.Contains(d.Label, p.Author) {
-			d.Label = p.Author + " (" + addr + ")"
+		if p.Author != "" && p.Author != "Guest" {
+			if d.ChosenName == "" || d.ChosenName == "Host" {
+				d.ChosenName = p.Author
+			}
+			if d.IsRemote && !strings.Contains(d.Label, p.Author) {
+				d.Label = p.Author + " (" + addr + ")"
+			}
 		}
 	}
 
 	out := make([]LANDropDeviceView, 0, len(byAddr))
 	for _, d := range byAddr {
+		if d.ChosenName == "" {
+			d.ChosenName = "Guest"
+		}
+		if d.DeviceName == "" {
+			if d.DeviceKind != "" {
+				d.DeviceName = d.DeviceKind
+			} else {
+				d.DeviceName = "Device"
+			}
+		}
 		out = append(out, *d)
 	}
 	sort.Slice(out, func(i, j int) bool {

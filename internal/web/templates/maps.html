@@ -130,7 +130,8 @@
     display: flex;
     flex-direction: column;
     gap: 0.55rem;
-    max-height: 330px;
+    max-height: calc(68vh - 90px);
+    min-height: 240px;
     overflow-y: auto;
     padding-right: 2px;
   }
@@ -158,13 +159,79 @@
     gap: 0.75rem;
   }
   .ark-map-marker {
-    width: 18px;
-    height: 18px;
+    width: 24px;
+    height: 24px;
     border-radius: 50% 50% 50% 0;
     transform: rotate(-45deg);
     border: 2px solid #FDFBF7;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
     cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ark-map-marker svg {
+    transform: rotate(45deg);
+    width: 12px;
+    height: 12px;
+    color: #FFFFFF;
+    pointer-events: none;
+  }
+  .pin-mini-menu {
+    position: absolute;
+    z-index: 16;
+    width: 254px;
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    padding: 0.65rem 0.72rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+    display: none;
+    flex-direction: column;
+    gap: 0.48rem;
+  }
+  .pin-mini-menu.open { display: flex; }
+  .pin-swatch-row, .pin-icon-row {
+    display: flex;
+    align-items: center;
+    gap: 0.32rem;
+    flex-wrap: wrap;
+  }
+  .pin-swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    cursor: pointer;
+    padding: 0;
+  }
+  .pin-swatch.active {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: 1px;
+  }
+  .pin-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 5px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+  .pin-icon-btn.active {
+    border-color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 18%, var(--color-surface));
+    color: var(--color-accent);
+  }
+  .flyto-form {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
   }
   .maplibregl-popup-content {
     font-family: var(--font-base);
@@ -230,8 +297,12 @@
       </div>
 
       <div class="map-toolbar-group">
+        <form id="map-flyto-form" class="flyto-form" onsubmit="return false;">
+          <input type="text" id="map-flyto-input" class="form-control tabular" style="width: 195px; min-height: 36px; padding: 0.25rem 0.55rem; font-size: 13px;" placeholder="Fly to coords (DD, DMS, UTM)" title="Supports Decimal (40.7128, -74.0060), DDM (40° 42.77' N, 74° 0.36' W), DMS (40°42'46&quot;N 74°00'22&quot;W), geo:lat,lng, and UTM (18T 583960 4507523)" aria-label="Fly to coordinates">
+          <button type="submit" id="btn-flyto" class="btn" style="min-height: 36px; padding: 0.25rem 0.65rem; font-size: 13px;">Fly</button>
+        </form>
         <button type="button" id="btn-fit-all" class="btn" style="min-height: 36px; padding: 0.25rem 0.75rem; font-size: 13px;" title="Reset the map view to fit every offline map region currently on this device" {{ if not .MapArchives }}disabled{{ end }}>All Regions</button>
-        <button type="button" id="btn-drop-pin" class="btn btn-primary" style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 13px;" title="Click anywhere on the map to save a labeled marker (water, shelter, medical, cache)">+ Drop Pin</button>
+        <button type="button" id="btn-drop-pin" class="btn btn-primary" style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 13px;" title="Click anywhere on the map to drop and customize a pin">Drop Pin</button>
         <a href="/get-content" class="btn" style="min-height: 36px; padding: 0.25rem 0.75rem; font-size: 13px;">+ Get Maps</a>
       </div>
     </div>
@@ -243,6 +314,21 @@
         <button type="button" onclick="toggleDropPinMode(false)" style="background:rgba(255,255,255,0.18);color:#F5F2EB;border:none;border-radius:4px;padding:2px 8px;cursor:pointer;font-size:12px;">Cancel</button>
       </div>
       <div id="map-coords-pill" class="map-coords-pill">Move cursor or pan map &bull; Zoom 0.0</div>
+
+      <form id="pin-mini-menu" class="pin-mini-menu" aria-label="Save Dropped Pin">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
+          <span id="mini-pin-coords" class="secondary-text tabular" style="font-size:11px;"></span>
+          <button type="button" id="mini-pin-close" aria-label="Close pin menu" style="border:none;background:transparent;color:var(--color-text-secondary);font-size:16px;line-height:1;cursor:pointer;padding:0 2px;">&times;</button>
+        </div>
+        <input type="text" id="mini-pin-title" class="form-control" maxlength="120" placeholder="Pin name..." style="min-height:32px;padding:0.25rem 0.5rem;font-size:13px;" required>
+        <div id="mini-pin-swatches" class="pin-swatch-row" aria-label="Pin color"></div>
+        <div id="mini-pin-icons" class="pin-icon-row" aria-label="Pin icon"></div>
+        <input type="text" id="mini-pin-note" class="form-control" maxlength="400" placeholder="Optional note..." style="min-height:30px;padding:0.2rem 0.5rem;font-size:12px;">
+        <div style="display:flex;gap:0.4rem;">
+          <button type="submit" class="btn btn-primary" style="flex:1;min-height:30px;padding:0.2rem 0.6rem;font-size:12.5px;">Save Pin</button>
+          <button type="button" id="mini-pin-cancel" class="btn" style="min-height:30px;padding:0.2rem 0.6rem;font-size:12.5px;">Cancel</button>
+        </div>
+      </form>
 
       {{ if not .MapArchives }}
       <div class="map-empty-overlay">
@@ -259,46 +345,8 @@
     </div>
   </div>
 
-  <!-- Waypoints & Pins Sidebar -->
+  <!-- Saved Pins Sidebar -->
   <aside class="pins-sidebar">
-    <section class="card" style="margin-bottom: 0;" aria-label="Add Waypoint">
-      <div class="card-header" style="margin-bottom: 0.65rem;">
-        <h2 style="margin: 0; font-size: 17px;">Save Waypoint</h2>
-        <button type="button" onclick="toggleDropPinMode()" class="btn" style="min-height: 30px; padding: 0.15rem 0.6rem; font-size: 12px;" title="Click location on the map to set coordinates">Pick on Map</button>
-      </div>
-      <form id="pin-save-form" action="/api/maps/pins" method="POST" style="display: flex; flex-direction: column; gap: 0.6rem;">
-        <div>
-          <label for="pin_title" class="form-label" style="font-size: 13px;">Location Name</label>
-          <input type="text" id="pin_title" name="title" class="form-control" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="e.g. Base Camp / Spring" required>
-        </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
-          <div>
-            <label for="pin_lat" class="form-label" style="font-size: 13px;">Latitude</label>
-            <input type="number" step="any" id="pin_lat" name="lat" class="form-control tabular" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="40.0731" required>
-          </div>
-          <div>
-            <label for="pin_lng" class="form-label" style="font-size: 13px;">Longitude</label>
-            <input type="number" step="any" id="pin_lng" name="lng" class="form-control tabular" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="-74.7243" required>
-          </div>
-        </div>
-        <div>
-          <label for="pin_cat" class="form-label" style="font-size: 13px;">Category</label>
-          <select id="pin_cat" name="category" class="form-control" style="min-height: 36px; padding: 0.35rem 0.65rem;">
-            <option value="waypoint">Waypoint</option>
-            <option value="water">Water Source</option>
-            <option value="shelter">Shelter</option>
-            <option value="medical">Medical</option>
-            <option value="supply">Supply Cache</option>
-          </select>
-        </div>
-        <div>
-          <label for="pin_note" class="form-label" style="font-size: 13px;">Notes</label>
-          <input type="text" id="pin_note" name="note" class="form-control" style="min-height: 36px; padding: 0.35rem 0.65rem;" placeholder="Access notes, elevation, etc.">
-        </div>
-        <button type="submit" class="btn btn-primary" style="width: 100%; min-height: 38px;">Save Pin</button>
-      </form>
-    </section>
-
     <section class="card" style="margin-bottom: 0;" aria-label="Saved Map Pins">
       <div class="card-header" style="margin-bottom: 0.65rem;">
         <h2 style="margin: 0; font-size: 17px;">Saved Pins (<span id="pins-count">{{ len .MapPins }}</span>)</h2>
@@ -378,6 +426,8 @@
         lat: Number(p.lat !== undefined ? p.lat : p.Lat),
         lng: Number(p.lng !== undefined ? p.lng : p.Lng),
         category: p.category || p.Category || 'waypoint',
+        color: p.color || p.Color || '',
+        icon: p.icon || p.Icon || '',
         note: p.note || p.Note || ''
       };
     });
@@ -399,11 +449,44 @@
     medical: 'Medical',
     supply: 'Supply Cache'
   };
+  var PIN_COLORS = ['#C25E28', '#0284C7', '#2E6F40', '#B91C1C', '#B45309', '#7C3AED', '#475569'];
+  var PIN_ICON_PATHS = {
+    pin: '<circle cx="12" cy="10" r="3.2"/>',
+    water: '<path d="M12 3s6 6.8 6 11a6 6 0 0 1-12 0c0-4.2 6-11 6-11z"/>',
+    shelter: '<path d="M3 19L12 5l9 14H3z"/><path d="M9.5 19v-5h5v5"/>',
+    medical: '<path d="M12 5v14M5 12h14"/>',
+    supply: '<rect x="4" y="7" width="16" height="13" rx="1.5"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    radio: '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4"/>',
+    star: '<polygon points="12 3 14.9 8.8 21 9.7 16.5 14 17.6 20 12 17.1 6.4 20 7.5 14 3 9.7 9.1 8.8"/>',
+    warning: '<path d="M12 4L3 20h18L12 4z"/><line x1="12" y1="10" x2="12" y2="14"/><circle cx="12" cy="17" r="0.8"/>'
+  };
+  var PIN_ICON_KEYS = ['pin', 'water', 'shelter', 'medical', 'supply', 'radio', 'star', 'warning'];
+  var ICON_TO_CAT = { pin: 'waypoint', water: 'water', shelter: 'shelter', medical: 'medical', supply: 'supply', radio: 'waypoint', star: 'waypoint', warning: 'waypoint' };
+
+  function pinColorFor(pin) {
+    return (pin && pin.color) || CATEGORY_COLORS[(pin && pin.category) || 'waypoint'] || '#C25E28';
+  }
+  function pinIconKeyFor(pin) {
+    if (pin && pin.icon && PIN_ICON_PATHS[pin.icon]) return pin.icon;
+    var cat = (pin && pin.category) || '';
+    if (PIN_ICON_PATHS[cat]) return cat;
+    return 'pin';
+  }
+  function pinIconSVG(iconKey, size) {
+    var s = size || 12;
+    var body = PIN_ICON_PATHS[iconKey] || PIN_ICON_PATHS.pin;
+    return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+  }
 
   var map = null;
   var dropPinMode = false;
   var markerInstances = [];
   var draftMarker = null;
+  var draftCoords = null;
+  var draftColor = PIN_COLORS[0];
+  var draftIcon = 'pin';
+  var flyMarker = null;
+  var flyTimer = null;
   var activeArchive = ARCHIVES.find(function(a) { return a.name === SELECTED_NAME; }) || ARCHIVES[0] || null;
 
   function showToast(msg, isErr) {
@@ -662,6 +745,9 @@
     map.on('zoomstart', function() { userMoved = true; });
     map.on('mousemove', function(e) { updateCoordsReadout(e.lngLat); });
     map.on('zoom', function() { updateCoordsReadout(); });
+    map.on('move', function() {
+      if (draftCoords) positionPinMiniMenu();
+    });
     map.on('moveend', function() {
       updateCoordsReadout();
       if (mapLoaded || userMoved) saveCurrentViewport();
@@ -676,20 +762,108 @@
       if (!dropPinMode && !(e.originalEvent && e.originalEvent.shiftKey)) return;
       var lat = Number(e.lngLat.lat.toFixed(6));
       var lng = Number(e.lngLat.lng.toFixed(6));
-      document.getElementById('pin_lat').value = lat;
-      document.getElementById('pin_lng').value = lng;
-      if (draftMarker) draftMarker.remove();
-      draftMarker = new maplibregl.Marker({ color: '#1B2E26' }).setLngLat([lng, lat]).addTo(map);
       toggleDropPinMode(false);
-      var titleInput = document.getElementById('pin_title');
-      if (titleInput) {
-        titleInput.focus();
-        titleInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-      showToast('Coordinates captured (' + lat + ', ' + lng + '). Enter a name and click Save Pin.');
+      openPinMiniMenu(lat, lng);
     });
 
     renderMapMarkers();
+  }
+
+  function updateDraftMarkerVisual() {
+    if (!map || !draftCoords || !window.maplibregl) return;
+    if (draftMarker) draftMarker.remove();
+    var el = document.createElement('div');
+    el.className = 'ark-map-marker';
+    el.style.backgroundColor = draftColor;
+    el.innerHTML = pinIconSVG(draftIcon, 12);
+    draftMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+      .setLngLat([draftCoords.lng, draftCoords.lat])
+      .addTo(map);
+  }
+
+  function positionPinMiniMenu() {
+    var menu = document.getElementById('pin-mini-menu');
+    var wrap = document.getElementById('map-canvas-wrap');
+    if (!menu || !wrap || !map || !draftCoords || !menu.classList.contains('open')) return;
+    var pt = map.project([draftCoords.lng, draftCoords.lat]);
+    var W = wrap.clientWidth, H = wrap.clientHeight;
+    var w = menu.offsetWidth || 254, h = menu.offsetHeight || 220;
+    var pad = 8, gap = 6;
+    // Pin box around bottom-center anchor (24x24 rotated marker ~ 28px tall)
+    var pinL = pt.x - 14, pinR = pt.x + 14, pinT = pt.y - 30, pinB = pt.y;
+    var candidates = [
+      { left: pinR + gap, top: pinT - h - gap }, // 1. Menu bottom-left above pin top-right
+      { left: pinL - w - gap, top: pinT - h - gap }, // 2. Menu bottom-right above pin top-left
+      { left: pinR + gap, top: pinB + gap }, // 3. Menu top-left below pin bottom-right
+      { left: pinL - w - gap, top: pinB + gap } // 4. Menu top-right below pin bottom-left
+    ];
+    var chosen = null;
+    for (var i = 0; i < candidates.length; i++) {
+      var c = candidates[i];
+      if (c.left >= pad && c.left + w <= W - pad && c.top >= pad && c.top + h <= H - pad) {
+        chosen = c;
+        break;
+      }
+    }
+    if (!chosen) {
+      var bestArea = -1;
+      for (var j = 0; j < candidates.length; j++) {
+        var k = candidates[j];
+        var ix = Math.max(0, Math.min(k.left + w, W - pad) - Math.max(k.left, pad));
+        var iy = Math.max(0, Math.min(k.top + h, H - pad) - Math.max(k.top, pad));
+        var area = ix * iy;
+        if (area > bestArea) {
+          bestArea = area;
+          chosen = k;
+        }
+      }
+    }
+    var finalLeft = Math.max(pad, Math.min(chosen.left, Math.max(pad, W - w - pad)));
+    var finalTop = Math.max(pad, Math.min(chosen.top, Math.max(pad, H - h - pad)));
+    menu.style.left = Math.round(finalLeft) + 'px';
+    menu.style.top = Math.round(finalTop) + 'px';
+  }
+
+  function renderMiniSelectors() {
+    var sw = document.getElementById('mini-pin-swatches');
+    var ic = document.getElementById('mini-pin-icons');
+    if (sw) {
+      sw.innerHTML = PIN_COLORS.map(function(col) {
+        return '<button type="button" class="pin-swatch' + (draftColor === col ? ' active' : '') + '" style="background:' + col + ';" data-color="' + col + '" title="' + col + '" aria-label="Color ' + col + '"></button>';
+      }).join('');
+    }
+    if (ic) {
+      ic.innerHTML = PIN_ICON_KEYS.map(function(k) {
+        return '<button type="button" class="pin-icon-btn' + (draftIcon === k ? ' active' : '') + '" data-icon="' + k + '" title="' + k + '" aria-label="Icon ' + k + '">' + pinIconSVG(k, 14) + '</button>';
+      }).join('');
+    }
+  }
+
+  function openPinMiniMenu(lat, lng) {
+    draftCoords = { lat: lat, lng: lng };
+    draftColor = PIN_COLORS[0];
+    draftIcon = 'pin';
+    updateDraftMarkerVisual();
+    var menu = document.getElementById('pin-mini-menu');
+    var coordsEl = document.getElementById('mini-pin-coords');
+    var titleEl = document.getElementById('mini-pin-title');
+    var noteEl = document.getElementById('mini-pin-note');
+    if (coordsEl) coordsEl.textContent = lat.toFixed(5) + ', ' + lng.toFixed(5);
+    if (titleEl) titleEl.value = '';
+    if (noteEl) noteEl.value = '';
+    renderMiniSelectors();
+    if (menu) {
+      menu.classList.add('open');
+      positionPinMiniMenu();
+    }
+    if (titleEl) titleEl.focus();
+  }
+
+  function closePinMiniMenu() {
+    var menu = document.getElementById('pin-mini-menu');
+    if (menu) menu.classList.remove('open');
+    draftCoords = null;
+    if (draftMarker) { draftMarker.remove(); draftMarker = null; }
   }
 
   window.toggleDropPinMode = function(force) {
@@ -699,7 +873,7 @@
     var btn = document.getElementById('btn-drop-pin');
     if (wrap) wrap.classList.toggle('drop-pin-active', dropPinMode);
     if (banner) banner.classList.toggle('visible', dropPinMode);
-    if (btn) btn.textContent = dropPinMode ? 'Cancel Pin' : '+ Drop Pin';
+    if (btn) btn.textContent = dropPinMode ? 'Cancel Pin' : 'Drop Pin';
   };
 
   window.flyToPlace = function(name) {
@@ -739,7 +913,8 @@
       if (isNaN(pin.lat) || isNaN(pin.lng)) return;
       var el = document.createElement('div');
       el.className = 'ark-map-marker';
-      el.style.backgroundColor = CATEGORY_COLORS[pin.category] || '#C25E28';
+      el.style.backgroundColor = pinColorFor(pin);
+      el.innerHTML = pinIconSVG(pinIconKeyFor(pin), 12);
       el.title = pin.title;
 
       var popupHTML =
@@ -881,13 +1056,14 @@
     }
 
     listEl.innerHTML = visible.map(function(p) {
-      var color = CATEGORY_COLORS[p.category] || '#C25E28';
+      var color = pinColorFor(p);
+      var iconKey = pinIconKeyFor(p);
       var label = CATEGORY_LABELS[p.category] || p.category;
       return (
         '<div class="pin-card">' +
           '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.4rem;">' +
             '<div style="display:flex;align-items:center;gap:0.45rem;min-width:0;">' +
-              '<span class="pin-dot" style="background:' + color + ';"></span>' +
+              '<span style="width:20px;height:20px;border-radius:999px;background:' + color + ';color:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">' + pinIconSVG(iconKey, 11) + '</span>' +
               '<strong style="font-size:14px;word-break:break-word;">' + escapeHTML(p.title) + '</strong>' +
             '</div>' +
             '<span class="badge" style="font-size:10px;">' + escapeHTML(label) + '</span>' +
@@ -948,13 +1124,48 @@
     dropBtn.addEventListener('click', function() { toggleDropPinMode(); });
   }
 
-  var pinForm = document.getElementById('pin-save-form');
-  if (pinForm) {
-    pinForm.addEventListener('submit', function(ev) {
+  var swWrap = document.getElementById('mini-pin-swatches');
+  if (swWrap) {
+    swWrap.addEventListener('click', function(e) {
+      var btn = e.target.closest('.pin-swatch');
+      if (!btn) return;
+      draftColor = btn.getAttribute('data-color') || PIN_COLORS[0];
+      renderMiniSelectors();
+      updateDraftMarkerVisual();
+    });
+  }
+  var icWrap = document.getElementById('mini-pin-icons');
+  if (icWrap) {
+    icWrap.addEventListener('click', function(e) {
+      var btn = e.target.closest('.pin-icon-btn');
+      if (!btn) return;
+      draftIcon = btn.getAttribute('data-icon') || 'pin';
+      renderMiniSelectors();
+      updateDraftMarkerVisual();
+    });
+  }
+  var miniClose = document.getElementById('mini-pin-close');
+  if (miniClose) miniClose.addEventListener('click', closePinMiniMenu);
+  var miniCancel = document.getElementById('mini-pin-cancel');
+  if (miniCancel) miniCancel.addEventListener('click', closePinMiniMenu);
+
+  var miniForm = document.getElementById('pin-mini-menu');
+  if (miniForm) {
+    miniForm.addEventListener('submit', function(ev) {
       ev.preventDefault();
-      var fd = new FormData(pinForm);
-      fd.set('format', 'json');
-      var body = new URLSearchParams(fd);
+      if (!draftCoords) return;
+      var titleVal = (document.getElementById('mini-pin-title').value || '').trim();
+      var noteVal = (document.getElementById('mini-pin-note').value || '').trim();
+      if (!titleVal) return;
+      var body = new URLSearchParams();
+      body.set('format', 'json');
+      body.set('title', titleVal);
+      body.set('lat', String(draftCoords.lat));
+      body.set('lng', String(draftCoords.lng));
+      body.set('category', ICON_TO_CAT[draftIcon] || 'waypoint');
+      body.set('color', draftColor);
+      body.set('icon', draftIcon);
+      body.set('note', noteVal);
       fetch('/api/maps/pins', {
         method: 'POST',
         headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -966,13 +1177,133 @@
         PINS = normalizePins(res.pins);
         renderPinsList();
         renderMapMarkers();
-        if (draftMarker) { draftMarker.remove(); draftMarker = null; }
-        var titleSaved = pinForm.querySelector('#pin_title').value;
-        pinForm.querySelector('#pin_title').value = '';
-        pinForm.querySelector('#pin_note').value = '';
-        showToast('Saved waypoint "' + titleSaved + '"');
+        closePinMiniMenu();
+        showToast('Saved pin "' + titleVal + '"');
       })
       .catch(function(err) { showToast(err.message, true); });
+    });
+  }
+
+  function utmToLatLng(zone, band, easting, northing) {
+    if (zone < 1 || zone > 60) return null;
+    var a = 6378137.0, e = 0.0818191908426215, e1sq = 0.00673949674227643;
+    var k0 = 0.9996;
+    var x = easting - 500000.0;
+    var south = (band >= 'C' && band <= 'M') || band === 'S';
+    var y = south ? (northing - 10000000.0) : northing;
+    var M = y / k0;
+    var mu = M / (a * (1 - e * e / 4 - 3 * Math.pow(e, 4) / 64 - 5 * Math.pow(e, 6) / 256));
+    var e1 = (1 - Math.sqrt(1 - e * e)) / (1 + Math.sqrt(1 - e * e));
+    var phi1 = mu + (3 * e1 / 2 - 27 * Math.pow(e1, 3) / 32) * Math.sin(2 * mu) +
+      (21 * e1 * e1 / 16 - 55 * Math.pow(e1, 4) / 32) * Math.sin(4 * mu) +
+      (151 * Math.pow(e1, 3) / 96) * Math.sin(6 * mu) +
+      (1097 * Math.pow(e1, 4) / 512) * Math.sin(8 * mu);
+    var sinPhi1 = Math.sin(phi1), cosPhi1 = Math.cos(phi1), tanPhi1 = Math.tan(phi1);
+    var N1 = a / Math.sqrt(1 - e * e * sinPhi1 * sinPhi1);
+    var T1 = tanPhi1 * tanPhi1;
+    var C1 = e1sq * cosPhi1 * cosPhi1;
+    var R1 = a * (1 - e * e) / Math.pow(1 - e * e * sinPhi1 * sinPhi1, 1.5);
+    var D = x / (N1 * k0);
+    var latRad = phi1 - (N1 * tanPhi1 / R1) * (D * D / 2 -
+      (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * e1sq) * Math.pow(D, 4) / 24 +
+      (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * e1sq - 3 * C1 * C1) * Math.pow(D, 6) / 720);
+    var lonOrigin = (zone - 1) * 6 - 180 + 3;
+    var lngRad = (D - (1 + 2 * T1 + C1) * Math.pow(D, 3) / 6 +
+      (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * e1sq + 24 * T1 * T1) * Math.pow(D, 5) / 120) / cosPhi1;
+    var lat = latRad * 180 / Math.PI;
+    var lng = lonOrigin + lngRad * 180 / Math.PI;
+    if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+    return { lat: lat, lng: lng };
+  }
+
+  function parseOneCoordPart(part) {
+    var s = part.trim();
+    if (!s) return null;
+    var hemiMatch = s.match(/([NSEW])/i);
+    var hemi = hemiMatch ? hemiMatch[1].toUpperCase() : '';
+    s = s.replace(/[NSEW]/ig, ' ').replace(/[°º]/g, ' ').replace(/[′’']/g, ' ').replace(/[″”"]/g, ' ').trim();
+    var nums = s.split(/[\s]+/).filter(Boolean).map(Number);
+    if (nums.length === 0 || nums.length > 3 || nums.some(isNaN)) return null;
+    var sign = nums[0] < 0 ? -1 : 1;
+    var deg = Math.abs(nums[0]);
+    var min = nums.length >= 2 ? Math.abs(nums[1]) : 0;
+    var sec = nums.length === 3 ? Math.abs(nums[2]) : 0;
+    if (min >= 60 || sec >= 60) return null;
+    var val = sign * (deg + min / 60 + sec / 3600);
+    if (hemi === 'S' || hemi === 'W') val = -Math.abs(val);
+    if (hemi === 'N' || hemi === 'E') val = Math.abs(val);
+    return { val: val, hemi: hemi };
+  }
+
+  function parseCoordinates(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return null;
+    // geo:lat,lng or @lat,lng[,zoom]
+    var uri = s.match(/^(?:geo:|@)\s*([-+]?\d+(?:\.\d+)?)\s*[,\s]\s*([-+]?\d+(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?)z?)?/i);
+    if (uri) {
+      var uLat = parseFloat(uri[1]), uLng = parseFloat(uri[2]);
+      if (uLat >= -90 && uLat <= 90 && uLng >= -180 && uLng <= 180) {
+        return { lat: uLat, lng: uLng, zoom: uri[3] ? parseFloat(uri[3]) : null };
+      }
+    }
+    // UTM: e.g. "18T 583960 4507523" or "18N 583960E 4507523N"
+    var utm = s.match(/^(\d{1,2})\s*([C-HJ-NP-X])\s+(\d+(?:\.\d+)?)E?\s+(\d+(?:\.\d+)?)N?$/i);
+    if (utm) {
+      return utmToLatLng(parseInt(utm[1], 10), utm[2].toUpperCase(), parseFloat(utm[3]), parseFloat(utm[4]));
+    }
+    // Two parts separated by comma or slash
+    var halves = s.split(/\s*[,/]\s*/);
+    if (halves.length === 2) {
+      var a = parseOneCoordPart(halves[0]), b = parseOneCoordPart(halves[1]);
+      if (a && b) {
+        var lat = a.val, lng = b.val;
+        if ((a.hemi === 'E' || a.hemi === 'W') && (b.hemi === 'N' || b.hemi === 'S')) {
+          lat = b.val; lng = a.val;
+        }
+        if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat: lat, lng: lng };
+      }
+    }
+    // Space-separated pair with hemispheres or plain decimal pair
+    var hemiSplit = s.match(/^(.+?[NS])\s+(.+?[EW])$/i) || s.match(/^([NS]\s*[^EW]+)\s+([EW]\s*.+)$/i);
+    if (hemiSplit) {
+      var ha = parseOneCoordPart(hemiSplit[1]), hb = parseOneCoordPart(hemiSplit[2]);
+      if (ha && hb && ha.val >= -90 && ha.val <= 90 && hb.val >= -180 && hb.val <= 180) {
+        return { lat: ha.val, lng: hb.val };
+      }
+    }
+    var ddPair = s.match(/^([-+]?\d+(?:\.\d+)?)\s+([-+]?\d+(?:\.\d+)?)$/);
+    if (ddPair) {
+      var pLat = parseFloat(ddPair[1]), pLng = parseFloat(ddPair[2]);
+      if (pLat >= -90 && pLat <= 90 && pLng >= -180 && pLng <= 180) return { lat: pLat, lng: pLng };
+    }
+    return null;
+  }
+
+  var flyForm = document.getElementById('map-flyto-form');
+  if (flyForm) {
+    flyForm.addEventListener('submit', function(ev) {
+      ev.preventDefault();
+      var inp = document.getElementById('map-flyto-input');
+      var parsed = parseCoordinates(inp ? inp.value : '');
+      if (!parsed) {
+        showToast('Could not parse coordinates. Try 40.7128, -74.0060 | 40°42\'46"N 74°00\'22"W | 18T 583960 4507523', true);
+        return;
+      }
+      if (!map) return;
+      map.flyTo({ center: [parsed.lng, parsed.lat], zoom: parsed.zoom || Math.max(map.getZoom(), 13), speed: 1.5 });
+      if (flyMarker) flyMarker.remove();
+      clearTimeout(flyTimer);
+      var fel = document.createElement('div');
+      fel.className = 'ark-map-marker';
+      fel.style.backgroundColor = '#1E7E6C';
+      fel.innerHTML = pinIconSVG('star', 12);
+      flyMarker = new maplibregl.Marker({ element: fel, anchor: 'bottom' })
+        .setLngLat([parsed.lng, parsed.lat])
+        .addTo(map);
+      flyTimer = setTimeout(function() {
+        if (flyMarker) { flyMarker.remove(); flyMarker = null; }
+      }, 8000);
+      showToast('Flew to ' + parsed.lat.toFixed(5) + ', ' + parsed.lng.toFixed(5));
     });
   }
 

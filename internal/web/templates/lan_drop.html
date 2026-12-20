@@ -81,7 +81,7 @@
     </div>
 
     <!-- Unified Collapsible Online Panel (Everyone sees Online; Host also has inline Rename/Ban controls) -->
-    <details id="ld-online-panel" style="margin-bottom:0.9rem;padding:0.55rem 0.8rem;border-radius:8px;background:rgba(42,67,56,0.05);border:1px solid var(--color-border);">
+    <details id="ld-online-panel" class="ld-online-panel" style="margin-bottom:0.9rem;padding:0.55rem 0.8rem;border-radius:8px;border:1px solid var(--color-border);">
       <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;user-select:none;">
         <span style="display:inline-flex;align-items:center;gap:0.45rem;font-size:13px;font-weight:600;">
           <span style="width:8px;height:8px;border-radius:50%;background:var(--color-success);display:inline-block;"></span>
@@ -90,14 +90,22 @@
         <span class="secondary-text" style="font-size:12px;">Click to view who's online &amp; filter feed</span>
       </summary>
       <div style="margin-top:0.65rem;padding-top:0.65rem;border-top:1px solid var(--color-border);">
-        <div id="ld-devices-bar" style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+        <div id="ld-devices-bar" style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.55rem;">
           <button type="button" class="btn btn-primary ld-dev-btn" data-dev="" onclick="setLANDropDevice('')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;">All</button>
           <button type="button" class="btn ld-dev-btn" data-dev="remote" onclick="setLANDropDevice('remote')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;">Remote LAN Only</button>
+        </div>
+        <div id="ld-users-list" style="display:flex;flex-direction:column;gap:0.35rem;">
           {{ range .ConnectedDevices }}
-          <button type="button" class="btn ld-dev-btn" data-dev="{{ .Addr }}" data-online="{{ if .Online }}1{{ else }}0{{ end }}" onclick="setLANDropDevice('{{ .Addr }}')" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;display:inline-flex;align-items:center;gap:5px;">
-            <span style="width:7px;height:7px;border-radius:50%;background:{{ if .Online }}var(--color-success){{ else }}var(--color-text-secondary){{ end }};display:inline-block;"></span>
-            <span>{{ .Label }}</span>
-            {{ if gt .PostCount 0 }}<span class="secondary-text">({{ .PostCount }})</span>{{ end }}
+          <button type="button" class="btn ld-dev-btn" data-dev="{{ .Addr }}" data-online="{{ if .Online }}1{{ else }}0{{ end }}" onclick="setLANDropDevice('{{ .Addr }}')" style="width:100%;min-height:34px;padding:0.35rem 0.65rem;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;gap:0.6rem;text-align:left;flex-wrap:wrap;">
+            <span style="display:inline-flex;align-items:center;gap:0.45rem;min-width:0;">
+              <span style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:{{ if .Online }}var(--color-success){{ else }}var(--color-text-secondary){{ end }};display:inline-block;"></span>
+              <strong>{{ if .ChosenName }}{{ .ChosenName }}{{ else }}Guest{{ end }}</strong>
+              <span class="secondary-text tabular">{{ .Addr }}</span>
+              {{ if .DeviceName }}<span class="secondary-text">&middot; {{ .DeviceName }}</span>{{ end }}
+            </span>
+            <span class="secondary-text" style="font-size:11.5px;">
+              {{ if .Online }}Active now{{ else }}Seen {{ .LastSeen }}{{ end }}{{ if gt .PostCount 0 }} &middot; {{ .PostCount }} posts{{ end }}
+            </span>
           </button>
           {{ end }}
         </div>
@@ -482,23 +490,36 @@
 
   function renderDevicesBar(devices) {
     var bar = document.getElementById('ld-devices-bar');
-    if (!bar) return;
-    var html = '';
-    var mkBtn = function(dev, labelHtml, isOnline) {
-      var cls = (selectedDevice === dev) ? 'btn btn-primary ld-dev-btn' : 'btn ld-dev-btn';
-      var onlineAttr = isOnline ? ' data-online="1"' : ' data-online="0"';
-      return '<button type="button" class="' + cls + '" data-dev="' + escHtml(dev) + '"' + onlineAttr + ' onclick="setLANDropDevice(this.dataset.dev)" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;display:inline-flex;align-items:center;gap:5px;">' + labelHtml + '</button>';
-    };
-    html += mkBtn('', 'All', false);
-    html += mkBtn('remote', 'Remote LAN Only', false);
+    var list = document.getElementById('ld-users-list');
+    if (bar) {
+      var mkTop = function(dev, text) {
+        var cls = (selectedDevice === dev) ? 'btn btn-primary ld-dev-btn' : 'btn ld-dev-btn';
+        return '<button type="button" class="' + cls + '" data-dev="' + escHtml(dev) + '" onclick="setLANDropDevice(this.dataset.dev)" style="min-height:28px;padding:0.15rem 0.6rem;font-size:12px;">' + text + '</button>';
+      };
+      bar.innerHTML = mkTop('', 'All') + mkTop('remote', 'Remote LAN Only');
+    }
     var onlineCount = 0;
+    var rowsHtml = '';
     (devices || []).forEach(function(d) {
       if (d.online) onlineCount++;
-      var dot = '<span style="width:7px;height:7px;border-radius:50%;background:' + (d.online ? 'var(--color-success)' : 'var(--color-text-secondary)') + ';display:inline-block;"></span>';
-      var cnt = d.post_count > 0 ? ' <span class="secondary-text">(' + d.post_count + ')</span>' : '';
-      html += mkBtn(d.addr, dot + '<span>' + escHtml(d.label || d.addr) + '</span>' + cnt, !!d.online);
+      var cls = (selectedDevice === d.addr) ? 'btn btn-primary ld-dev-btn' : 'btn ld-dev-btn';
+      var dot = '<span style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (d.online ? 'var(--color-success)' : 'var(--color-text-secondary)') + ';display:inline-block;"></span>';
+      var name = d.chosen_name || 'Guest';
+      var devName = d.device_name || d.device_kind || '';
+      var meta = d.online ? 'Active now' : (d.last_seen ? 'Seen ' + d.last_seen : 'Offline');
+      if (d.post_count > 0) meta += ' \u00b7 ' + d.post_count + ' posts';
+      rowsHtml += '<button type="button" class="' + cls + '" data-dev="' + escHtml(d.addr) + '" data-online="' + (d.online ? '1' : '0') + '" onclick="setLANDropDevice(this.dataset.dev)" style="width:100%;min-height:34px;padding:0.35rem 0.65rem;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;gap:0.6rem;text-align:left;flex-wrap:wrap;">' +
+        '<span style="display:inline-flex;align-items:center;gap:0.45rem;min-width:0;">' +
+          dot + '<strong>' + escHtml(name) + '</strong>' +
+          '<span class="secondary-text tabular">' + escHtml(d.addr) + '</span>' +
+          (devName ? '<span class="secondary-text">\u00b7 ' + escHtml(devName) + '</span>' : '') +
+        '</span>' +
+        '<span class="secondary-text" style="font-size:11.5px;">' + escHtml(meta) + '</span>' +
+      '</button>';
     });
-    bar.innerHTML = html;
+    if (list) {
+      list.innerHTML = rowsHtml || '<div class="secondary-text" style="font-size:12.5px;">No active users right now.</div>';
+    }
     var cntEl = document.getElementById('ld-online-count');
     if (cntEl) cntEl.textContent = String(onlineCount);
   }

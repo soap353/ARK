@@ -125,6 +125,8 @@ type MapPinView struct {
 	Lat       float64 `json:"lat"`
 	Lng       float64 `json:"lng"`
 	Category  string  `json:"category"`
+	Color     string  `json:"color"`
+	Icon      string  `json:"icon"`
 	Note      string  `json:"note"`
 	CreatedAt string  `json:"created_at"`
 }
@@ -409,10 +411,37 @@ func (s *Server) ensureMapMarkersTable() {
 			lat REAL NOT NULL,
 			lng REAL NOT NULL,
 			category TEXT NOT NULL DEFAULT 'waypoint',
+			color TEXT NOT NULL DEFAULT '',
+			icon TEXT NOT NULL DEFAULT '',
 			note TEXT NOT NULL DEFAULT '',
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
 	`)
+	_, _ = s.db.Exec(`ALTER TABLE map_markers ADD COLUMN color TEXT NOT NULL DEFAULT ''`)
+	_, _ = s.db.Exec(`ALTER TABLE map_markers ADD COLUMN icon TEXT NOT NULL DEFAULT ''`)
+}
+
+func sanitizePinColor(raw string) string {
+	s := strings.TrimSpace(raw)
+	if len(s) != 7 || s[0] != '#' {
+		return ""
+	}
+	for i := 1; i < 7; i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return ""
+		}
+	}
+	return strings.ToUpper(s)
+}
+
+func sanitizePinIcon(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "pin", "water", "shelter", "medical", "supply", "radio", "star", "warning":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return "pin"
+	}
 }
 
 func (s *Server) listMapPins() []MapPinView {
@@ -420,7 +449,7 @@ func (s *Server) listMapPins() []MapPinView {
 		return nil
 	}
 	s.ensureMapMarkersTable()
-	rows, err := s.db.Query(`SELECT id, title, lat, lng, category, note, COALESCE(created_at, '') FROM map_markers ORDER BY rowid DESC`)
+	rows, err := s.db.Query(`SELECT id, title, lat, lng, category, COALESCE(color, ''), COALESCE(icon, ''), note, COALESCE(created_at, '') FROM map_markers ORDER BY rowid DESC`)
 	if err != nil {
 		return nil
 	}
@@ -428,7 +457,7 @@ func (s *Server) listMapPins() []MapPinView {
 	var pins []MapPinView
 	for rows.Next() {
 		var p MapPinView
-		if err := rows.Scan(&p.ID, &p.Title, &p.Lat, &p.Lng, &p.Category, &p.Note, &p.CreatedAt); err == nil {
+		if err := rows.Scan(&p.ID, &p.Title, &p.Lat, &p.Lng, &p.Category, &p.Color, &p.Icon, &p.Note, &p.CreatedAt); err == nil {
 			pins = append(pins, p)
 		}
 	}
@@ -538,13 +567,16 @@ func (s *Server) handleAPIMapPins(w http.ResponseWriter, r *http.Request) {
 		if len(cat) > 32 {
 			cat = cat[:32]
 		}
+		color := sanitizePinColor(r.FormValue("color"))
+		icon := sanitizePinIcon(r.FormValue("icon"))
 		note := strings.TrimSpace(r.FormValue("note"))
 		if len(note) > 1000 {
 			note = note[:1000]
 		}
 		if s.db != nil {
-			_, _ = s.db.Exec(`INSERT INTO map_markers (id, title, lat, lng, category, note) VALUES (?, ?, ?, ?, ?, ?)`,
-				"pin-"+randomHex(8), title, lat, lng, cat, note)
+			s.ensureMapMarkersTable()
+			_, _ = s.db.Exec(`INSERT INTO map_markers (id, title, lat, lng, category, color, icon, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				"pin-"+randomHex(8), title, lat, lng, cat, color, icon, note)
 		}
 		if wantsJSON {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "pins": s.listMapPins()})

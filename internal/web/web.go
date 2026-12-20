@@ -226,12 +226,15 @@ type DownloadedFileView struct {
 
 // LANDropDeviceView summarizes a connected LAN/local device for /lan-drop.
 type LANDropDeviceView struct {
-	Addr      string `json:"addr"`
-	Label     string `json:"label"`
-	Online    bool   `json:"online"`
-	IsRemote  bool   `json:"is_remote"`
-	PostCount int    `json:"post_count"`
-	LastSeen  string `json:"last_seen,omitempty"`
+	Addr       string `json:"addr"`
+	Label      string `json:"label"`
+	ChosenName string `json:"chosen_name"`
+	DeviceName string `json:"device_name"`
+	DeviceKind string `json:"device_kind"`
+	Online     bool   `json:"online"`
+	IsRemote   bool   `json:"is_remote"`
+	PostCount  int    `json:"post_count"`
+	LastSeen   string `json:"last_seen,omitempty"`
 }
 
 // LANDropPostView represents a message or file drop on /lan-drop.
@@ -618,6 +621,10 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 			}
 			if r.URL.Path == "/a/meshtastic" || r.URL.Path == "/a/meshtastic/" || r.URL.Path == "/a/mesh" || r.URL.Path == "/a/mesh/" {
 				http.Redirect(w, r, "/mesh", http.StatusSeeOther)
+				return
+			}
+			if r.URL.Path == "/a/network" || r.URL.Path == "/a/network/" {
+				http.Redirect(w, r, "/network", http.StatusSeeOther)
 				return
 			}
 			if r.URL.Path == "/a/kiwix" || strings.HasPrefix(r.URL.Path, "/a/kiwix/") {
@@ -1706,6 +1713,11 @@ func (s *Server) fetchApps() ([]AppView, []AppView) {
 			app.ProxyMode = "native"
 			app.OpenURL = "/mesh"
 			installed = append(installed, app)
+		} else if m.ID == "network" {
+			app.Status = "running"
+			app.ProxyMode = "native"
+			app.OpenURL = "/network"
+			installed = append(installed, app)
 		} else if found {
 			app.Status = effectiveStatus
 			if effectiveStatus == "running" || effectiveStatus == "stopped" {
@@ -1806,6 +1818,8 @@ func renderAppIconSVG(appID string) template.HTML {
 		body = `<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>`
 	case "meshtastic":
 		body = `<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/><line x1="12" y1="14" x2="12" y2="22"/>`
+	case "network":
+		body = `<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>`
 	case "ollama":
 		body = `<path d="M12 2a4 4 0 0 1 4 4v1a3 3 0 0 1 2.5 3 3 3 0 0 1-1 5.2V18a2 2 0 0 1-2 2H8.5a2 2 0 0 1-2-2v-2.8A3 3 0 0 1 5.5 10 3 3 0 0 1 8 7V6a4 4 0 0 1 4-4z"/><circle cx="9.5" cy="10.5" r="1"/><circle cx="14.5" cy="10.5" r="1"/>`
 	case "libretranslate":

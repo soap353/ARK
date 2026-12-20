@@ -1,0 +1,13 @@
+version: 1
+id: network
+name: Network Scanner
+category: tools
+description: Scan private LAN devices, inspect open ports, and discover local web services, UPnP, and Bonjour hosts.
+icon: network.svg
+image: native/ark-network
+port: 8080
+proxy: path
+open_url: /network
+healthcheck: /network
+lan: read
+memory_mb: 32

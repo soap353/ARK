@@ -300,3 +300,101 @@ func TestStressKiwixFetchRejectsBadScheme(t *testing.T) {
 		t.Fatalf("expected error for file:// scheme in FetchOPDSFeed")
 	}
 }
+
+func TestStressNetworkAppAndMapPinsAndOnlineUsers(t *testing.T) {
+	srv, _, _ := newContentStressServer(t)
+
+	// 1. Built-in Network Scanner app loads in fetchApps()
+	installed, _ := srv.fetchApps()
+	foundNet := false
+	for _, a := range installed {
+		if a.ID == "network" && a.ProxyMode == "native" && a.OpenURL == "/network" && a.Status == "running" {
+			foundNet = true
+			break
+		}
+	}
+	if !foundNet {
+		t.Fatalf("expected native network app in installed apps, got %+v", installed)
+	}
+
+	// 2. Map pins save & sanitize custom color + icon
+	form := url.Values{
+		"format":   {"json"},
+		"title":    {"Relay Ridge"},
+		"lat":      {"40.7128"},
+		"lng":      {"-74.0060"},
+		"category": {"waypoint"},
+		"color":    {"#7c3aed"},
+		"icon":     {"radio"},
+		"note":     {"Line of sight"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/maps/pins", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	req.RemoteAddr = "127.0.0.1:54321"
+	rec := httptest.NewRecorder()
+	srv.handleAPIMapPins(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save pin status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	pins := srv.listMapPins()
+	if len(pins) != 1 || pins[0].Color != "#7C3AED" || pins[0].Icon != "radio" {
+		t.Fatalf("unexpected saved pin color/icon: %+v", pins)
+	}
+	if sanitizePinColor("javascript:alert(1)") != "" || sanitizePinIcon("bad<script>") != "pin" {
+		t.Fatalf("pin sanitizer failed")
+	}
+
+	// 3. buildConnectedDevices includes ChosenName and DeviceName/DeviceKind
+	srv.lanClients.Store("192.168.1.44", lanClientRecord{
+		Addr:     "192.168.1.44",
+		Device:   "iPhone",
+		LastSeen: time.Now(),
+	})
+	_, _ = srv.db.Exec(`INSERT INTO lan_clients (ip, assigned_name, first_seen, last_seen) VALUES ('192.168.1.44', 'Alex', '2026-12-20 12:00:00', '2026-12-20 12:00:00')`)
+	devs := srv.buildConnectedDevices(nil)
+	foundDev := false
+	for _, d := range devs {
+		if d.Addr == "192.168.1.44" && d.ChosenName == "Alex" && d.DeviceKind == "iPhone" && d.Online {
+			foundDev = true
+			break
+		}
+	}
+	if !foundDev {
+		t.Fatalf("expected online device with ChosenName=Alex and DeviceKind=iPhone, got %+v", devs)
+	}
+
+	// 4. Rendered HTML checks for /, /lan-drop, /maps, and /a/network
+	mux := http.NewServeMux()
+	if err := srv.RegisterRoutes(mux); err != nil {
+		t.Fatalf("RegisterRoutes: %v", err)
+	}
+	for _, tc := range []struct {
+		path string
+		want []string
+		ban  []string
+	}{
+		{"/", []string{"Network Scanner", `href="/network"`}, []string{`href="/network" class="sidebar-link`}},
+		{"/lan-drop", []string{"ld-online-panel", "ld-users-list", "Alex", "192.168.1.44", "iPhone"}, nil},
+		{"/maps", []string{"pin-mini-menu", "map-flyto-form", "map-flyto-input"}, []string{"Save Waypoint", "pin-save-form"}},
+	} {
+		r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		r.RemoteAddr = "127.0.0.1:54321"
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET %s status=%d", tc.path, w.Code)
+		}
+		body := w.Body.String()
+		for _, want := range tc.want {
+			if !strings.Contains(body, want) {
+				t.Errorf("GET %s missing %q", tc.path, want)
+			}
+		}
+		for _, ban := range tc.ban {
+			if strings.Contains(body, ban) {
+				t.Errorf("GET %s unexpectedly contains %q", tc.path, ban)
+			}
+		}
+	}
+}

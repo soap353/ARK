@@ -1505,6 +1505,38 @@ a.ai-ref-badge:hover {
   text-decoration: none;
 }
 
+/* Smooth background opacity lift on all expandable <details> interactables */
+details.card,
+details.remedy-details,
+details.triage-tutorial,
+details.peer-instance-section,
+details.ld-online-panel,
+details#extract-maps-details {
+  transition: background-color 0.22s ease, border-color 0.22s ease;
+}
+details.ld-online-panel {
+  background-color: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
+}
+details.card > summary,
+details > summary {
+  transition: background-color 0.22s ease, border-color 0.22s ease;
+  border-radius: var(--border-radius);
+}
+details.card:not([open]):hover,
+details.card > summary:hover,
+details.ld-online-panel:not([open]):hover,
+details.ld-online-panel > summary:hover,
+details.peer-instance-section:not([open]):hover,
+details.peer-instance-section > summary:hover,
+details.remedy-details:not([open]):hover,
+details.remedy-details > summary:hover {
+  background-color: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+}
+details.card[open] > summary:hover,
+details.ld-online-panel[open] > summary:hover {
+  background-color: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+}
+
 /* Top-center Download Notification Badge */
 #ark-dl-toast-wrap {
   position: fixed;
