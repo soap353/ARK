@@ -1404,8 +1404,8 @@ tr:hover td {
 /* Live Minimal AI Thinking Strip (visible only while thinking) */
 .ai-think-bar {
   margin: 0.2rem 0 0.45rem;
-  border-left: 2px solid var(--color-border);
-  padding: 0.2rem 0 0.2rem 0.65rem;
+  border: none;
+  padding: 0.35rem 0.65rem;
   font-size: 13px;
   color: var(--color-text-secondary);
 }
@@ -1505,36 +1505,49 @@ a.ai-ref-badge:hover {
   text-decoration: none;
 }
 
-/* Smooth background opacity lift on all expandable <details> interactables */
+/* Smooth background opacity lift on all expandable <details> containers only (never on summary text) */
 details.card,
 details.remedy-details,
 details.triage-tutorial,
 details.peer-instance-section,
 details.ld-online-panel,
-details#extract-maps-details {
-  transition: background-color 0.22s ease, border-color 0.22s ease;
-}
-details.ld-online-panel {
+details#extract-maps-details,
+details.ai-think-bar {
+  border: none !important;
+  border-radius: var(--border-radius);
   background-color: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
+  transition: background-color 0.22s ease, opacity 0.22s ease;
+}
+details.card {
+  padding: 1rem 1.15rem;
+  margin-bottom: 0.75rem;
+}
+details#extract-maps-details {
+  padding: 0.85rem 1rem;
+}
+details.peer-instance-section {
+  padding: 0.75rem 0.95rem;
 }
 details.card > summary,
-details > summary {
-  transition: background-color 0.22s ease, border-color 0.22s ease;
-  border-radius: var(--border-radius);
+details > summary,
+details > summary:hover {
+  background: transparent !important;
 }
 details.card:not([open]):hover,
-details.card > summary:hover,
+details.card[open]:has(> summary:hover),
 details.ld-online-panel:not([open]):hover,
-details.ld-online-panel > summary:hover,
+details.ld-online-panel[open]:has(> summary:hover),
 details.peer-instance-section:not([open]):hover,
-details.peer-instance-section > summary:hover,
+details.peer-instance-section[open]:has(> summary:hover),
 details.remedy-details:not([open]):hover,
-details.remedy-details > summary:hover {
-  background-color: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
-}
-details.card[open] > summary:hover,
-details.ld-online-panel[open] > summary:hover {
-  background-color: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+details.remedy-details[open]:has(> summary:hover),
+details.triage-tutorial:not([open]):hover,
+details.triage-tutorial[open]:has(> summary:hover),
+details#extract-maps-details:not([open]):hover,
+details#extract-maps-details[open]:has(> summary:hover),
+details.ai-think-bar:not([open]):hover,
+details.ai-think-bar[open]:has(> summary:hover) {
+  background-color: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
 }
 
 /* Top-center Download Notification Badge */

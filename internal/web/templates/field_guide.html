@@ -1,9 +1,8 @@
 {{ define "content" }}
 <style>
   .remedy-details {
-    border: 1px solid var(--color-border);
+    border: none;
     border-radius: var(--border-radius);
-    background: var(--color-bg);
     padding: 0.5rem 0.75rem;
   }
   .remedy-details > summary {
@@ -95,19 +94,16 @@
     box-decoration-break: clone;
   }
   .triage-tutorial {
-    border: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
+    border: none;
     border-radius: 8px;
-    background: transparent;
     padding: 0.4rem 0.7rem;
     margin: 0.45rem 0 0.75rem;
     font-size: 14px;
-    opacity: 0.8;
-    transition: opacity 0.15s ease;
+    opacity: 0.82;
+    transition: opacity 0.22s ease, background-color 0.22s ease;
   }
   .triage-tutorial:hover, .triage-tutorial[open] {
     opacity: 1;
-    background: var(--color-bg);
-    border-color: var(--color-border);
   }
   .triage-tutorial > summary {
     cursor: pointer;
