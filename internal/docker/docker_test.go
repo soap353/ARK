@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/binary"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,31 +16,27 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/client"
-	"github.com/docker/go-connections/nat"
 )
 
 func TestCalculateCPUPercent(t *testing.T) {
 	// Case 1: zero values / divide by zero guard
-	statsZero := &container.StatsResponse{}
+	statsZero := &containerStatsResponse{}
 	pctZero := calculateCPUPercent(statsZero)
 	if pctZero != 0.0 {
 		t.Errorf("expected 0.0, got %f", pctZero)
 	}
 
 	// Case 2: standard non-zero delta
-	statsNormal := &container.StatsResponse{
-		CPUStats: container.CPUStats{
-			CPUUsage: container.CPUUsage{
+	statsNormal := &containerStatsResponse{
+		CPUStats: cpuStats{
+			CPUUsage: cpuUsage{
 				TotalUsage: 2000000000, // 2s
 			},
 			SystemUsage: 10000000000, // 10s
 			OnlineCPUs:  4,
 		},
-		PreCPUStats: container.CPUStats{
-			CPUUsage: container.CPUUsage{
+		PreCPUStats: cpuStats{
+			CPUUsage: cpuUsage{
 				TotalUsage: 1000000000, // 1s
 			},
 			SystemUsage: 8000000000, // 8s
@@ -70,28 +68,19 @@ func TestGetFreePort(t *testing.T) {
 }
 
 func TestExtractContainerInfo(t *testing.T) {
-	portKey, err := nat.NewPort("tcp", "8080")
-	if err != nil {
-		t.Fatalf("failed to create nat port: %v", err)
-	}
-
-	inspect := &container.InspectResponse{
-		ContainerJSONBase: &container.ContainerJSONBase{
-			ID:   "abcdef1234567890",
-			Name: "/ark-kiwix",
-			State: &container.State{
-				Status: "running",
-			},
+	inspect := &containerInspectResponse{
+		ID:   "abcdef1234567890",
+		Name: "/ark-kiwix",
+		State: &containerState{
+			Status: "running",
 		},
-		Config: &container.Config{
+		Config: &containerConfig{
 			Image: "ghcr.io/kiwix/kiwix-serve:3.7.0",
 		},
-		NetworkSettings: &container.NetworkSettings{
-			NetworkSettingsBase: container.NetworkSettingsBase{
-				Ports: nat.PortMap{
-					portKey: []nat.PortBinding{
-						{HostIP: "127.0.0.1", HostPort: "49152"},
-					},
+		NetworkSettings: &networkSettings{
+			Ports: map[string][]portBinding{
+				"8080/tcp": {
+					{HostIP: "127.0.0.1", HostPort: "49152"},
 				},
 			},
 		},
@@ -160,7 +149,7 @@ func TestStopAllStopsLabeledContainersConcurrently(t *testing.T) {
 	}))
 	defer mockDocker.Close()
 
-	rawCli, err := client.NewClientWithOpts(client.WithHost(mockDocker.URL), client.WithVersion("1.41"))
+	rawCli, err := newRESTClient(mockDocker.URL)
 	if err != nil {
 		t.Fatalf("create mock docker client: %v", err)
 	}
@@ -177,7 +166,7 @@ func TestStopAllStopsLabeledContainersConcurrently(t *testing.T) {
 }
 
 func TestPodmanRuntimeAndBundledExtraction(t *testing.T) {
-	rawCli, err := client.NewClientWithOpts(client.WithHost("tcp://127.0.0.1:1"))
+	rawCli, err := newRESTClient("tcp://127.0.0.1:1")
 	if err != nil {
 		t.Fatalf("create dummy client: %v", err)
 	}
@@ -232,5 +221,111 @@ func TestPodmanRuntimeAndBundledExtraction(t *testing.T) {
 	// Verify embedded images FS includes druglabels Dockerfile
 	if raw, err := os.ReadFile(filepath.Join("..", "..", "images", "druglabels", "Dockerfile")); err != nil || !strings.Contains(string(raw), "FROM golang") {
 		t.Errorf("expected druglabels Dockerfile in images/, got %v", err)
+	}
+}
+
+func makeStdFrame(stream byte, payload string) []byte {
+	var hdr [8]byte
+	hdr[0] = stream
+	binary.BigEndian.PutUint32(hdr[4:8], uint32(len(payload)))
+	return append(hdr[:], payload...)
+}
+
+func TestDemuxStdCopy(t *testing.T) {
+	var stream bytes.Buffer
+	stream.Write(makeStdFrame(1, "hello "))
+	stream.Write(makeStdFrame(2, "warn!\n"))
+	stream.Write(makeStdFrame(1, "world\n"))
+	stream.Write(makeStdFrame(0, "ignored"))
+
+	var outBuf, errBuf bytes.Buffer
+	n, err := demuxStdCopy(&outBuf, &errBuf, &stream)
+	if err != nil {
+		t.Fatalf("demuxStdCopy failed: %v", err)
+	}
+	if outBuf.String() != "hello world\n" {
+		t.Errorf("stdout mismatch: got %q", outBuf.String())
+	}
+	if errBuf.String() != "warn!\n" {
+		t.Errorf("stderr mismatch: got %q", errBuf.String())
+	}
+	if n != int64(len("hello world\n")+len("warn!\n")+len("ignored")) {
+		t.Errorf("unexpected total bytes copied: %d", n)
+	}
+}
+
+func TestSplitImageRefAndNormalizePipe(t *testing.T) {
+	cases := []struct {
+		in, wantFrom, wantTag string
+	}{
+		{"alpine", "alpine", "latest"},
+		{"ghcr.io/kiwix/kiwix-serve:3.7.0", "ghcr.io/kiwix/kiwix-serve", "3.7.0"},
+		{"localhost:5000/myimg", "localhost:5000/myimg", "latest"},
+		{"localhost:5000/myimg:v2", "localhost:5000/myimg", "v2"},
+		{"repo/img@sha256:deadbeef", "repo/img@sha256:deadbeef", ""},
+	}
+	for _, tc := range cases {
+		gotFrom, gotTag := splitImageRef(tc.in)
+		if gotFrom != tc.wantFrom || gotTag != tc.wantTag {
+			t.Errorf("splitImageRef(%q) = (%q, %q), want (%q, %q)", tc.in, gotFrom, gotTag, tc.wantFrom, tc.wantTag)
+		}
+	}
+
+	if got := normalizePipePath("npipe:////./pipe/docker_engine"); got != `\\.\pipe\docker_engine` {
+		t.Errorf("normalizePipePath mismatch: got %q", got)
+	}
+	if got := normalizePipePath("npipe://///./pipe/podman-machine-default"); got != `\\.\pipe\podman-machine-default` {
+		t.Errorf("normalizePipePath mismatch: got %q", got)
+	}
+}
+
+func TestRESTClientLogsAndStats(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1.41/containers/json", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"Id":"abc123","Names":["/ark-test"],"Labels":{"ark.app":"test"},"State":"running"}]`))
+	})
+	mux.HandleFunc("/v1.41/containers/abc123/json", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"Id":"abc123","Name":"/ark-test","Config":{"Image":"alpine","Tty":false},"State":{"Status":"running","Running":true}}`))
+	})
+	mux.HandleFunc("/v1.41/containers/abc123/logs", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(makeStdFrame(1, "line1\n"))
+		_, _ = w.Write(makeStdFrame(2, "err1\n"))
+	})
+	mux.HandleFunc("/v1.41/containers/abc123/stats", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"cpu_stats":{"cpu_usage":{"total_usage":200},"system_cpu_usage":1000,"online_cpus":2},"precpu_stats":{"cpu_usage":{"total_usage":100},"system_cpu_usage":500,"online_cpus":2},"memory_stats":{"usage":1024,"limit":4096},"networks":{"eth0":{"rx_bytes":10,"tx_bytes":20}}}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	rc, err := newRESTClient(srv.URL)
+	if err != nil {
+		t.Fatalf("newRESTClient: %v", err)
+	}
+	defer rc.Close()
+
+	c := &Client{cli: rc}
+	logRC, err := c.Logs(context.Background(), "test", 10)
+	if err != nil {
+		t.Fatalf("Logs: %v", err)
+	}
+	defer logRC.Close()
+	gotLogs, err := io.ReadAll(logRC)
+	if err != nil {
+		t.Fatalf("read logs: %v", err)
+	}
+	if string(gotLogs) != "line1\nerr1\n" {
+		t.Errorf("unexpected logs: %q", string(gotLogs))
+	}
+
+	st, err := c.Stats(context.Background(), "test")
+	if err != nil {
+		t.Fatalf("Stats: %v", err)
+	}
+	if st.CPUPercent != 40.0 || st.MemoryBytes != 1024 || st.MemoryLimit != 4096 || st.MemoryPercent != 25.0 || st.NetworkRxBytes != 10 || st.NetworkTxBytes != 20 {
+		t.Errorf("unexpected stats: %+v", st)
 	}
 }

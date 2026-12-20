@@ -19,6 +19,7 @@
 package web
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -28,12 +29,15 @@ import (
 	"flag"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"log"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -467,12 +471,59 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 		return fmt.Errorf("failed to create static sub-filesystem: %w", err)
 	}
 
-	// Static assets (with graceful empty-protobuf fallback for unbundled map font ranges offline)
+	// Static assets (supports pre-gzipped *.gz assets and empty-protobuf fallback for unbundled map font ranges)
 	staticHandler := http.StripPrefix("/static/", http.FileServer(http.FS(staticFS)))
 	mux.HandleFunc("/static/", func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/static/vendor/maps/fonts/") && strings.HasSuffix(r.URL.Path, ".pbf") {
-			rel := strings.TrimPrefix(r.URL.Path, "/static/")
-			if _, statErr := fs.Stat(staticFS, rel); statErr != nil {
+		rel := strings.TrimPrefix(path.Clean("/"+strings.TrimPrefix(r.URL.Path, "/static/")), "/")
+		if rel != "" {
+			if _, statErr := fs.Stat(staticFS, rel); statErr == nil {
+				staticHandler.ServeHTTP(w, r)
+				return
+			}
+			if gzData, gzErr := fs.ReadFile(staticFS, rel+".gz"); gzErr == nil {
+				ext := strings.ToLower(path.Ext(rel))
+				var ct string
+				switch ext {
+				case ".js":
+					ct = "application/javascript; charset=utf-8"
+				case ".css":
+					ct = "text/css; charset=utf-8"
+				case ".pbf":
+					ct = "application/x-protobuf"
+				case ".woff2":
+					ct = "font/woff2"
+				case ".svg":
+					ct = "image/svg+xml"
+				default:
+					ct = mime.TypeByExtension(ext)
+				}
+				if ct != "" {
+					w.Header().Set("Content-Type", ct)
+				}
+				w.Header().Set("Vary", "Accept-Encoding")
+				w.Header().Set("Cache-Control", "public, max-age=86400")
+				if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+					w.Header().Set("Content-Encoding", "gzip")
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write(gzData)
+					return
+				}
+				gr, err := gzip.NewReader(strings.NewReader(string(gzData)))
+				if err != nil {
+					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+					return
+				}
+				defer gr.Close()
+				plain, err := io.ReadAll(gr)
+				if err != nil {
+					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(plain)
+				return
+			}
+			if strings.HasPrefix(r.URL.Path, "/static/vendor/maps/fonts/") && strings.HasSuffix(r.URL.Path, ".pbf") {
 				w.Header().Set("Content-Type", "application/x-protobuf")
 				w.Header().Set("Cache-Control", "public, max-age=86400")
 				w.WriteHeader(http.StatusOK)

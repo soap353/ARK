@@ -10,7 +10,6 @@ package docker
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -27,14 +26,6 @@ import (
 
 	"ark/images"
 	"ark/internal/apps"
-
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/filters"
-	"github.com/docker/docker/api/types/image"
-	"github.com/docker/docker/api/types/network"
-	"github.com/docker/docker/client"
-	"github.com/docker/docker/pkg/stdcopy"
-	"github.com/docker/go-connections/nat"
 )
 
 const (
@@ -75,10 +66,10 @@ type ContainerStats struct {
 	NetworkTxBytes uint64  `json:"network_tx_bytes"`
 }
 
-// Client wraps the Docker-compatible SDK client (Docker or Podman) with Ark-specific operations.
+// Client wraps a lean Docker Engine REST API client (Docker or Podman) with Ark-specific operations.
 type Client struct {
 	mu      sync.Mutex
-	cli     *client.Client
+	cli     *restClient
 	host    string
 	runtime string
 }
@@ -86,18 +77,15 @@ type Client struct {
 // NewClient initializes a new Docker or Podman client using environment and local socket detection.
 // It supports Docker sockets/named pipes as well as rootless/rootful Podman sockets.
 func NewClient() (*Client, error) {
-	opts := []client.Opt{client.FromEnv, client.WithAPIVersionNegotiation()}
 	host, rt := detectRuntimeSocket()
-	if host != "" && strings.TrimSpace(os.Getenv("DOCKER_HOST")) == "" {
-		opts = append(opts, client.WithHost(host))
-	} else {
-		host = os.Getenv("DOCKER_HOST")
+	if envHost := strings.TrimSpace(os.Getenv("DOCKER_HOST")); envHost != "" {
+		host = envHost
 	}
-	cli, err := client.NewClientWithOpts(opts...)
+	cli, err := newRESTClient(host)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create container client: %w", err)
 	}
-	return &Client{cli: cli, host: host, runtime: rt}, nil
+	return &Client{cli: cli, host: cli.host, runtime: rt}, nil
 }
 
 func detectRuntimeSocket() (host, rt string) {
@@ -174,7 +162,7 @@ func (c *Client) RuntimeName() string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
 	defer cancel()
-	if ver, err := c.cli.ServerVersion(ctx); err == nil {
+	if ver, err := c.cli.serverVersion(ctx); err == nil {
 		if strings.Contains(strings.ToLower(ver.Platform.Name), "podman") {
 			return "Podman"
 		}
@@ -183,7 +171,7 @@ func (c *Client) RuntimeName() string {
 				return "Podman"
 			}
 		}
-		if info, ierr := c.cli.Info(ctx); ierr == nil {
+		if info, ierr := c.cli.info(ctx); ierr == nil {
 			joined := strings.ToLower(info.Name + " " + info.OperatingSystem + " " + info.InitBinary + " " + info.ServerVersion)
 			if strings.Contains(joined, "podman") {
 				return "Podman"
@@ -202,8 +190,7 @@ func (c *Client) Ping(ctx context.Context) error {
 	if c.cli == nil {
 		return errors.New("container client is nil")
 	}
-	_, err := c.cli.Ping(ctx)
-	return err
+	return c.cli.ping(ctx)
 }
 
 // IsAvailable returns true if the container engine responds to ping.
@@ -247,12 +234,12 @@ func (c *Client) reconnectIfNeeded(ctx context.Context) bool {
 		if cd.host == "" || cd.host == c.host {
 			continue
 		}
-		cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation(), client.WithHost(cd.host))
+		cli, err := newRESTClient(cd.host)
 		if err != nil {
 			continue
 		}
 		pCtx, pCancel := context.WithTimeout(ctx, 1200*time.Millisecond)
-		_, perr := cli.Ping(pCtx)
+		perr := cli.ping(pCtx)
 		pCancel()
 		if perr == nil {
 			c.mu.Lock()
@@ -315,7 +302,7 @@ func (c *Client) EnsureDaemonRunning(ctx context.Context) error {
 				_ = os.MkdirAll(filepath.Dir(sock), 0o755)
 				_ = exec.Command("podman", "system", "service", "--time=0", "unix://"+sock).Start()
 				if c.host == "" || !strings.Contains(c.host, "podman") {
-					if cli, cerr := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation(), client.WithHost("unix://"+sock)); cerr == nil {
+					if cli, cerr := newRESTClient("unix://" + sock); cerr == nil {
 						_ = c.cli.Close()
 						c.cli = cli
 						c.host = "unix://" + sock
@@ -365,8 +352,8 @@ func (c *Client) Close() error {
 
 // EnsureNetwork ensures that the dedicated Ark Docker network (ark-net) exists.
 func (c *Client) EnsureNetwork(ctx context.Context) error {
-	nets, err := c.cli.NetworkList(ctx, network.ListOptions{
-		Filters: filters.NewArgs(filters.Arg("name", NetworkName)),
+	nets, err := c.cli.networkList(ctx, map[string][]string{
+		"name": {NetworkName},
 	})
 	if err != nil {
 		return fmt.Errorf("failed to list networks: %w", err)
@@ -378,7 +365,8 @@ func (c *Client) EnsureNetwork(ctx context.Context) error {
 		}
 	}
 
-	_, err = c.cli.NetworkCreate(ctx, NetworkName, network.CreateOptions{
+	err = c.cli.networkCreate(ctx, networkCreateRequest{
+		Name:   NetworkName,
 		Driver: "bridge",
 		Labels: map[string]string{
 			"ark.managed": "true",
@@ -392,14 +380,9 @@ func (c *Client) EnsureNetwork(ctx context.Context) error {
 
 // Pull downloads the specified image from its registry.
 func (c *Client) Pull(ctx context.Context, imageName string) error {
-	reader, err := c.cli.ImagePull(ctx, imageName, image.PullOptions{})
-	if err != nil {
+	if err := c.cli.imagePull(ctx, imageName); err != nil {
 		return fmt.Errorf("failed to pull image %s: %w", imageName, err)
 	}
-	defer reader.Close()
-
-	// Drain output to finish pull
-	_, _ = io.Copy(io.Discard, reader)
 	return nil
 }
 
@@ -417,31 +400,30 @@ func (c *Client) EnsureRunning(ctx context.Context, app *apps.AppManifest, dataD
 	}
 
 	if existing != nil {
-		inspect, err := c.cli.ContainerInspect(ctx, existing.ID)
+		inspect, err := c.cli.containerInspect(ctx, existing.ID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to inspect container %s: %w", existing.ID, err)
 		}
 
-		if inspect.State.Running {
-			return extractContainerInfo(&inspect, app.ID, app.Proxy)
+		if inspect.State != nil && inspect.State.Running {
+			return extractContainerInfo(inspect, app.ID, app.Proxy)
 		}
 
 		// Container exists but stopped: start it
-		if err := c.cli.ContainerStart(ctx, existing.ID, container.StartOptions{}); err != nil {
+		if err := c.cli.containerStart(ctx, existing.ID); err != nil {
 			// If start fails (e.g. port conflict or old image), remove and recreate
-			_ = c.cli.ContainerRemove(ctx, existing.ID, container.RemoveOptions{Force: true})
+			_ = c.cli.containerRemove(ctx, existing.ID, true, false)
 		} else {
-			inspect, err := c.cli.ContainerInspect(ctx, existing.ID)
+			inspect, err := c.cli.containerInspect(ctx, existing.ID)
 			if err != nil {
 				return nil, err
 			}
-			return extractContainerInfo(&inspect, app.ID, app.Proxy)
+			return extractContainerInfo(inspect, app.ID, app.Proxy)
 		}
 	}
 
 	// 2. Ensure image exists locally (build local ark/* images from images/ if not present)
-	_, _, err = c.cli.ImageInspectWithRaw(ctx, app.Image)
-	if err != nil {
+	if err := c.cli.imageInspect(ctx, app.Image); err != nil {
 		if strings.HasPrefix(app.Image, "ark/") {
 			if buildErr := buildLocalArkImage(ctx, app.Image); buildErr != nil {
 				return nil, fmt.Errorf("failed to build local image %s: %w", app.Image, buildErr)
@@ -452,11 +434,11 @@ func (c *Client) EnsureRunning(ctx context.Context, app *apps.AppManifest, dataD
 	}
 
 	// 3. Configure container
-	containerPort := nat.Port(fmt.Sprintf("%d/tcp", app.Port))
-	portBindings := nat.PortMap{}
+	containerPortKey := fmt.Sprintf("%d/tcp", app.Port)
+	portBindings := map[string][]portBinding{}
 
 	if app.HostPort > 0 {
-		portBindings[containerPort] = []nat.PortBinding{
+		portBindings[containerPortKey] = []portBinding{
 			{
 				HostIP:   "0.0.0.0",
 				HostPort: strconv.Itoa(app.HostPort),
@@ -469,7 +451,7 @@ func (c *Client) EnsureRunning(ctx context.Context, app *apps.AppManifest, dataD
 			hostPort = "0"
 		}
 		// App binds directly to host port
-		portBindings[containerPort] = []nat.PortBinding{
+		portBindings[containerPortKey] = []portBinding{
 			{
 				HostIP:   "0.0.0.0",
 				HostPort: hostPort,
@@ -477,7 +459,7 @@ func (c *Client) EnsureRunning(ctx context.Context, app *apps.AppManifest, dataD
 		}
 	} else {
 		// App reverse-proxied via CC; bind to loopback on random port (host port 0)
-		portBindings[containerPort] = []nat.PortBinding{
+		portBindings[containerPortKey] = []portBinding{
 			{
 				HostIP:   "127.0.0.1",
 				HostPort: "0",
@@ -492,42 +474,41 @@ func (c *Client) EnsureRunning(ctx context.Context, app *apps.AppManifest, dataD
 		envList = append(envList, fmt.Sprintf("%s=%s", k, v))
 	}
 
-	containerConfig := &container.Config{
-		Image:        app.Image,
-		Cmd:          app.Command,
-		Env:          envList,
-		ExposedPorts: nat.PortSet{containerPort: struct{}{}},
-		Labels: map[string]string{
-			AppLabelKey: app.ID,
-		},
-	}
-
-	hostConfig := &container.HostConfig{
+	hc := &hostConfig{
 		Binds:        binds,
 		PortBindings: portBindings,
-		RestartPolicy: container.RestartPolicy{
+		RestartPolicy: restartPolicy{
 			Name: "no",
 		},
 	}
 	if c.runtime != "Podman" {
-		hostConfig.ExtraHosts = []string{"host.docker.internal:host-gateway"}
-		hostConfig.LogConfig = container.LogConfig{
+		hc.ExtraHosts = []string{"host.docker.internal:host-gateway"}
+		hc.LogConfig = &logConfig{
 			Type:   "json-file",
 			Config: map[string]string{"max-size": "10m", "max-file": "2"},
 		}
 	}
 	if app.MemoryMB > 0 {
 		limit := int64(app.MemoryMB) * 1024 * 1024
-		hostConfig.Resources.Memory = limit
+		hc.Memory = limit
 		if c.runtime != "Podman" {
-			hostConfig.Resources.MemorySwap = limit // no swap thrash
+			hc.MemorySwap = limit // no swap thrash
 		}
 	}
 
-	var netConfig *network.NetworkingConfig
+	createReq := containerCreateRequest{
+		Image:        app.Image,
+		Cmd:          app.Command,
+		Env:          envList,
+		ExposedPorts: map[string]struct{}{containerPortKey: {}},
+		Labels: map[string]string{
+			AppLabelKey: app.ID,
+		},
+		HostConfig: hc,
+	}
 	if networkReady {
-		netConfig = &network.NetworkingConfig{
-			EndpointsConfig: map[string]*network.EndpointSettings{
+		createReq.NetworkingConfig = &networkingConfig{
+			EndpointsConfig: map[string]struct{}{
 				NetworkName: {},
 			},
 		}
@@ -536,27 +517,28 @@ func (c *Client) EnsureRunning(ctx context.Context, app *apps.AppManifest, dataD
 	containerName := "ark-" + app.ID
 
 	// If container with same name exists, remove it first
-	_ = c.cli.ContainerRemove(ctx, containerName, container.RemoveOptions{Force: true})
+	_ = c.cli.containerRemove(ctx, containerName, true, false)
 
-	created, err := c.cli.ContainerCreate(ctx, containerConfig, hostConfig, netConfig, nil, containerName)
-	if err != nil && netConfig != nil {
+	createdID, err := c.cli.containerCreate(ctx, containerName, createReq)
+	if err != nil && createReq.NetworkingConfig != nil {
 		// Retry without custom network (e.g. minimal rootless Podman slirp4netns setup without netavark bridge)
-		created, err = c.cli.ContainerCreate(ctx, containerConfig, hostConfig, nil, nil, containerName)
+		createReq.NetworkingConfig = nil
+		createdID, err = c.cli.containerCreate(ctx, containerName, createReq)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to create container %s: %w", containerName, err)
 	}
 
-	if err := c.cli.ContainerStart(ctx, created.ID, container.StartOptions{}); err != nil {
-		return nil, fmt.Errorf("failed to start container %s: %w", created.ID, err)
+	if err := c.cli.containerStart(ctx, createdID); err != nil {
+		return nil, fmt.Errorf("failed to start container %s: %w", createdID, err)
 	}
 
-	inspect, err := c.cli.ContainerInspect(ctx, created.ID)
+	inspect, err := c.cli.containerInspect(ctx, createdID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to inspect container %s after start: %w", created.ID, err)
+		return nil, fmt.Errorf("failed to inspect container %s after start: %w", createdID, err)
 	}
 
-	return extractContainerInfo(&inspect, app.ID, app.Proxy)
+	return extractContainerInfo(inspect, app.ID, app.Proxy)
 }
 
 // Stop stops the container associated with appID.
@@ -574,9 +556,7 @@ func (c *Client) Stop(ctx context.Context, appID string, timeoutSec int) error {
 		stopTimeout = 5
 	}
 
-	if err := c.cli.ContainerStop(ctx, existing.ID, container.StopOptions{
-		Timeout: &stopTimeout,
-	}); err != nil {
+	if err := c.cli.containerStop(ctx, existing.ID, stopTimeout); err != nil {
 		msg := strings.ToLower(err.Error())
 		if strings.Contains(msg, "not running") || strings.Contains(msg, "not modified") || strings.Contains(msg, "no such container") {
 			return nil
@@ -586,7 +566,6 @@ func (c *Client) Stop(ctx context.Context, appID string, timeoutSec int) error {
 	return nil
 }
 
-// StopAll concurrently stops all active Ark app and job containers.
 // StopAll gracefully stops all running Ark-managed containers (labels, ark-* prefix,
 // and any extra tracked container IDs) in parallel, falling back to SIGKILL if a
 // container refuses to stop within timeoutSec.
@@ -600,17 +579,14 @@ func (c *Client) StopAll(ctx context.Context, timeoutSec int, extraIDs ...string
 
 	seen := make(map[string]bool)
 	var targets []string
-	queries := []filters.Args{
-		filters.NewArgs(filters.Arg("label", AppLabelKey)),
-		filters.NewArgs(filters.Arg("label", JobLabelKey)),
-		filters.NewArgs(filters.Arg("name", "ark-")),
+	queries := []map[string][]string{
+		{"label": {AppLabelKey}},
+		{"label": {JobLabelKey}},
+		{"name": {"ark-"}},
 	}
 	skipSelfCore := os.Getenv("ARK_IN_CONTAINER") == "1"
 	for _, f := range queries {
-		list, err := c.cli.ContainerList(ctx, container.ListOptions{
-			All:     true,
-			Filters: f,
-		})
+		list, err := c.cli.containerList(ctx, true, f)
 		if err != nil {
 			return 0, err
 		}
@@ -647,7 +623,7 @@ func (c *Client) StopAll(ctx context.Context, timeoutSec int, extraIDs ...string
 		if id == "" || seen[id] {
 			continue
 		}
-		info, err := c.cli.ContainerInspect(ctx, id)
+		info, err := c.cli.containerInspect(ctx, id)
 		if err != nil || info.State == nil {
 			continue
 		}
@@ -674,11 +650,10 @@ func (c *Client) StopAll(ctx context.Context, timeoutSec int, extraIDs ...string
 		wg.Add(1)
 		go func(containerID string) {
 			defer wg.Done()
-			t := timeoutSec
-			if err := c.cli.ContainerStop(ctx, containerID, container.StopOptions{Timeout: &t}); err != nil {
+			if err := c.cli.containerStop(ctx, containerID, timeoutSec); err != nil {
 				// Fallback to SIGKILL with a short fresh context so stubborn containers never outlive Ark.
 				killCtx, killCancel := context.WithTimeout(context.Background(), 2*time.Second)
-				killErr := c.cli.ContainerKill(killCtx, containerID, "SIGKILL")
+				killErr := c.cli.containerKill(killCtx, containerID, "SIGKILL")
 				killCancel()
 				if killErr != nil && !strings.Contains(strings.ToLower(killErr.Error()), "is not running") && !strings.Contains(strings.ToLower(killErr.Error()), "no such container") {
 					mu.Lock()
@@ -713,9 +688,7 @@ func (c *Client) Restart(ctx context.Context, appID string, timeoutSec int) erro
 		stopTimeout = 10
 	}
 
-	return c.cli.ContainerRestart(ctx, existing.ID, container.StopOptions{
-		Timeout: &stopTimeout,
-	})
+	return c.cli.containerRestart(ctx, existing.ID, stopTimeout)
 }
 
 // EnsureCoreContainer builds (if missing) and starts the containerized Ark Command Center web UI (ark-core).
@@ -733,16 +706,15 @@ func (c *Client) EnsureCoreContainer(ctx context.Context, port, dataDir string, 
 	_ = os.MkdirAll(absDataDir, 0755)
 
 	// Build ark/command-center:latest if not yet present in Docker
-	if _, _, err := c.cli.ImageInspectWithRaw(ctx, CoreImageName); err != nil {
+	if err := c.cli.imageInspect(ctx, CoreImageName); err != nil {
 		if buildErr := buildLocalArkImage(ctx, CoreImageName); buildErr != nil {
 			return fmt.Errorf("failed to build core image %s: %w", CoreImageName, buildErr)
 		}
 	}
 
 	// Remove any stopped/stale ark-core container so mounts and port match current invocation cleanly
-	if existingList, err := c.cli.ContainerList(ctx, container.ListOptions{
-		All:     true,
-		Filters: filters.NewArgs(filters.Arg("name", CoreContainerName)),
+	if existingList, err := c.cli.containerList(ctx, true, map[string][]string{
+		"name": {CoreContainerName},
 	}); err == nil {
 		for _, cnt := range existingList {
 			for _, n := range cnt.Names {
@@ -750,16 +722,16 @@ func (c *Client) EnsureCoreContainer(ctx context.Context, port, dataDir string, 
 					if strings.EqualFold(cnt.State, "running") {
 						return nil
 					}
-					_ = c.cli.ContainerRemove(ctx, cnt.ID, container.RemoveOptions{Force: true})
+					_ = c.cli.containerRemove(ctx, cnt.ID, true, false)
 					break
 				}
 			}
 		}
 	}
 
-	containerPort := nat.Port("8080/tcp")
-	portBindings := nat.PortMap{
-		containerPort: []nat.PortBinding{
+	const containerPortKey = "8080/tcp"
+	portBindings := map[string][]portBinding{
+		containerPortKey: {
 			{
 				HostIP:   "0.0.0.0",
 				HostPort: port,
@@ -776,46 +748,42 @@ func (c *Client) EnsureCoreContainer(ctx context.Context, port, dataDir string, 
 	}
 	env = append(env, extraEnv...)
 
-	containerConfig := &container.Config{
+	// Core UI is light (~30 MB); cap it so a leak can never starve the host.
+	const coreMemLimit = 384 * 1024 * 1024
+	createReq := containerCreateRequest{
 		Image:        CoreImageName,
-		ExposedPorts: nat.PortSet{containerPort: struct{}{}},
+		ExposedPorts: map[string]struct{}{containerPortKey: {}},
 		Env:          env,
 		Labels: map[string]string{
 			CoreLabelKey: "true",
 		},
-	}
-
-	hostConfig := &container.HostConfig{
-		Binds: []string{
-			absDataDir + ":/data:rw",
-			"/var/run/docker.sock:/var/run/docker.sock",
+		HostConfig: &hostConfig{
+			Binds: []string{
+				absDataDir + ":/data:rw",
+				"/var/run/docker.sock:/var/run/docker.sock",
+			},
+			PortBindings: portBindings,
+			ExtraHosts:   []string{"host.docker.internal:host-gateway"},
+			LogConfig: &logConfig{
+				Type:   "json-file",
+				Config: map[string]string{"max-size": "10m", "max-file": "2"},
+			},
+			RestartPolicy: restartPolicy{Name: "no"},
+			Memory:        coreMemLimit,
+			MemorySwap:    coreMemLimit,
 		},
-		PortBindings: portBindings,
-		ExtraHosts:   []string{"host.docker.internal:host-gateway"},
-		LogConfig: container.LogConfig{
-			Type:   "json-file",
-			Config: map[string]string{"max-size": "10m", "max-file": "2"},
-		},
-		RestartPolicy: container.RestartPolicy{
-			Name: "no",
-		},
-	}
-	// Core UI is light (~30 MB); cap it so a leak can never starve the host.
-	const coreMemLimit = 384 * 1024 * 1024
-	hostConfig.Resources.Memory = coreMemLimit
-	hostConfig.Resources.MemorySwap = coreMemLimit
-
-	netConfig := &network.NetworkingConfig{
-		EndpointsConfig: map[string]*network.EndpointSettings{
-			NetworkName: {},
+		NetworkingConfig: &networkingConfig{
+			EndpointsConfig: map[string]struct{}{
+				NetworkName: {},
+			},
 		},
 	}
 
-	created, err := c.cli.ContainerCreate(ctx, containerConfig, hostConfig, netConfig, nil, CoreContainerName)
+	createdID, err := c.cli.containerCreate(ctx, CoreContainerName, createReq)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", CoreContainerName, err)
 	}
-	if err := c.cli.ContainerStart(ctx, created.ID, container.StartOptions{}); err != nil {
+	if err := c.cli.containerStart(ctx, createdID); err != nil {
 		return fmt.Errorf("start %s: %w", CoreContainerName, err)
 	}
 	return nil
@@ -826,9 +794,8 @@ func (c *Client) IsCoreRunning(ctx context.Context) bool {
 	if c == nil || c.cli == nil {
 		return false
 	}
-	list, err := c.cli.ContainerList(ctx, container.ListOptions{
-		All:     false,
-		Filters: filters.NewArgs(filters.Arg("name", CoreContainerName)),
+	list, err := c.cli.containerList(ctx, false, map[string][]string{
+		"name": {CoreContainerName},
 	})
 	if err != nil {
 		return false
@@ -923,10 +890,7 @@ func (c *Client) Remove(ctx context.Context, appID string, force bool) error {
 		return nil
 	}
 
-	return c.cli.ContainerRemove(ctx, existing.ID, container.RemoveOptions{
-		Force:         force,
-		RemoveVolumes: false,
-	})
+	return c.cli.containerRemove(ctx, existing.ID, force, false)
 }
 
 // RunJob runs a short-lived container (e.g. archiver, indexer) to completion and returns its output.
@@ -935,65 +899,54 @@ func (c *Client) RunJob(ctx context.Context, imageName string, args []string, en
 		return "", err
 	}
 
-	containerConfig := &container.Config{
+	createReq := containerCreateRequest{
 		Image: imageName,
 		Cmd:   args,
 		Env:   env,
 		Labels: map[string]string{
 			JobLabelKey: "true",
 		},
-	}
-
-	hostConfig := &container.HostConfig{
-		Binds: binds,
-	}
-
-	netConfig := &network.NetworkingConfig{
-		EndpointsConfig: map[string]*network.EndpointSettings{
-			NetworkName: {},
+		HostConfig: &hostConfig{
+			Binds: binds,
+		},
+		NetworkingConfig: &networkingConfig{
+			EndpointsConfig: map[string]struct{}{
+				NetworkName: {},
+			},
 		},
 	}
 
-	created, err := c.cli.ContainerCreate(ctx, containerConfig, hostConfig, netConfig, nil, "")
+	containerID, err := c.cli.containerCreate(ctx, "", createReq)
 	if err != nil {
 		return "", fmt.Errorf("failed to create job container: %w", err)
 	}
-	containerID := created.ID
 	defer func() {
-		_ = c.cli.ContainerRemove(context.Background(), containerID, container.RemoveOptions{Force: true})
+		_ = c.cli.containerRemove(context.Background(), containerID, true, false)
 	}()
 
-	if err := c.cli.ContainerStart(ctx, containerID, container.StartOptions{}); err != nil {
+	if err := c.cli.containerStart(ctx, containerID); err != nil {
 		return "", fmt.Errorf("failed to start job container: %w", err)
 	}
 
-	// Wait for container completion
-	statusCh, errCh := c.cli.ContainerWait(ctx, containerID, container.WaitConditionNotRunning)
-	select {
-	case err := <-errCh:
-		if err != nil {
-			return "", fmt.Errorf("error waiting for job container: %w", err)
+	statusCode, err := c.cli.containerWait(ctx, containerID)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
 		}
-	case status := <-statusCh:
-		// Read logs
-		out, logErr := c.cli.ContainerLogs(ctx, containerID, container.LogsOptions{
-			ShowStdout: true,
-			ShowStderr: true,
-		})
-		var logBuf bytes.Buffer
-		if logErr == nil && out != nil {
-			defer out.Close()
-			_, _ = io.Copy(&logBuf, out)
-		}
-
-		if status.StatusCode != 0 {
-			return logBuf.String(), fmt.Errorf("job exited with non-zero status code %d: %s", status.StatusCode, logBuf.String())
-		}
-		return logBuf.String(), nil
-	case <-ctx.Done():
-		return "", ctx.Err()
+		return "", fmt.Errorf("error waiting for job container: %w", err)
 	}
-	return "", nil
+
+	out, logErr := c.cli.containerLogs(ctx, containerID, true, true, false, "")
+	var logBuf bytes.Buffer
+	if logErr == nil && out != nil {
+		defer out.Close()
+		_, _ = demuxStdCopy(&logBuf, &logBuf, out)
+	}
+
+	if statusCode != 0 {
+		return logBuf.String(), fmt.Errorf("job exited with non-zero status code %d: %s", statusCode, logBuf.String())
+	}
+	return logBuf.String(), nil
 }
 
 // Stats returns current CPU and memory utilization for an app container.
@@ -1006,18 +959,12 @@ func (c *Client) Stats(ctx context.Context, appID string) (*ContainerStats, erro
 		return nil, fmt.Errorf("app container %q not found", appID)
 	}
 
-	resp, err := c.cli.ContainerStats(ctx, existing.ID, false)
+	stats, err := c.cli.containerStats(ctx, existing.ID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get stats for container %s: %w", existing.ID, err)
 	}
-	defer resp.Body.Close()
 
-	var stats container.StatsResponse
-	if err := json.NewDecoder(resp.Body).Decode(&stats); err != nil {
-		return nil, fmt.Errorf("failed to parse stats json: %w", err)
-	}
-
-	cpuPercent := calculateCPUPercent(&stats)
+	cpuPercent := calculateCPUPercent(stats)
 	memBytes := stats.MemoryStats.Usage
 	memLimit := stats.MemoryStats.Limit
 	var memPercent float64
@@ -1055,18 +1002,13 @@ func (c *Client) Logs(ctx context.Context, appID string, tail int) (io.ReadClose
 		tailStr = strconv.Itoa(tail)
 	}
 
-	rawRC, err := c.cli.ContainerLogs(ctx, targetID, container.LogsOptions{
-		ShowStdout: true,
-		ShowStderr: true,
-		Tail:       tailStr,
-		Timestamps: true,
-	})
+	rawRC, err := c.cli.containerLogs(ctx, targetID, true, true, true, tailStr)
 	if err != nil {
 		return nil, err
 	}
 
 	isTTY := false
-	if insp, ierr := c.cli.ContainerInspect(ctx, targetID); ierr == nil && insp.Config != nil {
+	if insp, ierr := c.cli.containerInspect(ctx, targetID); ierr == nil && insp.Config != nil {
 		isTTY = insp.Config.Tty
 	}
 	if isTTY {
@@ -1076,7 +1018,7 @@ func (c *Client) Logs(ctx context.Context, appID string, tail int) (io.ReadClose
 	pr, pw := io.Pipe()
 	go func() {
 		defer rawRC.Close()
-		_, copyErr := stdcopy.StdCopy(pw, pw, rawRC)
+		_, copyErr := demuxStdCopy(pw, pw, rawRC)
 		_ = pw.CloseWithError(copyErr)
 	}()
 	return pr, nil
@@ -1084,24 +1026,17 @@ func (c *Client) Logs(ctx context.Context, appID string, tail int) (io.ReadClose
 
 // ImageSave saves image tarballs to out for USB export or backup.
 func (c *Client) ImageSave(ctx context.Context, imageNames []string, out io.Writer) error {
-	reader, err := c.cli.ImageSave(ctx, imageNames)
-	if err != nil {
+	if err := c.cli.imageSave(ctx, imageNames, out); err != nil {
 		return fmt.Errorf("failed to save images: %w", err)
 	}
-	defer reader.Close()
-
-	_, err = io.Copy(out, reader)
-	return err
+	return nil
 }
 
 // ImageLoad loads images from a tarball input (e.g. from USB drive during offline install).
 func (c *Client) ImageLoad(ctx context.Context, input io.Reader) error {
-	resp, err := c.cli.ImageLoad(ctx, input)
-	if err != nil {
+	if err := c.cli.imageLoad(ctx, input); err != nil {
 		return fmt.Errorf("failed to load image: %w", err)
 	}
-	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, resp.Body)
 	return nil
 }
 
@@ -1111,9 +1046,8 @@ func (c *Client) ListArkContainers(ctx context.Context) ([]ContainerInfo, error)
 	var results []ContainerInfo
 
 	for _, labelKey := range []string{AppLabelKey, CoreLabelKey} {
-		containers, err := c.cli.ContainerList(ctx, container.ListOptions{
-			All:     true,
-			Filters: filters.NewArgs(filters.Arg("label", labelKey)),
+		containers, err := c.cli.containerList(ctx, true, map[string][]string{
+			"label": {labelKey},
 		})
 		if err != nil {
 			return nil, fmt.Errorf("failed to list ark containers: %w", err)
@@ -1153,10 +1087,9 @@ func (c *Client) ListArkContainers(ctx context.Context) ([]ContainerInfo, error)
 }
 
 // FindContainerByAppID locates an existing container with label ark.app=<appID> (falling back to exact name ark-<appID>).
-func (c *Client) FindContainerByAppID(ctx context.Context, appID string) (*container.Summary, error) {
-	containers, err := c.cli.ContainerList(ctx, container.ListOptions{
-		All:     true,
-		Filters: filters.NewArgs(filters.Arg("label", fmt.Sprintf("%s=%s", AppLabelKey, appID))),
+func (c *Client) FindContainerByAppID(ctx context.Context, appID string) (*ContainerSummary, error) {
+	containers, err := c.cli.containerList(ctx, true, map[string][]string{
+		"label": {fmt.Sprintf("%s=%s", AppLabelKey, appID)},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to query container by label %s=%s: %w", AppLabelKey, appID, err)
@@ -1166,9 +1099,8 @@ func (c *Client) FindContainerByAppID(ctx context.Context, appID string) (*conta
 	}
 	// Fallback: match exact container name ark-<appID> in case a container lacks the ark.app label
 	targetName := "ark-" + appID
-	byName, err := c.cli.ContainerList(ctx, container.ListOptions{
-		All:     true,
-		Filters: filters.NewArgs(filters.Arg("name", targetName)),
+	byName, err := c.cli.containerList(ctx, true, map[string][]string{
+		"name": {targetName},
 	})
 	if err != nil {
 		return nil, nil
@@ -1195,35 +1127,43 @@ func (c *Client) UninstallAll(ctx context.Context) (int, error) {
 		if cnt.Image != "" {
 			images[cnt.Image] = true
 		}
-		if err := c.cli.ContainerRemove(ctx, cnt.ID, container.RemoveOptions{
-			RemoveVolumes: true,
-			Force:         true,
-		}); err == nil {
+		if err := c.cli.containerRemove(ctx, cnt.ID, true, true); err == nil {
 			removed++
 		}
 	}
 	for img := range images {
-		_, _ = c.cli.ImageRemove(ctx, img, image.RemoveOptions{Force: true, PruneChildren: true})
+		_ = c.cli.imageRemove(ctx, img, true, true)
 	}
-	_ = c.cli.VolumeRemove(ctx, "ark-qdrant", true)
-	_ = c.cli.NetworkRemove(ctx, NetworkName)
+	_ = c.cli.volumeRemove(ctx, "ark-qdrant", true)
+	_ = c.cli.networkRemove(ctx, NetworkName)
 	return removed, nil
 }
 
-func extractContainerInfo(inspect *container.InspectResponse, appID, proxyMode string) (*ContainerInfo, error) {
+func extractContainerInfo(inspect *containerInspectResponse, appID, proxyMode string) (*ContainerInfo, error) {
 	var hostPort int
-	for _, bindings := range inspect.NetworkSettings.Ports {
-		if len(bindings) > 0 {
-			if p, err := strconv.Atoi(bindings[0].HostPort); err == nil {
-				hostPort = p
-				break
+	var ip string
+	if inspect.NetworkSettings != nil {
+		for _, bindings := range inspect.NetworkSettings.Ports {
+			if len(bindings) > 0 {
+				if p, err := strconv.Atoi(bindings[0].HostPort); err == nil {
+					hostPort = p
+					break
+				}
 			}
+		}
+		ip = inspect.NetworkSettings.IPAddress
+		if netSettings, ok := inspect.NetworkSettings.Networks[NetworkName]; ok && netSettings != nil {
+			ip = netSettings.IPAddress
 		}
 	}
 
-	ip := inspect.NetworkSettings.IPAddress
-	if netSettings, ok := inspect.NetworkSettings.Networks[NetworkName]; ok && netSettings != nil {
-		ip = netSettings.IPAddress
+	var imageName string
+	if inspect.Config != nil {
+		imageName = inspect.Config.Image
+	}
+	var status string
+	if inspect.State != nil {
+		status = inspect.State.Status
 	}
 
 	createdTime, _ := time.Parse(time.RFC3339Nano, inspect.Created)
@@ -1232,8 +1172,8 @@ func extractContainerInfo(inspect *container.InspectResponse, appID, proxyMode s
 		ID:        inspect.ID,
 		AppID:     appID,
 		Name:      strings.TrimPrefix(inspect.Name, "/"),
-		Image:     inspect.Config.Image,
-		Status:    inspect.State.Status,
+		Image:     imageName,
+		Status:    status,
 		HostPort:  hostPort,
 		ProxyMode: proxyMode,
 		IPAddress: ip,
@@ -1241,7 +1181,7 @@ func extractContainerInfo(inspect *container.InspectResponse, appID, proxyMode s
 	}, nil
 }
 
-func calculateCPUPercent(stats *container.StatsResponse) float64 {
+func calculateCPUPercent(stats *containerStatsResponse) float64 {
 	cpuDelta := float64(stats.CPUStats.CPUUsage.TotalUsage) - float64(stats.PreCPUStats.CPUUsage.TotalUsage)
 	systemDelta := float64(stats.CPUStats.SystemUsage) - float64(stats.PreCPUStats.SystemUsage)
 

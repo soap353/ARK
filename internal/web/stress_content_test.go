@@ -1,10 +1,14 @@
 package web
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"database/sql"
 	"encoding/xml"
 	"fmt"
+	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -544,5 +548,86 @@ func TestStressSevenFeatures(t *testing.T) {
 	mux.ServeHTTP(wRec, wReq)
 	if wRec.Code != http.StatusNotFound {
 		t.Fatalf("expected GET /wiki 404 after removal, got %d", wRec.Code)
+	}
+}
+
+func TestStressGzipStaticAssetsAndLogoPNG(t *testing.T) {
+	_, mux, _ := newContentStressServer(t)
+
+	assets := []struct {
+		path string
+		wantCT string
+		needle string
+	}{
+		{"/static/htmx.min.js", "application/javascript; charset=utf-8", "htmx"},
+		{"/static/vendor/katex.min.js", "application/javascript; charset=utf-8", "katex"},
+		{"/static/vendor/maps/maplibre-gl.css", "text/css; charset=utf-8", "maplibregl"},
+	}
+
+	for _, tc := range assets {
+		// With Accept-Encoding: gzip -> raw gzip payload
+		reqGz := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		reqGz.Header.Set("Accept-Encoding", "gzip, deflate")
+		recGz := httptest.NewRecorder()
+		mux.ServeHTTP(recGz, reqGz)
+		if recGz.Code != http.StatusOK {
+			t.Fatalf("GET %s (gzip) status=%d", tc.path, recGz.Code)
+		}
+		if got := recGz.Header().Get("Content-Encoding"); got != "gzip" {
+			t.Errorf("GET %s (gzip) Content-Encoding=%q, want gzip", tc.path, got)
+		}
+		if got := recGz.Header().Get("Content-Type"); got != tc.wantCT {
+			t.Errorf("GET %s (gzip) Content-Type=%q, want %q", tc.path, got, tc.wantCT)
+		}
+		if got := recGz.Header().Get("Vary"); got != "Accept-Encoding" {
+			t.Errorf("GET %s (gzip) Vary=%q, want Accept-Encoding", tc.path, got)
+		}
+		gr, err := gzip.NewReader(bytes.NewReader(recGz.Body.Bytes()))
+		if err != nil {
+			t.Fatalf("GET %s (gzip) invalid gzip body: %v", tc.path, err)
+		}
+		gunzipped, err := io.ReadAll(gr)
+		_ = gr.Close()
+		if err != nil {
+			t.Fatalf("GET %s (gzip) read error: %v", tc.path, err)
+		}
+
+		// Without Accept-Encoding: gzip -> plain payload matching gunzipped bytes
+		reqPlain := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		recPlain := httptest.NewRecorder()
+		mux.ServeHTTP(recPlain, reqPlain)
+		if recPlain.Code != http.StatusOK {
+			t.Fatalf("GET %s (plain) status=%d", tc.path, recPlain.Code)
+		}
+		if got := recPlain.Header().Get("Content-Encoding"); got != "" {
+			t.Errorf("GET %s (plain) unexpected Content-Encoding=%q", tc.path, got)
+		}
+		if got := recPlain.Header().Get("Content-Type"); got != tc.wantCT {
+			t.Errorf("GET %s (plain) Content-Type=%q, want %q", tc.path, got, tc.wantCT)
+		}
+		if !bytes.Equal(recPlain.Body.Bytes(), gunzipped) {
+			t.Errorf("GET %s plain body (%d bytes) != gunzipped body (%d bytes)", tc.path, recPlain.Body.Len(), len(gunzipped))
+		}
+		if !strings.Contains(string(gunzipped), tc.needle) {
+			t.Errorf("GET %s content missing %q", tc.path, tc.needle)
+		}
+	}
+
+	// Verify /static/ark-logo.png decodes cleanly as a valid PNG under 40 KB
+	logoReq := httptest.NewRequest(http.MethodGet, "/static/ark-logo.png", nil)
+	logoRec := httptest.NewRecorder()
+	mux.ServeHTTP(logoRec, logoReq)
+	if logoRec.Code != http.StatusOK {
+		t.Fatalf("GET /static/ark-logo.png status=%d", logoRec.Code)
+	}
+	if logoRec.Body.Len() >= 40*1024 {
+		t.Errorf("expected optimized ark-logo.png < 40KB, got %d bytes", logoRec.Body.Len())
+	}
+	img, err := png.Decode(bytes.NewReader(logoRec.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("ark-logo.png failed png.Decode: %v", err)
+	}
+	if b := img.Bounds(); b.Dx() != 512 || b.Dy() != 512 {
+		t.Errorf("expected ark-logo.png 512x512, got %dx%d", b.Dx(), b.Dy())
 	}
 }

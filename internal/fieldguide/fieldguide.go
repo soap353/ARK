@@ -1,13 +1,29 @@
 package fieldguide
 
 import (
+	"compress/gzip"
 	"embed"
 	"encoding/json"
+	"io"
 	"strings"
 )
 
-//go:embed data/*.json
+//go:embed data/*.json.gz
 var guideFS embed.FS
+
+func readGuideJSON(gzPath string) ([]byte, error) {
+	f, err := guideFS.Open(gzPath)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	gr, err := gzip.NewReader(f)
+	if err != nil {
+		return nil, err
+	}
+	defer gr.Close()
+	return io.ReadAll(gr)
+}
 
 // Condition represents an offline medical / field condition entry for Ark.
 type Condition struct {
@@ -57,7 +73,7 @@ func LoadGuide() (*Guide, error) {
 	var condWrap struct {
 		Conditions []Condition `json:"conditions"`
 	}
-	if raw, err := guideFS.ReadFile("data/conditions.json"); err == nil {
+	if raw, err := readGuideJSON("data/conditions.json.gz"); err == nil {
 		if err := json.Unmarshal(raw, &condWrap); err != nil {
 			return nil, err
 		}
@@ -76,13 +92,13 @@ func LoadGuide() (*Guide, error) {
 		path string
 		kind string
 	}{
-		{"data/home_remedies.json", "Home Remedy"},
-		{"data/natural_remedies.json", "Natural Remedy"},
+		{"data/home_remedies.json.gz", "Home Remedy"},
+		{"data/natural_remedies.json.gz", "Natural Remedy"},
 	} {
 		var remWrap struct {
 			Remedies []Remedy `json:"remedies"`
 		}
-		if raw, err := guideFS.ReadFile(file.path); err == nil {
+		if raw, err := readGuideJSON(file.path); err == nil {
 			if err := json.Unmarshal(raw, &remWrap); err != nil {
 				return nil, err
 			}
@@ -161,7 +177,7 @@ func GetCreatorPacks() ([]CreatorPack, error) {
 	var wrap struct {
 		Packs []CreatorPack `json:"packs"`
 	}
-	raw, err := guideFS.ReadFile("data/creator-packs.json")
+	raw, err := readGuideJSON("data/creator-packs.json.gz")
 	if err != nil {
 		return nil, err
 	}

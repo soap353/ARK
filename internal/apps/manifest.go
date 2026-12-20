@@ -9,9 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
 // ValidCategories defines the allowed category values for Ark modules.
@@ -55,9 +54,12 @@ type AppManifest struct {
 
 // ParseManifest parses an AppManifest from an io.Reader and validates it.
 func ParseManifest(r io.Reader) (*AppManifest, error) {
-	dec := yaml.NewDecoder(r)
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read app manifest yaml: %w", err)
+	}
 	var m AppManifest
-	if err := dec.Decode(&m); err != nil {
+	if err := decodeManifestYAML(raw, &m); err != nil {
 		return nil, fmt.Errorf("failed to decode app manifest yaml: %w", err)
 	}
 
@@ -73,6 +75,487 @@ func ParseManifest(r io.Reader) (*AppManifest, error) {
 		return nil, err
 	}
 	return &m, nil
+}
+
+// decodeManifestYAML parses the YAML subset used by Ark AppManifest files.
+func decodeManifestYAML(data []byte, m *AppManifest) error {
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	for i := 0; i < len(lines); i++ {
+		rawLine := strings.TrimSuffix(lines[i], "\r")
+		if strings.TrimSpace(rawLine) == "" || strings.HasPrefix(strings.TrimSpace(rawLine), "#") {
+			continue
+		}
+		line := stripYAMLComment(rawLine)
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || trimmed == "---" || trimmed == "..." {
+			continue
+		}
+
+		indent, err := countIndent(line)
+		if err != nil {
+			return fmt.Errorf("line %d: %w", i+1, err)
+		}
+		if indent != 0 {
+			return fmt.Errorf("line %d: unexpected indentation", i+1)
+		}
+
+		key, rawVal, ok := splitYAMLKeyValue(trimmed)
+		if !ok {
+			return fmt.Errorf("line %d: expected 'key: value'", i+1)
+		}
+
+		switch key {
+		case "version":
+			v, err := parseYAMLInt(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'version': %w", i+1, err)
+			}
+			m.Version = v
+		case "port":
+			v, err := parseYAMLInt(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'port': %w", i+1, err)
+			}
+			m.Port = v
+		case "host_port":
+			v, err := parseYAMLInt(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'host_port': %w", i+1, err)
+			}
+			m.HostPort = v
+		case "memory_mb":
+			v, err := parseYAMLInt(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'memory_mb': %w", i+1, err)
+			}
+			m.MemoryMB = v
+		case "id":
+			v, err := parseYAMLScalar(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'id': %w", i+1, err)
+			}
+			m.ID = v
+		case "name":
+			v, err := parseYAMLScalar(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'name': %w", i+1, err)
+			}
+			m.Name = v
+		case "category":
+			v, err := parseYAMLScalar(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'category': %w", i+1, err)
+			}
+			m.Category = v
+		case "description":
+			v, err := parseYAMLScalar(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'description': %w", i+1, err)
+			}
+			m.Description = v
+		case "icon":
+			v, err := parseYAMLScalar(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'icon': %w", i+1, err)
+			}
+			m.Icon = v
+		case "image":
+			v, err := parseYAMLScalar(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'image': %w", i+1, err)
+			}
+			m.Image = v
+		case "proxy":
+			v, err := parseYAMLScalar(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'proxy': %w", i+1, err)
+			}
+			m.Proxy = v
+		case "open_path":
+			v, err := parseYAMLScalar(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'open_path': %w", i+1, err)
+			}
+			m.OpenPath = v
+		case "open_url":
+			v, err := parseYAMLScalar(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'open_url': %w", i+1, err)
+			}
+			m.OpenURL = v
+		case "healthcheck":
+			v, err := parseYAMLScalar(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'healthcheck': %w", i+1, err)
+			}
+			m.Healthcheck = v
+		case "lan":
+			v, err := parseYAMLScalar(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'lan': %w", i+1, err)
+			}
+			m.Lan = v
+		case "compose":
+			v, err := parseYAMLScalar(rawVal)
+			if err != nil {
+				return fmt.Errorf("line %d: field 'compose': %w", i+1, err)
+			}
+			m.Compose = v
+		case "command":
+			items, next, err := parseYAMLListField(rawVal, lines, i)
+			if err != nil {
+				return fmt.Errorf("field 'command': %w", err)
+			}
+			m.Command = items
+			i = next
+		case "volumes":
+			items, next, err := parseYAMLListField(rawVal, lines, i)
+			if err != nil {
+				return fmt.Errorf("field 'volumes': %w", err)
+			}
+			m.Volumes = items
+			i = next
+		case "env":
+			envMap, next, err := parseYAMLMapField(rawVal, lines, i)
+			if err != nil {
+				return fmt.Errorf("field 'env': %w", err)
+			}
+			m.Env = envMap
+			i = next
+		default:
+			if rawVal == "" {
+				for i+1 < len(lines) {
+					nextRaw := strings.TrimSuffix(lines[i+1], "\r")
+					nextTrim := strings.TrimSpace(nextRaw)
+					if nextTrim == "" || strings.HasPrefix(nextTrim, "#") {
+						i++
+						continue
+					}
+					nextIndent, err := countIndent(nextRaw)
+					if err != nil || nextIndent == 0 {
+						break
+					}
+					i++
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func parseYAMLListField(rawVal string, lines []string, start int) ([]string, int, error) {
+	if rawVal != "" {
+		if !strings.HasPrefix(rawVal, "[") {
+			return nil, start, fmt.Errorf("line %d: expected list value", start+1)
+		}
+		items, err := parseYAMLInlineList(rawVal)
+		if err != nil {
+			return nil, start, fmt.Errorf("line %d: %w", start+1, err)
+		}
+		return items, start, nil
+	}
+
+	var items []string
+	i := start
+	for i+1 < len(lines) {
+		nextRaw := strings.TrimSuffix(lines[i+1], "\r")
+		if strings.TrimSpace(nextRaw) == "" || strings.HasPrefix(strings.TrimSpace(nextRaw), "#") {
+			i++
+			continue
+		}
+		nextLine := stripYAMLComment(nextRaw)
+		nextTrim := strings.TrimSpace(nextLine)
+		if nextTrim == "" {
+			i++
+			continue
+		}
+		indent, err := countIndent(nextLine)
+		if err != nil {
+			return nil, i + 1, fmt.Errorf("line %d: %w", i+2, err)
+		}
+		if indent == 0 {
+			break
+		}
+		if nextTrim != "-" && !strings.HasPrefix(nextTrim, "- ") && !strings.HasPrefix(nextTrim, "-\t") {
+			return nil, i + 1, fmt.Errorf("line %d: expected list item starting with '-'", i+2)
+		}
+		itemRaw := strings.TrimSpace(strings.TrimPrefix(nextTrim, "-"))
+		item, err := parseYAMLScalar(itemRaw)
+		if err != nil {
+			return nil, i + 1, fmt.Errorf("line %d: %w", i+2, err)
+		}
+		items = append(items, item)
+		i++
+	}
+	return items, i, nil
+}
+
+func parseYAMLMapField(rawVal string, lines []string, start int) (map[string]string, int, error) {
+	if rawVal != "" {
+		if rawVal == "{}" {
+			return map[string]string{}, start, nil
+		}
+		return nil, start, fmt.Errorf("line %d: expected nested map", start+1)
+	}
+
+	var out map[string]string
+	i := start
+	for i+1 < len(lines) {
+		nextRaw := strings.TrimSuffix(lines[i+1], "\r")
+		if strings.TrimSpace(nextRaw) == "" || strings.HasPrefix(strings.TrimSpace(nextRaw), "#") {
+			i++
+			continue
+		}
+		nextLine := stripYAMLComment(nextRaw)
+		nextTrim := strings.TrimSpace(nextLine)
+		if nextTrim == "" {
+			i++
+			continue
+		}
+		indent, err := countIndent(nextLine)
+		if err != nil {
+			return nil, i + 1, fmt.Errorf("line %d: %w", i+2, err)
+		}
+		if indent == 0 {
+			break
+		}
+		k, vRaw, ok := splitYAMLKeyValue(nextTrim)
+		if !ok {
+			return nil, i + 1, fmt.Errorf("line %d: expected 'KEY: value'", i+2)
+		}
+		v, err := parseYAMLScalar(vRaw)
+		if err != nil {
+			return nil, i + 1, fmt.Errorf("line %d: %w", i+2, err)
+		}
+		if out == nil {
+			out = make(map[string]string)
+		}
+		out[k] = v
+		i++
+	}
+	return out, i, nil
+}
+
+func countIndent(line string) (int, error) {
+	n := 0
+	for n < len(line) {
+		switch line[n] {
+		case ' ':
+			n++
+		case '\t':
+			return 0, errors.New("tabs are not allowed for YAML indentation")
+		default:
+			return n, nil
+		}
+	}
+	return n, nil
+}
+
+func stripYAMLComment(s string) string {
+	var quote byte
+	escaped := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if quote != 0 {
+			if quote == '"' {
+				if escaped {
+					escaped = false
+					continue
+				}
+				if c == '\\' {
+					escaped = true
+					continue
+				}
+			} else if c == '\'' {
+				if i+1 < len(s) && s[i+1] == '\'' {
+					i++
+					continue
+				}
+				quote = 0
+				continue
+			}
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '"' || c == '\'' {
+			quote = c
+			continue
+		}
+		if c == '#' && (i == 0 || s[i-1] == ' ' || s[i-1] == '\t') {
+			return strings.TrimRight(s[:i], " \t")
+		}
+	}
+	return strings.TrimRight(s, " \t")
+}
+
+func splitYAMLKeyValue(line string) (string, string, bool) {
+	for i := 0; i < len(line); i++ {
+		if line[i] == ':' && (i+1 == len(line) || line[i+1] == ' ' || line[i+1] == '\t') {
+			key := strings.TrimSpace(line[:i])
+			if key == "" {
+				return "", "", false
+			}
+			val := strings.TrimSpace(line[i+1:])
+			return key, val, true
+		}
+	}
+	return "", "", false
+}
+
+func parseYAMLInt(s string) (int, error) {
+	if s == "" || s == "null" || s == "~" {
+		return 0, nil
+	}
+	v, err := parseYAMLScalar(s)
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return 0, fmt.Errorf("invalid integer %q", v)
+	}
+	return n, nil
+}
+
+func parseYAMLScalar(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" || s == "null" || s == "~" {
+		return "", nil
+	}
+	if strings.HasPrefix(s, `"`) {
+		return parseDoubleQuoted(s)
+	}
+	if strings.HasPrefix(s, `'`) {
+		return parseSingleQuoted(s)
+	}
+	return s, nil
+}
+
+func parseDoubleQuoted(s string) (string, error) {
+	var b strings.Builder
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if c == '\\' {
+			if i+1 >= len(s) {
+				return "", errors.New("unterminated escape sequence in double-quoted string")
+			}
+			i++
+			switch s[i] {
+			case '"', '\\', '/':
+				b.WriteByte(s[i])
+			case 'n':
+				b.WriteByte('\n')
+			case 'r':
+				b.WriteByte('\r')
+			case 't':
+				b.WriteByte('\t')
+			default:
+				return "", fmt.Errorf("unsupported escape sequence \\%c in double-quoted string", s[i])
+			}
+			continue
+		}
+		if c == '"' {
+			if strings.TrimSpace(s[i+1:]) != "" {
+				return "", errors.New("unexpected trailing characters after double-quoted string")
+			}
+			return b.String(), nil
+		}
+		b.WriteByte(c)
+	}
+	return "", errors.New("unterminated double-quoted string")
+}
+
+func parseSingleQuoted(s string) (string, error) {
+	var b strings.Builder
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if c == '\'' {
+			if i+1 < len(s) && s[i+1] == '\'' {
+				b.WriteByte('\'')
+				i++
+				continue
+			}
+			if strings.TrimSpace(s[i+1:]) != "" {
+				return "", errors.New("unexpected trailing characters after single-quoted string")
+			}
+			return b.String(), nil
+		}
+		b.WriteByte(c)
+	}
+	return "", errors.New("unterminated single-quoted string")
+}
+
+func parseYAMLInlineList(s string) ([]string, error) {
+	s = strings.TrimSpace(s)
+	if !strings.HasPrefix(s, "[") || !strings.HasSuffix(s, "]") {
+		return nil, fmt.Errorf("invalid inline list %q", s)
+	}
+	inner := strings.TrimSpace(s[1 : len(s)-1])
+	if inner == "" {
+		return []string{}, nil
+	}
+
+	var items []string
+	var quote byte
+	escaped := false
+	start := 0
+	for i := 0; i < len(inner); i++ {
+		c := inner[i]
+		if quote != 0 {
+			if quote == '"' {
+				if escaped {
+					escaped = false
+					continue
+				}
+				if c == '\\' {
+					escaped = true
+					continue
+				}
+			} else if c == '\'' {
+				if i+1 < len(inner) && inner[i+1] == '\'' {
+					i++
+					continue
+				}
+				quote = 0
+				continue
+			}
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '"' || c == '\'' {
+			quote = c
+			continue
+		}
+		if c == ',' {
+			part := strings.TrimSpace(inner[start:i])
+			if part == "" {
+				return nil, fmt.Errorf("empty element in inline list %q", s)
+			}
+			val, err := parseYAMLScalar(part)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, val)
+			start = i + 1
+		}
+	}
+	if quote != 0 {
+		return nil, errors.New("unterminated quoted string in inline list")
+	}
+	last := strings.TrimSpace(inner[start:])
+	if last == "" {
+		return nil, fmt.Errorf("trailing comma in inline list %q", s)
+	}
+	val, err := parseYAMLScalar(last)
+	if err != nil {
+		return nil, err
+	}
+	items = append(items, val)
+	return items, nil
 }
 
 // LoadManifest loads and validates an AppManifest from a file path.
