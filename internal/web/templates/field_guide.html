@@ -59,12 +59,15 @@
     margin-bottom: 0.6rem;
   }
   .triage-action mark {
-    background: rgba(234, 179, 8, 0.28);
+    background: var(--hl-action);
     color: inherit;
     padding: 0.08em 0.28em;
     border-radius: 4px;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
+  }
+  .triage-node.danger .triage-action mark {
+    background: var(--hl-danger);
   }
   .triage-disclaimer {
     font-size: 14px;
@@ -84,7 +87,7 @@
     margin-bottom: 0.65rem;
   }
   .triage-question mark {
-    background: rgba(14, 165, 233, 0.24);
+    background: var(--hl-question);
     color: inherit;
     padding: 0.08em 0.28em;
     border-radius: 4px;

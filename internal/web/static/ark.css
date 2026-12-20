@@ -27,6 +27,9 @@
   --grain-opacity: 0.085;
   --leaf-color: #DCECE2;
   --leaf-opacity: 0.13;
+  --hl-question: rgba(37, 99, 168, 0.16);
+  --hl-action: rgba(217, 119, 6, 0.22);
+  --hl-danger: rgba(185, 28, 28, 0.17);
 
   --font-serif: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
   --font-base: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -68,6 +71,9 @@ html[data-theme="topo"] {
   --grain-opacity: 0.06;
   --leaf-color: #334346;
   --leaf-opacity: 0.085;
+  --hl-question: rgba(2, 132, 199, 0.16);
+  --hl-action: rgba(217, 119, 6, 0.21);
+  --hl-danger: rgba(220, 38, 38, 0.16);
 }
 
 html[data-theme="topo"] body {
@@ -112,6 +118,9 @@ html[data-theme="nightwatch"] {
   --grain-opacity: 0.075;
   --leaf-color: #8CA39A;
   --leaf-opacity: 0.11;
+  --hl-question: rgba(56, 189, 248, 0.22);
+  --hl-action: rgba(245, 158, 11, 0.24);
+  --hl-danger: rgba(248, 113, 113, 0.26);
 }
 
 html[data-theme="nightwatch"] body {
@@ -185,6 +194,9 @@ html[data-theme="redlight"] {
   --grain-opacity: 0.115;
   --leaf-color: #DC6B6B;
   --leaf-opacity: 0.13;
+  --hl-question: rgba(220, 38, 38, 0.16);
+  --hl-action: rgba(239, 68, 68, 0.26);
+  --hl-danger: rgba(248, 113, 113, 0.36);
 }
 html[data-theme="redlight"] body { background-image: none; }
 html[data-theme="redlight"] .badge-success,
@@ -222,6 +234,9 @@ html[data-theme="oled"] {
   --grain-opacity: 0.10;
   --leaf-color: #94A6BC;
   --leaf-opacity: 0.125;
+  --hl-question: rgba(56, 189, 248, 0.24);
+  --hl-action: rgba(251, 191, 36, 0.24);
+  --hl-danger: rgba(248, 113, 113, 0.28);
 }
 html[data-theme="oled"] body { background-image: none; }
 html[data-theme="oled"] .badge-success { background-color: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.4); color: #34D399; }
@@ -254,6 +269,9 @@ html[data-theme="bunker"] {
   --grain-opacity: 0.065;
   --leaf-color: #6FA87C;
   --leaf-opacity: 0.105;
+  --hl-question: rgba(56, 189, 248, 0.22);
+  --hl-action: rgba(250, 204, 21, 0.22);
+  --hl-danger: rgba(248, 113, 113, 0.26);
 }
 html[data-theme="bunker"] body {
   background-image: none;
@@ -288,6 +306,9 @@ html[data-theme="daylight"] {
   --grain-opacity: 0.065;
   --leaf-color: #111111;
   --leaf-opacity: 0.08;
+  --hl-question: rgba(29, 78, 216, 0.18);
+  --hl-action: rgba(202, 138, 4, 0.28);
+  --hl-danger: rgba(185, 28, 28, 0.22);
 }
 html[data-theme="daylight"] body { background-image: none; }
 html[data-theme="daylight"] .sidebar-link { color: #000000; }
@@ -319,6 +340,9 @@ html[data-theme="desert"] {
   --grain-opacity: 0.085;
   --leaf-color: #E5E8D5;
   --leaf-opacity: 0.13;
+  --hl-question: rgba(30, 100, 145, 0.18);
+  --hl-action: rgba(196, 120, 12, 0.24);
+  --hl-danger: rgba(185, 28, 28, 0.18);
 }
 
 @media (prefers-reduced-motion: reduce) {
