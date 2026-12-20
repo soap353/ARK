@@ -1,11 +1,47 @@
 {{ define "content" }}
 
+<style>
+  .gc-section {
+    padding: 0 0 1.75rem;
+    margin: 0 0 1.75rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .gc-section:last-of-type {
+    border-bottom: none;
+    margin-bottom: 0;
+    padding-bottom: 0.5rem;
+  }
+  .gc-grid {
+    display: grid;
+    gap: 1.25rem 1.5rem;
+  }
+  .gc-item {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--color-border);
+  }
+  .gc-item-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.2rem;
+  }
+  .gc-meta {
+    font-size: 13px;
+    color: var(--color-text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+</style>
+
 <!-- 1. Wikipedia Packages + Prepper Starter Pack -->
-<section class="card" aria-label="Wikipedia Packages">
-  <div class="card-header">
+<section class="gc-section" aria-label="Wikipedia Packages">
+  <div class="card-header" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0.85rem;">
     <div>
       <h2 style="margin: 0;">Wikipedia</h2>
-      <span class="secondary-text" style="font-size: 14px;">Select a Wikipedia offline package tier, or grab the all-in-one Starter Pack.</span>
     </div>
     <form action="/api/jobs" method="POST" data-dl-label="Prepper Starter Pack" style="margin: 0;">
       <input type="hidden" name="type" value="preset">
@@ -14,20 +50,20 @@
     </form>
   </div>
 
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.85rem;">
+  <div class="gc-grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));">
     {{ range .WikipediaOptions }}
-    <div style="border: 1px solid {{ if .Installed }}var(--color-success){{ else }}var(--color-border){{ end }}; border-radius: var(--border-radius); padding: 1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.75rem; background: var(--color-surface);">
+    <div class="gc-item">
       <div>
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.35rem;">
-          <strong style="font-size: 17px;">{{ .Name }}</strong>
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.3rem;">
+          <strong style="font-size: 16.5px;">{{ .Name }}</strong>
           {{ if .Installed }}
-          <span class="badge badge-success">Installed</span>
+          <span class="status-dot-label is-running">Installed</span>
           {{ end }}
         </div>
         <p class="secondary-text" style="font-size: 14px; margin: 0;">{{ .Description }}</p>
       </div>
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--color-border);">
-        <span class="badge">{{ .SizeLabel }}</span>
+      <div class="gc-item-foot">
+        <span class="gc-meta">{{ .SizeLabel }}</span>
         <form action="/api/jobs" method="POST" data-dl-label="{{ .Name }}" style="margin: 0;">
           <input type="hidden" name="type" value="preset">
           <input type="hidden" name="target" value="{{ .PresetTarget }}">
@@ -42,24 +78,23 @@
 </section>
 
 <!-- 2. Additional Content (6 Curated Collections with Essential / Standard / Comprehensive tiers) -->
-<section class="card" aria-label="Additional Curated Collections">
-  <div style="margin-bottom: 1rem;">
-    <h2 style="margin: 0 0 0.2rem;">Additional Content</h2>
-    <p class="secondary-text" style="font-size: 14px; margin: 0;">Curated collections for offline reference. Choose Essential, Standard, or Comprehensive for each collection.</p>
+<section class="gc-section" aria-label="Additional Curated Collections">
+  <div style="margin-bottom: 0.85rem;">
+    <h2 style="margin: 0;">Additional Content</h2>
   </div>
 
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem;">
+  <div class="gc-grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));">
     {{ range .ArkCollections }}
     {{ $col := . }}
-    <div class="collection-card" data-collection="{{ $col.Slug }}" style="border: 1px solid var(--color-border); border-radius: var(--border-radius); padding: 1.1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.85rem; background: var(--color-surface);">
+    <div class="collection-card gc-item" data-collection="{{ $col.Slug }}" style="gap: 0.8rem;">
       <div>
-        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.65rem;">
-          <h3 style="margin: 0; font-size: 18px;">{{ $col.Name }}</h3>
-          <span class="secondary-text tabular" style="font-size: 13px; white-space: nowrap;">{{ $col.SizeRange }}</span>
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.6rem;">
+          <h3 style="margin: 0; font-size: 17.5px;">{{ $col.Name }}</h3>
+          <span class="gc-meta" style="white-space: nowrap;">{{ $col.SizeRange }}</span>
         </div>
 
         <!-- Tier Selector Pills -->
-        <div role="tablist" aria-label="{{ $col.Name }} tiers" style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+        <div role="tablist" aria-label="{{ $col.Name }} tiers" style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.65rem;">
           {{ range $idx, $tier := $col.Tiers }}
           <button
             type="button"
@@ -78,10 +113,10 @@
 
         <!-- Reactive Bundle List for Selected Tier -->
         {{ with index $col.Tiers 0 }}
-        <div id="tier-detail-{{ $col.Slug }}" style="background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--border-radius); padding: 0.7rem 0.75rem;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+        <div id="tier-detail-{{ $col.Slug }}" style="padding: 0.25rem 0 0;">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.4rem;">
             <strong id="tier-title-{{ $col.Slug }}" style="font-size: 13px;">{{ .Name }} &bull; {{ len .BundleTags }} bundles</strong>
-            <span id="tier-size-{{ $col.Slug }}" class="badge tabular">{{ .SizeLabel }}</span>
+            <span id="tier-size-{{ $col.Slug }}" class="gc-meta">{{ .SizeLabel }}</span>
           </div>
           <ul id="tier-tags-{{ $col.Slug }}" style="margin: 0; padding-left: 1.15rem; font-size: 13px; color: var(--color-text-secondary); columns: 2; column-gap: 1rem;">
             {{ range .BundleTags }}
@@ -107,34 +142,31 @@
 </section>
 
 <!-- 3. Regional Maps (9 US Regions + Maps Manager Link) -->
-<section class="card" aria-label="Regional Maps">
-  <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
-    <div>
-      <h2 style="margin: 0 0 0.2rem;">Regional Maps</h2>
-      <p class="secondary-text" style="font-size: 14px; margin: 0;">Download Protomaps (<code>.pmtiles</code>) regional packs directly into Ark's offline Maps server.</p>
-    </div>
-    <div style="background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--border-radius); padding: 0.55rem 0.85rem; font-size: 13px;">
-      Only need a specific country, or want the whole world? Open the <a href="/maps" style="color: var(--color-accent); font-weight: 600;">Maps Manager</a>.
-    </div>
+<section class="gc-section" aria-label="Regional Maps">
+  <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.85rem;">
+    <h2 style="margin: 0;">Regional Maps</h2>
+    <span class="secondary-text" style="font-size: 13.5px;">
+      Need a country or the whole world? Open <a href="/maps" style="color: var(--color-accent); font-weight: 600;">Maps Manager</a>.
+    </span>
   </div>
 
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.9rem;">
+  <div class="gc-grid" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));">
     {{ range .MapRegions }}
-    <div style="border: 1px solid {{ if .AllDownloaded }}var(--color-success){{ else }}var(--color-border){{ end }}; border-radius: var(--border-radius); padding: 1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.75rem; background: var(--color-surface);">
+    <div class="gc-item">
       <div>
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem;">
-          <strong style="font-size: 17px;">{{ .Name }}</strong>
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.3rem;">
+          <strong style="font-size: 16.5px;">{{ .Name }}</strong>
           {{ if .AllDownloaded }}
-          <span class="badge badge-success">All items downloaded</span>
+          <span class="status-dot-label is-running">Installed</span>
           {{ else if gt .DownloadedCount 0 }}
-          <span class="badge badge-accent">{{ .DownloadedCount }}/{{ .ItemCount }} on disk</span>
+          <span class="gc-meta">{{ .DownloadedCount }}/{{ .ItemCount }} on disk</span>
           {{ end }}
         </div>
         <p class="secondary-text" style="font-size: 14px; margin: 0;">{{ .Description }}</p>
       </div>
 
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--color-border);">
-        <span class="secondary-text" style="font-size: 13px;">Items: {{ .ItemCount }} | Size: {{ .SizeLabel }}</span>
+      <div class="gc-item-foot">
+        <span class="gc-meta">{{ .ItemCount }} items &middot; {{ .SizeLabel }}</span>
         <form action="/api/jobs" method="POST" style="margin: 0;">
           <input type="hidden" name="type" value="preset">
           <input type="hidden" name="target" value="map-{{ .Slug }}">
@@ -149,21 +181,20 @@
 </section>
 
 <!-- 4. Open Video & Creator Channels -->
-<section class="card" aria-label="Video and Creator Channels">
-  <div style="margin-bottom: 1rem;">
-    <h2 style="margin: 0 0 0.2rem;">Video &amp; Creator Channels</h2>
-    <p class="secondary-text" style="font-size: 14px; margin: 0;">Self-contained video ZIM archives for homesteading, emergency preparedness, and education.</p>
+<section class="gc-section" aria-label="Video and Creator Channels">
+  <div style="margin-bottom: 0.85rem;">
+    <h2 style="margin: 0;">Video &amp; Creator Channels</h2>
   </div>
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0.85rem;">
+  <div class="gc-grid" style="grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));">
     {{ range .CreatorVideoPacks }}
-    <div style="border: 1px solid var(--color-border); border-radius: var(--border-radius); padding: 1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.65rem; background: var(--color-surface);">
+    <div class="gc-item">
       <div>
         <strong style="font-size: 16px;">{{ .Name }}</strong>
-        <div class="secondary-text" style="font-size: 12px; margin-bottom: 0.35rem;">By {{ .Creator }}</div>
+        <div class="secondary-text" style="font-size: 12px; margin-bottom: 0.3rem;">By {{ .Creator }}</div>
         <p class="secondary-text" style="font-size: 13px; margin: 0;">{{ .Description }}</p>
       </div>
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--color-border);">
-        <span class="badge">{{ .SizeLabel }}</span>
+      <div class="gc-item-foot">
+        <span class="gc-meta">{{ .SizeLabel }}</span>
         <form action="/api/jobs" method="POST" style="margin: 0;">
           <input type="hidden" name="type" value="preset">
           <input type="hidden" name="target" value="{{ .ID }}">
@@ -176,11 +207,10 @@
 </section>
 
 <!-- 5. Direct Kiwix Library Browser & Downloader -->
-<section class="card" aria-label="Kiwix Library Direct Download">
-  <div class="card-header">
+<section class="gc-section" aria-label="Kiwix Library Direct Download">
+  <div class="card-header" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0.85rem;">
     <div>
-      <h2 style="margin: 0 0 0.2rem;">Kiwix Library Direct Access</h2>
-      <span class="secondary-text" style="font-size: 14px;">Search and download any <code>.zim</code> directly from <code>library.kiwix.org</code> into your offline Kiwix Library.</span>
+      <h2 style="margin: 0;">Kiwix Library Direct Access</h2>
     </div>
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
       <a href="/kiwix" class="btn btn-primary" style="min-height: 36px; padding: 0.25rem 0.8rem; font-size: 14px;">Full Kiwix Catalog Browser &rarr;</a>
@@ -189,7 +219,7 @@
     </div>
   </div>
 
-  <form id="kiwix-search-form" onsubmit="event.preventDefault(); searchKiwixCatalog();" style="display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem;">
+  <form id="kiwix-search-form" onsubmit="event.preventDefault(); searchKiwixCatalog();" style="display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.85rem;">
     <input type="text" id="kiwix-q" placeholder="Search Kiwix Library (e.g. wikipedia, medicine, python, fixit, gutenberg)..." style="flex: 2; min-width: 220px; padding: 0.55rem 0.85rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 15px;">
     <select id="kiwix-category" style="padding: 0.55rem 0.75rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 15px;">
       <option value="all">All Categories</option>
@@ -233,12 +263,11 @@
   </div>
 </section>
 
-<!-- 5. Download Any URL / Web Archive / Media -->
-<section class="card" aria-label="Download Custom URL">
-  <h2 style="margin-bottom: 0.5rem;">Download Any URL</h2>
-  <p class="secondary-text" style="margin-bottom: 1rem;">Paste a link to an article, webpage, direct <code>.zim</code> URL, video, or audio file to archive offline.</p>
+<!-- 6. Download Any URL / Web Archive / Media -->
+<section class="gc-section" aria-label="Download Custom URL">
+  <h2 style="margin-bottom: 0.75rem;">Download Any URL</h2>
 
-  <form action="/api/jobs" method="POST" style="display: flex; flex-direction: column; gap: 1rem; max-width: 640px;">
+  <form action="/api/jobs" method="POST" style="display: flex; flex-direction: column; gap: 0.9rem; max-width: 640px;">
     <div>
       <label for="url-input" style="display: block; font-weight: 600; margin-bottom: 0.25rem;">Target URL</label>
       <input type="url" id="url-input" name="target" placeholder="https://example.com/article" required style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 16px;">
