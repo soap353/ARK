@@ -20,7 +20,8 @@
     <strong>Restart required:</strong> Port changes take effect after restarting Ark.
   </div>
   {{ if .IsHost }}
-  <form action="/settings/restart" method="POST" style="margin: 0;">
+  <form action="/settings/restart" method="POST" style="margin: 0;" onsubmit="var b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.textContent='Restarting...';}">
+    <input type="hidden" name="redirect" value="/settings">
     <button type="submit" class="btn btn-primary" style="min-height: 36px; padding: 0.3rem 0.9rem; font-size: 14px;">Restart Ark Now</button>
   </form>
   {{ end }}
@@ -68,17 +69,17 @@
       </div>
     </div>
     <div class="form-group">
-      <label class="form-label">Local Bulletin Board &amp; LAN Drop (#41)</label>
+      <label class="form-label">Local Bulletin Board &amp; LAN Drop</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 48px;">
         <input type="checkbox" id="lan_drop_enabled" name="lan_drop_enabled" {{ if ne (index .Settings "lan_drop_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;">
-        <label for="lan_drop_enabled">Enable shared message board &amp; file drop at <a href="/lan-drop">/lan-drop</a></label>
+        <label for="lan_drop_enabled">Enable shared message board &amp; file drop at <a href="/lan-drop" style="color: var(--color-accent);">/lan-drop</a></label>
       </div>
     </div>
     <div class="form-group">
-      <label class="form-label">OPDS E-Reader Catalog Feed (#42)</label>
+      <label class="form-label">OPDS E-Reader Catalog Feed</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 48px;">
         <input type="checkbox" id="opds_enabled" name="opds_enabled" {{ if ne (index .Settings "opds_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;" title="Standard library catalog feed that lets e-reader apps (KOReader, Calibre, ReadEra) browse and download your books over Wi-Fi">
-        <label for="opds_enabled">Enable OPDS 1.2 XML feed at <a href="/opds" target="_blank">/opds</a> (for KOReader, ReadEra, Calibre)</label>
+        <label for="opds_enabled">Enable OPDS 1.2 XML feed at <a href="/opds" target="_blank" style="color: var(--color-accent);">/opds</a> (for KOReader, ReadEra, Calibre)</label>
       </div>
     </div>
     <div class="form-group">
@@ -347,15 +348,16 @@
         </div>
       </div>
       <div id="gh-release-status" class="secondary-text" style="font-size: 14px;">Not checked yet.</div>
-      <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; padding-right: 11.5rem;">
+      <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: center;">
+        <input type="hidden" name="redirect" value="/settings">
         <button type="submit" id="gh-update-btn" class="btn btn-primary">Download &amp; Install Latest Release</button>
-        <button type="submit" formaction="/settings/restart" class="btn">Restart Ark Service</button>
+        <button type="submit" id="gh-restart-btn" formaction="/settings/restart" class="btn">Restart Ark Service</button>
+        <div id="gh-update-loader" aria-live="polite" style="display: none; align-items: center; gap: 0.45rem; font-size: 13px; color: var(--color-text-secondary);">
+          <span class="gh-spinner" aria-hidden="true"></span>
+          <span id="gh-update-loader-text">Downloading release...</span>
+        </div>
       </div>
     </form>
-    <div id="gh-update-loader" aria-live="polite" style="display: none; position: absolute; right: 0; bottom: 1.25rem; align-items: center; gap: 0.45rem; font-size: 13px; color: var(--color-text-secondary);">
-      <span class="gh-spinner" aria-hidden="true"></span>
-      <span id="gh-update-loader-text">Downloading release...</span>
-    </div>
   </div>
 
   <!-- Local / USB Bundle Update -->
@@ -465,7 +467,7 @@ function detectAI() {
     const first = data.servers[0];
     document.getElementById('ai_server_url').value = first.url;
     populateModels(first.models);
-    statusEl.textContent = 'Detected ' + first.name + ' at ' + first.url + ' (' + (first.models ? first.models.length : 0) + ' model(s) listed). Click Save AI Settings.';
+    statusEl.textContent = 'Detected ' + first.name + ' at ' + first.url + ' (' + (first.models ? first.models.length : 0) + ' model(s) listed). Click Save Default AI Settings.';
     refreshAIProperties();
   })
   .catch(err => { statusEl.textContent = 'Detect error: ' + err; });
@@ -612,8 +614,16 @@ function setGHLoader(visible, text) {
 (function() {
   const form = document.getElementById('gh-update-form');
   const updateBtn = document.getElementById('gh-update-btn');
+  const restartBtn = document.getElementById('gh-restart-btn');
   if (!form || !updateBtn) return;
   form.addEventListener('submit', function(ev) {
+    if (ev.submitter === restartBtn) {
+      setGHLoader(true, 'Restarting Ark...');
+      const st = document.getElementById('gh-release-status');
+      if (st) st.textContent = 'Stopping services and relaunching Ark...';
+      setTimeout(function() { restartBtn.disabled = true; }, 0);
+      return;
+    }
     if (ev.submitter && ev.submitter !== updateBtn) return;
     setGHLoader(true, 'Downloading release...');
     const st = document.getElementById('gh-release-status');

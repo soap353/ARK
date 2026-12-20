@@ -138,6 +138,7 @@ func (qm *QueueManager) Start(ctx context.Context) {
 		qm.mu.Unlock()
 		return
 	}
+	qm.stopCh = make(chan struct{})
 	qm.running = true
 	qm.mu.Unlock()
 
@@ -331,7 +332,11 @@ func (qm *QueueManager) runWorker(ctx context.Context, job *Job, sem chan struct
 		}
 		_ = qm.store.SetStatus(ctx, job.ID, StatusFailed, err.Error())
 	} else {
-		_ = qm.store.UpdateProgress(ctx, job.ID, 100.0, "Completed", job.TotalBytes, job.TotalBytes, 0)
+		doneBytes := job.TotalBytes
+		if doneBytes == 0 {
+			doneBytes = job.BytesDownloaded
+		}
+		_ = qm.store.UpdateProgress(ctx, job.ID, 100.0, "Completed", doneBytes, job.TotalBytes, 0)
 		_ = qm.store.SetStatus(ctx, job.ID, StatusDone, "")
 	}
 }

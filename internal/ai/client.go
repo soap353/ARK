@@ -539,7 +539,7 @@ func (c Conn) ChatStreamWithThinking(ctx context.Context, msgs []Msg, onToken fu
 	}
 	hc := c.HTTPClient
 	if hc == nil {
-		hc = sharedAIClient
+		hc = sharedStreamClient
 	}
 	resp, err := hc.Do(req)
 	if err != nil {

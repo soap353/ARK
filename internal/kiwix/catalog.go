@@ -115,6 +115,9 @@ func FetchOPDSFeed(ctx context.Context, client *http.Client, baseURL string, par
 	if err != nil {
 		return nil, fmt.Errorf("invalid base url: %w", err)
 	}
+	if u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+		return nil, fmt.Errorf("invalid opds url scheme or host: %q", baseURL)
+	}
 
 	q := u.Query()
 	if params.Query != "" {
@@ -153,7 +156,7 @@ func FetchOPDSFeed(ctx context.Context, client *http.Client, baseURL string, par
 		return nil, fmt.Errorf("opds feed error: status code %d", resp.StatusCode)
 	}
 
-	return ParseOPDSFeed(resp.Body)
+	return ParseOPDSFeed(io.LimitReader(resp.Body, 16<<20))
 }
 
 // CatalogItem corresponds to the catalog_items table.

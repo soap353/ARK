@@ -425,11 +425,12 @@ func (s *Server) handleAPILANClientPermissions(w http.ResponseWriter, r *http.Re
 		return
 	}
 	_ = r.ParseForm()
-	ip := strings.TrimSpace(r.FormValue("ip"))
-	if ip == "" {
-		redirectWithQuery(w, r, "/system", "err", "Missing client IP.")
+	rawIP := strings.TrimSpace(r.FormValue("ip"))
+	if net.ParseIP(rawIP) == nil {
+		redirectWithQuery(w, r, "/system", "err", "Invalid client IP address.")
 		return
 	}
+	ip := normalizeClientIP(rawIP)
 	allowedKeys := map[string]bool{
 		"library": true, "maps": true, "ask": true, "tools": true,
 		"field-guide": true, "lan-drop": true, "mesh": true, "apps": true, "standalone": true,

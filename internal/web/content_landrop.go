@@ -406,7 +406,7 @@ func (s *Server) buildConnectedDevices(posts []LANDropPostView) []LANDropDeviceV
 		d.Online = now.Sub(rec.LastSeen) <= 5*time.Minute
 		d.LastSeen = rec.LastSeen.Format("15:04:05")
 		if d.IsRemote && rec.Device != "" {
-			d.Label = rec.Device + " Ã‚Â· " + rec.Addr
+			d.Label = rec.Device + " · " + rec.Addr
 		} else if !d.IsRemote {
 			d.Label = "Host (" + rec.Device + ")"
 		}
@@ -673,6 +673,9 @@ func (s *Server) handleAPILANDropPost(w http.ResponseWriter, r *http.Request) {
 		INSERT INTO lan_posts (id, author, category, message, file_name, file_rel, file_size, remote_addr, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, id, author, category, message, fileName, fileRel, fileSize, remoteHost, nowRFC); err != nil {
+		if fileRel != "" && s.dataDir != "" {
+			_ = os.Remove(filepath.Join(s.dataDir, "landrop", filepath.Base(fileRel)))
+		}
 		http.Error(w, "failed to save post: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

@@ -34,7 +34,7 @@ func (s *Server) renderZIMStartPage(w http.ResponseWriter, stem, zimPath string,
 	if s.isZIMIndexed(zimPath) {
 		aiBadge = `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--ark-border, #DCD6CC);background:var(--ark-surface, #FDFBF7);">Indexed in Ask AI</span>`
 	} else {
-		aiBadge = `<button type="button" id="ark-home-add-ai" onclick="var b=this;b.disabled=true;b.textContent='Queueing...';fetch('/api/ai/index',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body:'path='+encodeURIComponent('zim/` + html.EscapeString(stem+".zim") + `')+'&ajax=1'}).then(r=>r.json()).then(d=>{b.textContent=d.ok?'Indexing in AI...':('Error: '+(d.error||'failed'));}).catch(()=>{b.textContent='Error';});" style="padding:5px 12px;border-radius:999px;border:none;background:#C25E28;color:#FDFBF7;font-size:12px;font-weight:600;cursor:pointer;">+ Add Archive to AI</button>`
+		aiBadge = `<button type="button" id="ark-home-add-ai" data-path="zim/` + html.EscapeString(stem+".zim") + `" onclick="var b=this;b.disabled=true;b.textContent='Queueing...';fetch('/api/ai/index',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body:'path='+encodeURIComponent(b.getAttribute('data-path')||'')+'&ajax=1'}).then(r=>r.json()).then(d=>{b.textContent=d.ok?'Indexing in AI...':('Error: '+(d.error||'failed'));}).catch(()=>{b.textContent='Error';});" style="padding:5px 12px;border-radius:999px;border:none;background:#C25E28;color:#FDFBF7;font-size:12px;font-weight:600;cursor:pointer;">+ Add Archive to AI</button>`
 	}
 
 	_, _ = fmt.Fprintf(w, `<!DOCTYPE html>
@@ -42,7 +42,7 @@ func (s *Server) renderZIMStartPage(w http.ResponseWriter, stem, zimPath string,
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>%s â€” Ark Reader</title>
+<title>%s — Ark Reader</title>
 %s
 <style>
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
@@ -1097,7 +1097,7 @@ func (s *Server) renderLocalZIMIndex(w http.ResponseWriter) {
 		}
 		itemsHTML.WriteString(`</ul>`)
 	}
-	_, _ = fmt.Fprintf(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Local ZIM Reader â€” Ark</title><link rel="stylesheet" href="/static/ark.css"></head><body style="padding:2rem;max-width:860px;margin:0 auto;"><p><a href="/library">&larr; Back to Library</a></p><h1>Local ZIM Reader</h1><p class="secondary-text">Reading directly from local ZIM archives stored on disk.</p>%s</body></html>`, itemsHTML.String())
+	_, _ = fmt.Fprintf(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Local ZIM Reader — Ark</title><link rel="stylesheet" href="/static/ark.css"></head><body style="padding:2rem;max-width:860px;margin:0 auto;"><p><a href="/library">&larr; Back to Library</a></p><h1>Local ZIM Reader</h1><p class="secondary-text">Reading directly from local ZIM archives stored on disk.</p>%s</body></html>`, itemsHTML.String())
 }
 
 func (s *Server) renderZIMSearchResults(w http.ResponseWriter, stem, query string, hits []zimTitleRecord, total, page, pageSize int, archiveIndexed bool) {

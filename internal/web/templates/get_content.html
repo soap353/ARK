@@ -101,7 +101,7 @@
     <h2 style="margin: 0;">Additional Content</h2>
   </div>
 
-  <div class="gc-grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));">
+  <div class="gc-grid" style="grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));">
     {{ range .ArkCollections }}
     {{ $col := . }}
     <div class="collection-card gc-item" data-collection="{{ $col.Slug }}" style="gap: 0.8rem;">

@@ -752,8 +752,28 @@ func (s *Server) assembleAIChatContext(ctx context.Context, req *aiChatRequest, 
 	var ctxBuilder strings.Builder
 	seenPath := make(map[string]bool)
 
+	topK := 3
+	liveZIMK := 2
+	maxCandidates := 8
+	if req.ThinkingMode {
+		topK = 6
+		if req.TopK >= 1 {
+			topK = req.TopK
+			if topK > 15 {
+				topK = 15
+			}
+		}
+		liveZIMK = topK
+		if liveZIMK > 6 {
+			liveZIMK = 6
+		}
+		if topK > maxCandidates {
+			maxCandidates = topK
+		}
+	}
+
 	addCandidate := func(title, cleanTitle, sourcePath, urlStr, text, snippet string) {
-		if len(candidates) >= 8 || strings.TrimSpace(text) == "" {
+		if len(candidates) >= maxCandidates || strings.TrimSpace(text) == "" {
 			return
 		}
 		if sourcePath != "" && seenPath[sourcePath] {
@@ -797,21 +817,6 @@ func (s *Server) assembleAIChatContext(ctx context.Context, req *aiChatRequest, 
 		}
 	}
 
-	topK := 3
-	liveZIMK := 2
-	if req.ThinkingMode {
-		topK = 6
-		if req.TopK >= 1 {
-			topK = req.TopK
-			if topK > 15 {
-				topK = 15
-			}
-		}
-		liveZIMK = topK
-		if liveZIMK > 6 {
-			liveZIMK = 6
-		}
-	}
 	calcRes := evalAskMathTool(req.Question)
 	if queryNeedsLocalKnowledge(req.Question, req.Scope, req.TriageType, req.PreZIM, req.SourcesOnly, calcRes != "") && req.Scope != "attached" {
 		if req.Scope == "all" || req.Scope == "notes" || req.Scope == "zim" {
@@ -1348,7 +1353,7 @@ type chatMapAction struct {
 var (
 	coordPairRe  = regexp.MustCompile(`(-?\d{1,2}\.\d{2,})\s*,\s*(-?\d{1,3}\.\d{2,})`)
 	mathExprRe   = regexp.MustCompile(`(?:^|[^a-zA-Z0-9.])(\(?\s*-?\d+(?:\.\d+)?(?:\s*[+\-*/]\s*\(?\s*-?\d+(?:\.\d+)?\s*\)?)+\s*\)?)(?:$|[^a-zA-Z0-9.])`)
-	unitConvRe   = regexp.MustCompile(`(?i)\b(-?\d+(?:\.\d+)?)\s*(Â°?[cf]|celsius|fahrenheit|kg|lbs?|pounds?|km|miles?|mi|ft|feet|meters?|liters?|l|gal|gallons?|oz|ml|mhz)\b`)
+	unitConvRe   = regexp.MustCompile(`(?i)\b(-?\d+(?:\.\d+)?)\s*(°?[cf]|celsius|fahrenheit|kg|lbs?|pounds?|km|miles?|mi|ft|feet|meters?|liters?|l|gal|gallons?|oz|ml|mhz)\b`)
 	dosageRe     = regexp.MustCompile(`(?i)\b(\d+(?:\.\d+)?)\s*mg/kg\b.*?\b(\d+(?:\.\d+)?)\s*(kg|lbs?|pounds?)\b`)
 	batteryWhRe  = regexp.MustCompile(`(?i)\b(\d+(?:\.\d+)?)\s*ah\b.*?\b(\d+(?:\.\d+)?)\s*v\b`)
 	wattLoadRe   = regexp.MustCompile(`(?i)\b(\d+(?:\.\d+)?)\s*w(?:atts?)?\b`)
@@ -1786,7 +1791,7 @@ func (s *Server) queryMapWaypointsContext(query string) string {
 		p := it.pin
 		fmt.Fprintf(&b, "- %s [%s] at (%.5f, %.5f)", p.Title, p.Category, p.Lat, p.Lng)
 		if hasRef {
-			fmt.Fprintf(&b, " â€” %.2f km (%.2f mi) away", it.dist, it.dist*0.621371)
+			fmt.Fprintf(&b, " — %.2f km (%.2f mi) away", it.dist, it.dist*0.621371)
 		}
 		if p.Note != "" {
 			fmt.Fprintf(&b, " | Note: %s", p.Note)
@@ -1885,14 +1890,14 @@ func evalAskMathTool(query string) string {
 		if strings.HasPrefix(strings.ToLower(m[3]), "lb") || strings.HasPrefix(strings.ToLower(m[3]), "pound") {
 			wtKg = wt * 0.45359237
 		}
-		notes = append(notes, fmt.Sprintf("Weight-based dosage: %.2f mg/kg Ã— %.2f kg = %.2f mg", mgPerKg, wtKg, mgPerKg*wtKg))
+		notes = append(notes, fmt.Sprintf("Weight-based dosage: %.2f mg/kg × %.2f kg = %.2f mg", mgPerKg, wtKg, mgPerKg*wtKg))
 	}
 
 	if m := batteryWhRe.FindStringSubmatch(query); len(m) == 3 {
 		ah, _ := strconv.ParseFloat(m[1], 64)
 		volts, _ := strconv.ParseFloat(m[2], 64)
 		wh := ah * volts
-		line := fmt.Sprintf("Battery energy: %.2f Ah Ã— %.2f V = %.2f Wh (usable ~%.2f Wh at 80%% DoD)", ah, volts, wh, wh*0.8)
+		line := fmt.Sprintf("Battery energy: %.2f Ah × %.2f V = %.2f Wh (usable ~%.2f Wh at 80%% DoD)", ah, volts, wh, wh*0.8)
 		if wm := wattLoadRe.FindStringSubmatch(query); len(wm) == 2 {
 			w, _ := strconv.ParseFloat(wm[1], 64)
 			if w > 0 {
@@ -1907,12 +1912,12 @@ func evalAskMathTool(query string) string {
 		if err != nil {
 			continue
 		}
-		u := strings.ToLower(strings.TrimPrefix(m[2], "Â°"))
+		u := strings.ToLower(strings.TrimPrefix(m[2], "°"))
 		switch u {
 		case "f", "fahrenheit":
-			notes = append(notes, fmt.Sprintf("%.2f Â°F = %.2f Â°C", val, (val-32)*5.0/9.0))
+			notes = append(notes, fmt.Sprintf("%.2f °F = %.2f °C", val, (val-32)*5.0/9.0))
 		case "c", "celsius":
-			notes = append(notes, fmt.Sprintf("%.2f Â°C = %.2f Â°F", val, val*9.0/5.0+32))
+			notes = append(notes, fmt.Sprintf("%.2f °C = %.2f °F", val, val*9.0/5.0+32))
 		case "kg":
 			notes = append(notes, fmt.Sprintf("%.3f kg = %.3f lb", val, val*2.20462262))
 		case "lb", "lbs", "pound", "pounds":
@@ -1929,7 +1934,7 @@ func evalAskMathTool(query string) string {
 			notes = append(notes, fmt.Sprintf("%.3f gal = %.3f L", val, val*3.78541178))
 		case "mhz":
 			if val > 0 {
-				notes = append(notes, fmt.Sprintf("%.3f MHz full wavelength = %.3f m; half-wave dipole â‰ˆ %.3f m (%.2f ft)", val, 299.792458/val, 142.65/val, 468.0/val))
+				notes = append(notes, fmt.Sprintf("%.3f MHz full wavelength = %.3f m; half-wave dipole ≈ %.3f m (%.2f ft)", val, 299.792458/val, 142.65/val, 468.0/val))
 			}
 		}
 	}

@@ -106,7 +106,7 @@ func (s *Server) collectGlobalSearchCandidates(ctx context.Context, rawQuery str
 		out = append(out, searchCandidate{
 			Category: "Library",
 			Title:    it.Title,
-			Subtitle: strings.TrimSpace(it.Category + " Â· " + it.Size),
+			Subtitle: strings.TrimSpace(it.Category + " · " + it.Size),
 			Extra:    it.FileName + " " + it.Category,
 			URL:      it.OpenURL,
 			Bonus:    10,
@@ -162,7 +162,7 @@ func (s *Server) collectGlobalSearchCandidates(ctx context.Context, rawQuery str
 		out = append(out, searchCandidate{
 			Category: "Map Download",
 			Title:    opt.Name,
-			Subtitle: opt.Region + " Â· " + opt.SizeEstimate + " (available to download)",
+			Subtitle: opt.Region + " · " + opt.SizeEstimate + " (available to download)",
 			Extra:    opt.Slug + " " + opt.Region + " map pmtiles",
 			URL:      "/maps#extract-maps",
 		})
@@ -174,7 +174,7 @@ func (s *Server) collectGlobalSearchCandidates(ctx context.Context, rawQuery str
 		out = append(out, searchCandidate{
 			Category: "Map Download",
 			Title:    st.Title + " Map (z0-15)",
-			Subtitle: fmt.Sprintf("US State Â· ~%d MB (available to download)", st.SizeMB),
+			Subtitle: fmt.Sprintf("US State · ~%d MB (available to download)", st.SizeMB),
 			Extra:    st.ID + " state us map pmtiles",
 			URL:      "/maps#extract-maps",
 		})
@@ -187,7 +187,7 @@ func (s *Server) collectGlobalSearchCandidates(ctx context.Context, rawQuery str
 			names := strings.Join(r.CommonNames, ", ")
 			sub := r.Kind
 			if names != "" {
-				sub = names + " Â· " + r.Kind
+				sub = names + " · " + r.Kind
 			}
 			out = append(out, searchCandidate{
 				Category: "Remedy",
@@ -212,7 +212,7 @@ func (s *Server) collectGlobalSearchCandidates(ctx context.Context, rawQuery str
 		out = append(out, searchCandidate{
 			Category: "Mesh Node",
 			Title:    title,
-			Subtitle: strings.TrimSpace(n.ShortName + " Â· " + n.Protocol + " Â· " + n.NodeID),
+			Subtitle: strings.TrimSpace(n.ShortName + " · " + n.Protocol + " · " + n.NodeID),
 			Extra:    n.NodeID + " " + n.ShortName + " " + n.Hardware + " " + n.Protocol + " lora mesh",
 			URL:      "/mesh",
 			Bonus:    10,
@@ -235,7 +235,7 @@ func (s *Server) collectGlobalSearchCandidates(ctx context.Context, rawQuery str
 			out = append(out, searchCandidate{
 				Category: "Bulletin",
 				Title:    title,
-				Subtitle: p.Category + " by " + p.Author + " Â· " + p.CreatedAt,
+				Subtitle: p.Category + " by " + p.Author + " · " + p.CreatedAt,
 				Extra:    p.Author + " " + p.Category + " " + p.Message + " " + p.FileName + " bulletin lan drop",
 				URL:      "/lan-drop",
 				Bonus:    8,
@@ -318,7 +318,7 @@ func (s *Server) collectGlobalSearchCandidates(ctx context.Context, rawQuery str
 						sub = "Generic: " + generic
 					}
 					if imprint != "" {
-						sub += " Â· Imprint: " + imprint
+						sub += " · Imprint: " + imprint
 					}
 					link := "/ask?q=" + url.QueryEscape(title+" dosage and warnings")
 					if dlRunning {

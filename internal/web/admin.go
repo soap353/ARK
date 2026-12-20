@@ -394,6 +394,9 @@ func (s *Server) handleAPIUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	repo := strings.TrimSpace(r.URL.Query().Get("repo"))
 	if repo == "" {
 		repo = s.resolveGitHubRepo()
+	} else if !update.IsValidRepo(repo) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid GitHub repository (expected owner/repo)"})
+		return
 	}
 	apiBase := strings.TrimSpace(os.Getenv("ARK_GITHUB_API_URL"))
 	rel, err := update.CheckGitHubRelease(r.Context(), nil, apiBase, repo, update.ArkVersion)
@@ -429,6 +432,7 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		redirectWithQuery(w, r, "/settings", "err", err.Error())
 		return
 	}
+	exePath = update.ResolveExecutablePath(exePath)
 	s.stopAllContainersForLifecycle(r.Context())
 	if err := update.ApplyUpdate(exePath, newBin, s.dataDir, update.ArkVersion, m.Version); err != nil {
 		redirectWithQuery(w, r, "/settings", "err", "Apply update failed: "+err.Error())
@@ -444,6 +448,9 @@ func (s *Server) handleSettingsUpdateGitHub(w http.ResponseWriter, r *http.Reque
 	repo := strings.TrimSpace(r.FormValue("github_repo"))
 	if repo == "" {
 		repo = s.resolveGitHubRepo()
+	} else if !update.IsValidRepo(repo) {
+		redirectWithQuery(w, r, "/settings", "err", "Invalid GitHub repository (expected owner/repo).")
+		return
 	} else {
 		_ = s.saveSettings(map[string]string{"github_repo": repo})
 	}
@@ -464,6 +471,7 @@ func (s *Server) handleSettingsUpdateGitHub(w http.ResponseWriter, r *http.Reque
 		redirectWithQuery(w, r, "/settings", "err", err.Error())
 		return
 	}
+	exePath = update.ResolveExecutablePath(exePath)
 
 	s.stopAllContainersForLifecycle(r.Context())
 
@@ -486,6 +494,7 @@ func (s *Server) handleSettingsRollback(w http.ResponseWriter, r *http.Request) 
 		redirectWithQuery(w, r, "/settings", "err", err.Error())
 		return
 	}
+	exePath = update.ResolveExecutablePath(exePath)
 	if err := update.Rollback(exePath, s.dataDir); err != nil {
 		redirectWithQuery(w, r, "/settings", "err", "Rollback failed: "+err.Error())
 		return
@@ -541,27 +550,6 @@ func stripEnvKey(env []string, key string) []string {
 	return out
 }
 
-func resolveRestartExecutable(rawExe string) string {
-	exe := strings.TrimSpace(rawExe)
-	if exe == "" {
-		return ""
-	}
-	// On Linux, replacing a running binary can leave " (deleted)" on /proc/self/exe.
-	if trimmed, ok := strings.CutSuffix(exe, " (deleted)"); ok {
-		if _, err := os.Stat(trimmed); err == nil {
-			exe = trimmed
-		}
-	}
-	// After ApplyUpdate / Rollback renames the running binary to ark.exe.old,
-	// os.Executable() still points to the .old file; launch the updated binary instead.
-	if trimmed, ok := strings.CutSuffix(exe, ".old"); ok {
-		if _, err := os.Stat(trimmed); err == nil {
-			exe = trimmed
-		}
-	}
-	return exe
-}
-
 func (s *Server) handleSettingsRestart(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
@@ -587,7 +575,7 @@ func (s *Server) handleSettingsRestart(w http.ResponseWriter, r *http.Request) {
 	relaunched := false
 	if os.Getenv("ARK_IN_CONTAINER") != "1" {
 		if rawExe, err := os.Executable(); err == nil {
-			exe := resolveRestartExecutable(rawExe)
+			exe := update.ResolveExecutablePath(rawExe)
 			lowExe := strings.ToLower(exe)
 			if exe != "" && !strings.HasSuffix(lowExe, ".test") && !strings.HasSuffix(lowExe, ".test.exe") {
 				cmd := exec.Command(exe, stripPortArgs(os.Args[1:])...)
@@ -798,16 +786,16 @@ func (s *Server) handleAPIContainerRestart(w http.ResponseWriter, r *http.Reques
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
-	appID := r.FormValue("id")
-	if appID != "" && s.docker != nil && s.docker.IsAvailable(r.Context()) {
+	appID := strings.TrimSpace(r.FormValue("id"))
+	if apps.IsValidAppID(appID) && s.docker != nil && s.docker.IsAvailable(r.Context()) {
 		_ = s.docker.Restart(r.Context(), appID, 2)
 	}
 	http.Redirect(w, r, sanitizeLocalRedirect(r.FormValue("redirect")), http.StatusSeeOther)
 }
 
 func (s *Server) handleAPIContainerLogs(w http.ResponseWriter, r *http.Request) {
-	appID := r.URL.Query().Get("id")
-	if appID == "" || s.docker == nil || !s.docker.IsAvailable(r.Context()) {
+	appID := strings.TrimSpace(r.URL.Query().Get("id"))
+	if !apps.IsValidAppID(appID) || s.docker == nil || !s.docker.IsAvailable(r.Context()) {
 		http.Error(w, "Docker or app unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -950,6 +938,9 @@ func (s *Server) handleAPIStorageCheckSpace(w http.ResponseWriter, r *http.Reque
 // ---------------------------------------------------------------------------
 
 func (s *Server) loadAnyManifest(appID string) (*apps.AppManifest, error) {
+	if !apps.IsValidAppID(appID) {
+		return nil, fmt.Errorf("invalid app id %q", appID)
+	}
 	var m *apps.AppManifest
 	var err error
 	catDir := findCatalogDir()

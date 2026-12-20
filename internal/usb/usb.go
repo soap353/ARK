@@ -482,8 +482,15 @@ func VerifyManifest(targetPath string) (int, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return 0, fmt.Errorf("parse manifest.json: %w", err)
 	}
+	absTarget, err := filepath.Abs(targetPath)
+	if err != nil {
+		return 0, fmt.Errorf("resolve target path: %w", err)
+	}
 	for _, mf := range m.Files {
-		p := filepath.Join(targetPath, filepath.FromSlash(mf.RelPath))
+		p := filepath.Clean(filepath.Join(absTarget, filepath.FromSlash(mf.RelPath)))
+		if !strings.HasPrefix(p, absTarget+string(filepath.Separator)) {
+			return 0, fmt.Errorf("invalid bundle path %q escapes target directory", mf.RelPath)
+		}
 		fi, err := os.Stat(p)
 		if err != nil {
 			return 0, fmt.Errorf("missing bundle file %s: %w", mf.RelPath, err)

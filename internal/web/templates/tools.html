@@ -63,6 +63,83 @@
 </div>
 
 <!-- 0. Desmos-Style Graphing & Scientific Calculator -->
+<style>
+  .gc-workspace {
+    display: flex;
+    min-height: 580px;
+    height: 66vh;
+    max-height: 760px;
+    position: relative;
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+  .gc-sidebar {
+    width: 345px;
+    max-width: 46vw;
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--color-border);
+    background: var(--color-bg);
+    overflow: hidden;
+  }
+  .gc-canvas-wrap {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    background: var(--color-surface);
+    overflow: hidden;
+  }
+  .gc-bottom-hud {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+    z-index: 5;
+    pointer-events: none;
+  }
+  .gc-bottom-hud button {
+    pointer-events: auto;
+    flex-shrink: 0;
+  }
+  #gc-hud {
+    background: rgba(27,46,38,0.92);
+    color: #F5F2EB;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    pointer-events: none;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  @media (max-width: 720px) {
+    .gc-workspace {
+      flex-direction: column;
+      height: auto;
+      max-height: none;
+      min-height: 0;
+    }
+    .gc-sidebar {
+      width: 100%;
+      max-width: 100%;
+      border-right: none;
+      border-bottom: 1px solid var(--color-border);
+      max-height: 360px;
+    }
+    .gc-canvas-wrap {
+      flex: none;
+      width: 100%;
+      height: 360px;
+      min-height: 320px;
+    }
+  }
+</style>
 <div id="tab-graph" class="card calc-panel" style="padding:0;overflow:hidden;">
   <!-- Top compact Desmos-style header bar -->
   <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;padding:0.55rem 0.9rem;background:#1B2E26;color:#F5F2EB;border-bottom:1px solid #2A4338;">
@@ -86,9 +163,9 @@
   </div>
 
   <!-- Split Desmos Workspace -->
-  <div style="display:flex;min-height:580px;height:66vh;max-height:760px;position:relative;background:var(--color-surface);color:var(--color-text);">
+  <div class="gc-workspace">
     <!-- Left Expression Sidebar -->
-    <div id="gc-sidebar" style="width:345px;max-width:46vw;flex:0 0 auto;display:flex;flex-direction:column;border-right:1px solid var(--color-border);background:var(--color-bg);overflow:hidden;">
+    <div id="gc-sidebar" class="gc-sidebar">
       <!-- Add Expression Toolbar -->
       <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;padding:0.45rem 0.6rem;background:var(--color-bg);border-bottom:1px solid var(--color-border);">
         <button type="button" class="btn" style="min-height:30px;padding:0.2rem 0.65rem;font-size:13px;font-weight:600;" onclick="gcAddExpr('')">+ Expression</button>
@@ -120,7 +197,7 @@
     </div>
 
     <!-- Right Graph Paper Area -->
-    <div style="flex:1;min-width:0;position:relative;background:var(--color-surface);overflow:hidden;">
+    <div class="gc-canvas-wrap">
       <canvas id="gc-canvas" style="display:block;width:100%;height:100%;cursor:grab;touch-action:none;"></canvas>
 
       <!-- Floating Top-Right Controls (Wrench + Zoom Stack) -->
@@ -175,9 +252,9 @@
       </div>
 
       <!-- Floating Bottom-Left Coord Pill + Keypad Toggle -->
-      <div style="position:absolute;left:10px;bottom:10px;display:flex;gap:6px;align-items:center;z-index:5;">
+      <div class="gc-bottom-hud">
         <button type="button" onclick="gcToggleKeypad()" style="height:30px;padding:0 10px;border-radius:6px;border:1px solid var(--color-border);background:var(--color-surface);box-shadow:0 2px 6px rgba(0,0,0,0.16);cursor:pointer;font-size:13px;color:var(--color-text);">&#9000; Keypad</button>
-        <div id="gc-hud" class="tabular" style="background:rgba(27,46,38,0.92);color:#F5F2EB;padding:5px 10px;border-radius:6px;font-size:12px;pointer-events:none;">Click any curve or drag to pan</div>
+        <div id="gc-hud" class="tabular">Click any curve or drag to pan</div>
       </div>
     </div>
   </div>
@@ -508,7 +585,7 @@
 
 <!-- 5e. Everyday Math, Tip & Date -->
 <div id="tab-math" class="card calc-panel" style="display:none;">
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.25rem;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px, 100%),1fr));gap:1.25rem;">
     <div style="padding:0.25rem 0;border-top:1px solid var(--color-border);min-width:0;">
       <h3 style="margin:0.65rem 0 0.55rem;font-size:15px;">Percentage &amp; Change</h3>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:0.6rem;">

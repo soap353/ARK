@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -729,7 +730,7 @@ func (s *Server) handleAPIPeersDownload(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filepath.Base(cleanRel)))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(cleanRel)}))
 	http.ServeContent(w, r, filepath.Base(cleanRel), info.ModTime(), f)
 }
 
@@ -972,6 +973,7 @@ func (s *Server) handlePeerProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Forbidden: path not permitted through peer proxy.", http.StatusForbidden)
 		return
 	}
+	cleanTargetPath := path.Clean(targetPath)
 	baseURL, ok := s.resolvePeerBaseByID(peerID)
 	if !ok {
 		http.Error(w, "Peer Ark instance is not currently reachable.", http.StatusBadGateway)
@@ -991,7 +993,7 @@ func (s *Server) handlePeerProxy(w http.ResponseWriter, r *http.Request) {
 		origDirector(req)
 		req.URL.Scheme = target.Scheme
 		req.URL.Host = target.Host
-		req.URL.Path = targetPath
+		req.URL.Path = cleanTargetPath
 		req.URL.RawPath = ""
 		req.URL.RawQuery = r.URL.RawQuery
 		req.Host = target.Host

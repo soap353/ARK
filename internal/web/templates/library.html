@@ -207,7 +207,7 @@
     hideMenu();
     if (!base || !rel) return;
 
-    showToast('<strong>Queueing download:</strong> ' + escapeHTML(title) + '...', false);
+    notifyAI('Queueing download: ' + title + '...', false);
     var body = new URLSearchParams();
     body.set('peer_base_url', base);
     body.set('rel_path', rel);
@@ -222,16 +222,13 @@
       .then(function(r) { return r.json(); })
       .then(function(data) {
         if (data.ok) {
-          showToast('<strong>' + escapeHTML(data.msg || 'Download queued') + '</strong>', false);
-          if (typeof arkShowDownloadToast === 'function' && !data.skipped) {
-            arkShowDownloadToast('Downloading ' + title);
-          }
+          notifyAI(data.msg || ('Downloading ' + title), false);
         } else {
-          showToast('<strong>Download failed:</strong> ' + escapeHTML(data.error || 'Could not start download.'), true);
+          notifyAI('Download failed: ' + (data.error || 'Could not start download.'), true);
         }
       })
       .catch(function(err) {
-        showToast('<strong>Download failed:</strong> ' + escapeHTML(err.message), true);
+        notifyAI('Download failed: ' + err.message, true);
       });
   });
 
@@ -354,6 +351,7 @@ function checkZimUpdates() {
       });
       html += '</div>';
       body.innerHTML = html;
+      if (typeof arkSyncDownloadButtons === 'function') arkSyncDownloadButtons();
     })
     .catch(function(err) {
       body.textContent = 'Update check failed: ' + err.message;

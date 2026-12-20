@@ -178,7 +178,11 @@ func GetDiskUsage(ctx context.Context, dataDir string) (*DiskUsageReport, error)
 func ListCategoryFiles(dataDir, category string) ([]FileItem, error) {
 	subPath, ok := CategoryFolderMap[category]
 	if !ok {
-		subPath = category
+		cleanCat := filepath.Clean(category)
+		if cleanCat == "." || cleanCat == ".." || strings.HasPrefix(cleanCat, ".."+string(filepath.Separator)) || filepath.IsAbs(cleanCat) {
+			return nil, fmt.Errorf("invalid storage category %q", category)
+		}
+		subPath = cleanCat
 	}
 	catDir := filepath.Join(dataDir, subPath)
 

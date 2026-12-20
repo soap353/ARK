@@ -57,6 +57,50 @@ type PendingMarker struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+// ResolveExecutablePath normalizes os.Executable() after an in-place update or rollback.
+// On Linux, replacing a running binary can append " (deleted)" to /proc/self/exe;
+// after ApplyUpdate/Rollback renames the running binary to *.old, os.Executable()
+// points to the .old file. This returns the active path on disk when it exists.
+func ResolveExecutablePath(rawExe string) string {
+	exe := strings.TrimSpace(rawExe)
+	if exe == "" {
+		return ""
+	}
+	if trimmed, ok := strings.CutSuffix(exe, " (deleted)"); ok {
+		if _, err := os.Stat(trimmed); err == nil {
+			exe = trimmed
+		}
+	}
+	if trimmed, ok := strings.CutSuffix(exe, ".old"); ok {
+		if _, err := os.Stat(trimmed); err == nil {
+			exe = trimmed
+		}
+	}
+	return exe
+}
+
+// IsValidRepo reports whether repo is a safe GitHub "owner/name" slug.
+func IsValidRepo(repo string) bool {
+	repo = strings.TrimSpace(repo)
+	if repo == "" || strings.Contains(repo, "..") || strings.ContainsAny(repo, "?#\\ \t\r\n") {
+		return false
+	}
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+		return false
+	}
+	isSafe := func(s string) bool {
+		for i := 0; i < len(s); i++ {
+			c := s[i]
+			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.') {
+				return false
+			}
+		}
+		return true
+	}
+	return isSafe(owner) && isSafe(name)
+}
+
 // HasSigningKey reports whether a valid Ed25519 public key is configured via build ldflags or ARK_UPDATE_PUBKEY_HEX.
 func HasSigningKey() bool {
 	_, err := DefaultPublicKey()
@@ -271,6 +315,14 @@ func Rollback(binPath, dataDir string) error {
 		}
 	}
 
+	if dbSnap != "" {
+		if backupDir, bErr := filepath.Abs(filepath.Join(dataDir, "backups")); bErr == nil {
+			if absSnap, sErr := filepath.Abs(dbSnap); sErr != nil || !strings.HasPrefix(absSnap, backupDir+string(filepath.Separator)) {
+				dbSnap = ""
+			}
+		}
+	}
+
 	failedBin := binPath + ".failed"
 	_ = os.Remove(failedBin)
 	_ = os.Rename(binPath, failedBin)
@@ -313,7 +365,7 @@ func HasRollbackAvailable(binPath string) bool {
 		if err != nil {
 			return false
 		}
-		binPath = exe
+		binPath = ResolveExecutablePath(exe)
 	}
 	_, err := os.Stat(binPath + ".old")
 	return err == nil
@@ -433,6 +485,9 @@ func CheckGitHubRelease(ctx context.Context, client *http.Client, baseAPIURL, re
 	}
 	if strings.TrimSpace(repo) == "" {
 		repo = DefaultGitHubRepo
+	}
+	if !IsValidRepo(repo) {
+		return nil, fmt.Errorf("invalid GitHub repository %q (expected owner/repo)", repo)
 	}
 
 	endpoint := fmt.Sprintf("%s/repos/%s/releases/latest", strings.TrimRight(baseAPIURL, "/"), strings.Trim(repo, "/"))
@@ -585,7 +640,12 @@ func DownloadAndApplyGitHubRelease(ctx context.Context, client *http.Client, rel
 	return verifiedVia, nil
 }
 
+const maxReleaseDownloadBytes = 256 << 20 // 256 MiB cap for release assets
+
 func downloadURLToFile(ctx context.Context, client *http.Client, rawURL, dst string) error {
+	if !strings.HasPrefix(rawURL, "http://") && !strings.HasPrefix(rawURL, "https://") {
+		return fmt.Errorf("unsupported download URL scheme: %s", rawURL)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return err
@@ -608,8 +668,15 @@ func downloadURLToFile(ctx context.Context, client *http.Client, rawURL, dst str
 	}
 	defer f.Close()
 
-	_, err = io.Copy(f, resp.Body)
-	return err
+	n, err := io.Copy(f, io.LimitReader(resp.Body, maxReleaseDownloadBytes+1))
+	if err != nil {
+		return err
+	}
+	if n > maxReleaseDownloadBytes {
+		_ = os.Remove(dst)
+		return fmt.Errorf("release download exceeded %d byte limit", maxReleaseDownloadBytes)
+	}
+	return nil
 }
 
 func lookupChecksumInFile(path, assetName string) (string, error) {

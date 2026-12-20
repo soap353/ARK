@@ -1,0 +1,302 @@
+package web
+
+import (
+	"context"
+	"database/sql"
+	"encoding/xml"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"ark/internal/ai"
+	"ark/internal/jobs"
+	"ark/internal/kiwix"
+
+	_ "modernc.org/sqlite"
+)
+
+func newContentStressServer(t *testing.T) (*Server, *http.ServeMux, string) {
+	t.Helper()
+	tmpDir := t.TempDir()
+	dbPath := filepath.Join(tmpDir, "stress.db")
+	db, err := sql.Open("sqlite", dbPath+"?_busy_timeout=5000")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+
+	_, err = db.Exec(`
+		CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+		CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, type TEXT, target TEXT, status TEXT DEFAULT 'pending', progress REAL DEFAULT 0, progress_msg TEXT DEFAULT '', error_msg TEXT DEFAULT '', bytes_downloaded INTEGER DEFAULT 0, total_bytes INTEGER DEFAULT 0, eta_seconds INTEGER DEFAULT 0, metadata TEXT DEFAULT '{}', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP, completed_at DATETIME);
+		CREATE TABLE IF NOT EXISTS catalog_items (id TEXT PRIMARY KEY, title TEXT, category TEXT, language TEXT, size_bytes INTEGER, date TEXT, flavour TEXT, url TEXT, is_downloaded BOOLEAN, file_path TEXT, created_at DATETIME);
+		CREATE TABLE IF NOT EXISTS app_states (id TEXT PRIMARY KEY, name TEXT, category TEXT, image TEXT, container_id TEXT, status TEXT, port INTEGER, proxy_mode TEXT, auto_start BOOLEAN, created_at DATETIME, updated_at DATETIME);
+		CREATE TABLE IF NOT EXISTS lan_clients (ip TEXT PRIMARY KEY, assigned_name TEXT DEFAULT '', can_rename INTEGER DEFAULT 0, banned INTEGER DEFAULT 0, is_admin INTEGER DEFAULT 0, blocked_features TEXT DEFAULT '', first_seen TEXT DEFAULT '', last_seen TEXT DEFAULT '');
+	`)
+	if err != nil {
+		t.Fatalf("init schema: %v", err)
+	}
+	srv, err := NewServer(db, tmpDir)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	mux := http.NewServeMux()
+	if err := srv.RegisterRoutes(mux); err != nil {
+		t.Fatalf("RegisterRoutes: %v", err)
+	}
+	return srv, mux, tmpDir
+}
+
+func TestStressPathTraversalGuards(t *testing.T) {
+	_, mux, _ := newContentStressServer(t)
+
+	badPaths := []string{
+		"/maps/files/../../etc/passwd.pmtiles",
+		"/maps/files/..%2f..%2fsecret.pmtiles",
+		"/maps/files/sub/test.pmtiles",
+		"/maps/files/test.txt",
+		"/api/maps/tilejson?name=../../secret",
+		"/api/maps/tilejson?name=a/b",
+		"/maps/tiles/-1/0/0.mvt",
+		"/maps/tiles/99/0/0.mvt",
+		"/maps/tiles/1/a/b.mvt",
+		"/read/zim/../../etc/passwd",
+		"/api/lan-drop/file/..%2f..%2fsecret",
+		"/opds/files/media/../../secret.pdf",
+		"/opds/files/zim/test.zim",
+		"/standalone/../settings",
+		"/standalone/does-not-exist.html",
+	}
+
+	for _, p := range badPaths {
+		req := httptest.NewRequest(http.MethodGet, p, nil)
+		req.RemoteAddr = "127.0.0.1:12345"
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code == http.StatusOK {
+			t.Errorf("expected non-200 for traversal/invalid path %q, got 200", p)
+		}
+	}
+}
+
+func TestStressEvalAskMathToolAndMojibakeFree(t *testing.T) {
+	cases := []struct {
+		query string
+		want  string
+	}{
+		{"72°F to C", "°C"},
+		{"100°C to F", "°F"},
+		{"10 mg/kg for 70 kg", "×"},
+		{"100 Ah 12 V battery", "×"},
+		{"146.52 MHz dipole", "≈"},
+	}
+	for _, tc := range cases {
+		got := evalAskMathTool(tc.query)
+		if !strings.Contains(got, tc.want) {
+			t.Errorf("evalAskMathTool(%q) = %q, want substring %q", tc.query, got, tc.want)
+		}
+		if strings.Contains(got, "Â") || strings.Contains(got, "Ã") || strings.Contains(got, "â€") || strings.Contains(got, "â‰") {
+			t.Errorf("evalAskMathTool(%q) contains mojibake: %q", tc.query, got)
+		}
+	}
+}
+
+func TestStressThinkingModeTopKAboveEight(t *testing.T) {
+	srv, _, tmpDir := newContentStressServer(t)
+	ctx := context.Background()
+	if err := ai.EnsureSchema(ctx, srv.db); err != nil {
+		t.Fatalf("EnsureSchema: %v", err)
+	}
+	for i := 1; i <= 14; i++ {
+		p := filepath.Join(tmpDir, fmt.Sprintf("note-%d.md", i))
+		content := fmt.Sprintf("Survival water purification protocol note %d discusses boiling and ceramic filtration.", i)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatalf("write note %d: %v", i, err)
+		}
+		if _, err := ai.IndexSource(ctx, srv.db, ai.Conn{}, "note", p, fmt.Sprintf("Note %d", i), nil); err != nil {
+			t.Fatalf("index note %d: %v", i, err)
+		}
+	}
+
+	req := &aiChatRequest{
+		Question:     "water purification boiling filtration",
+		Scope:        "notes",
+		ThinkingMode: true,
+		TopK:         12,
+	}
+	_, _, candidates := srv.assembleAIChatContext(ctx, req, nil, 1200)
+	if len(candidates) <= 8 {
+		t.Fatalf("expected Thinking mode topK=12 to return >8 candidates, got %d", len(candidates))
+	}
+	if len(candidates) > 12 {
+		t.Fatalf("expected at most 12 candidates, got %d", len(candidates))
+	}
+}
+
+func TestStressConcurrentLANDropAndMeshWrites(t *testing.T) {
+	srv, mux, _ := newContentStressServer(t)
+	srv.ensureLANDropTable()
+	srv.ensureMeshTables()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 12; i++ {
+		i := i
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			form := url.Values{
+				"author":   {"Tester"},
+				"category": {"Note"},
+				"message":  {fmt.Sprintf("concurrent drop %d", i)},
+			}
+			req := httptest.NewRequest(http.MethodPost, "/api/lan-drop/post?ajax=1", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Accept", "application/json")
+			req.RemoteAddr = "127.0.0.1:40000"
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Errorf("lan-drop post %d got status %d: %s", i, rec.Code, rec.Body.String())
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			form := url.Values{
+				"protocol":  {"meshtastic"},
+				"direction": {"rx"},
+				"from_id":   {fmt.Sprintf("!node%d", i)},
+				"from_name": {fmt.Sprintf("Node %d", i)},
+				"body":      {fmt.Sprintf("mesh hello %d", i)},
+				"packet_id": {fmt.Sprintf("pkt-%d", i)},
+			}
+			req := httptest.NewRequest(http.MethodPost, "/api/mesh/message", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.RemoteAddr = "127.0.0.1:40001"
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Errorf("mesh message %d got status %d: %s", i, rec.Code, rec.Body.String())
+			}
+		}()
+	}
+	wg.Wait()
+
+	if posts := srv.fetchLANDropPosts(100); len(posts) != 12 {
+		t.Errorf("expected 12 lan drop posts, got %d", len(posts))
+	}
+	if msgs := srv.listMeshMessages(100, "", ""); len(msgs) != 12 {
+		t.Errorf("expected 12 mesh messages, got %d", len(msgs))
+	}
+}
+
+func TestStressLANDropFilenameAndDeviceLabel(t *testing.T) {
+	if got := sanitizeLANDropFilename(`..\..\evil<script>.txt`); strings.Contains(got, "..") || strings.Contains(got, "<") || strings.Contains(got, `\`) {
+		t.Errorf("unsafe sanitized filename: %q", got)
+	}
+	srv, _, _ := newContentStressServer(t)
+	srv.lanClients.Store("192.168.1.50", lanClientRecord{
+		Addr:     "192.168.1.50",
+		Device:   "iPhone",
+		LastSeen: time.Now(),
+	})
+	devs := srv.buildConnectedDevices(nil)
+	for _, d := range devs {
+		if strings.Contains(d.Label, "Ã") || strings.Contains(d.Label, "Â") {
+			t.Errorf("device label has mojibake: %q", d.Label)
+		}
+		if d.Addr == "192.168.1.50" && d.Label != "iPhone · 192.168.1.50" {
+			t.Errorf("unexpected label: %q", d.Label)
+		}
+	}
+}
+
+func TestStressOPDSAndStandaloneAndPresets(t *testing.T) {
+	_, mux, _ := newContentStressServer(t)
+
+	for _, ep := range []string{"/opds", "/opds/media", "/opds/all", "/opds/zim", "/opds/search?q=test"} {
+		req := httptest.NewRequest(http.MethodGet, ep, nil)
+		req.RemoteAddr = "127.0.0.1:12345"
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("OPDS %s returned %d", ep, rec.Code)
+		}
+		body := rec.Body.String()
+		if strings.Contains(body, "Ã") || strings.Contains(body, "â€") {
+			t.Errorf("OPDS %s contains mojibake: %s", ep, body)
+		}
+		var doc any
+		if err := xml.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+			t.Errorf("OPDS %s invalid XML: %v", ep, err)
+		}
+	}
+
+	for _, p := range []string{"/standalone/offline.html", "/standalone/tools.html", "/standalone/field-guide.html", "/standalone/lora.html", "/standalone/network.html", "/standalone/library.html"} {
+		req := httptest.NewRequest(http.MethodGet, p, nil)
+		req.RemoteAddr = "127.0.0.1:12345"
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Errorf("standalone %s returned %d", p, rec.Code)
+		}
+		if p == "/standalone/library.html" && strings.Contains(rec.Body.String(), "<strong>' + entry.title + '</strong>") {
+			t.Errorf("standalone library.html still interpolates unescaped entry.title")
+		}
+	}
+
+	for _, tier := range []kiwix.PresetTier{kiwix.TierWikipediaTop100, kiwix.TierWikipediaMini, kiwix.TierWikipediaNoPics, kiwix.TierWikipediaFull} {
+		if strings.Contains(tier.Name, "â€") || !strings.Contains(tier.Name, "—") {
+			t.Errorf("preset tier name mojibake: %q", tier.Name)
+		}
+	}
+}
+
+type stressNoopRunner struct{}
+
+func (stressNoopRunner) Run(ctx context.Context, j *jobs.Job, p jobs.ProgressFunc) error {
+	return nil
+}
+
+func TestStressQueueManagerRestartable(t *testing.T) {
+	srv, _, _ := newContentStressServer(t)
+	store := jobs.NewJobStore(srv.db)
+	if err := store.EnsureTable(context.Background()); err != nil {
+		t.Fatalf("EnsureTable: %v", err)
+	}
+	qm := jobs.NewQueueManager(store, jobs.QueueConfig{MaxDownloads: 1, MaxEncodes: 1, MaxIndexes: 1})
+	qm.RegisterRunner(jobs.TypeDownload, stressNoopRunner{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	qm.Start(ctx)
+	qm.Stop()
+	// Calling Start a second time after Stop must work (stopCh recreated).
+	qm.Start(ctx)
+	defer qm.Stop()
+
+	if err := qm.Submit(ctx, &jobs.Job{ID: "restart-test-1", Type: jobs.TypeDownload, Target: "http://example.invalid"}); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if j, err := store.Get(ctx, "restart-test-1"); err == nil && j != nil && j.Status == jobs.StatusDone {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("expected restarted QueueManager to process job restart-test-1 to done")
+}
+
+func TestStressKiwixFetchRejectsBadScheme(t *testing.T) {
+	_, err := kiwix.FetchOPDSFeed(context.Background(), nil, "file:///etc/passwd", kiwix.FilterParams{})
+	if err == nil {
+		t.Fatalf("expected error for file:// scheme in FetchOPDSFeed")
+	}
+}

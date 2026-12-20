@@ -216,7 +216,7 @@ func (s *Server) serveOPDSRoot(w http.ResponseWriter) {
 		XmlnsO:  "http://opds-spec.org/2010/catalog",
 		XmlnsDC: "http://purl.org/dc/terms/",
 		ID:      "urn:ark:opds:root",
-		Title:   dev + " Ã¢â‚¬â€ OPDS Catalog",
+		Title:   dev + " — OPDS Catalog",
 		Updated: now,
 		Author:  &opdsAuthor{Name: dev + " Almanac"},
 		Links:   s.baseOPDSLinks("/opds"),
@@ -290,7 +290,7 @@ func (s *Server) serveOPDSMediaFeed(w http.ResponseWriter, filter string) {
 		XmlnsO:  "http://opds-spec.org/2010/catalog",
 		XmlnsDC: "http://purl.org/dc/terms/",
 		ID:      "urn:ark:opds:media",
-		Title:   s.opdsDeviceName() + " Ã¢â‚¬â€ E-Books & PDFs",
+		Title:   s.opdsDeviceName() + " — E-Books & PDFs",
 		Updated: time.Now().UTC().Format(time.RFC3339),
 		Links:   s.baseOPDSLinks("/opds/media"),
 		Entries: entries,
@@ -319,7 +319,7 @@ func (s *Server) serveOPDSAllFeed(w http.ResponseWriter) {
 			artURL := buildZIMArticleHref(stem, rec.ns, rec.url)
 			entries = append(entries, opdsEntry{
 				ID:      "urn:ark:zim:" + stem + ":" + rec.url,
-				Title:   fmt.Sprintf("%s Ã¢â‚¬â€ %s", rec.title, stem),
+				Title:   fmt.Sprintf("%s — %s", rec.title, stem),
 				Updated: now,
 				Summary: "HTML article / book from " + stem,
 				Links: []opdsLink{
@@ -333,7 +333,7 @@ func (s *Server) serveOPDSAllFeed(w http.ResponseWriter) {
 		XmlnsO:  "http://opds-spec.org/2010/catalog",
 		XmlnsDC: "http://purl.org/dc/terms/",
 		ID:      "urn:ark:opds:all",
-		Title:   s.opdsDeviceName() + " Ã¢â‚¬â€ All Books & Documents",
+		Title:   s.opdsDeviceName() + " — All Books & Documents",
 		Updated: now,
 		Links:   s.baseOPDSLinks("/opds/all"),
 		Entries: entries,
@@ -373,7 +373,7 @@ func (s *Server) serveOPDSZIMCatalogFeed(w http.ResponseWriter) {
 		XmlnsO:  "http://opds-spec.org/2010/catalog",
 		XmlnsDC: "http://purl.org/dc/terms/",
 		ID:      "urn:ark:opds:zim",
-		Title:   s.opdsDeviceName() + " Ã¢â‚¬â€ ZIM Libraries",
+		Title:   s.opdsDeviceName() + " — ZIM Libraries",
 		Updated: now,
 		Links:   s.baseOPDSLinks("/opds/zim"),
 		Entries: entries,
@@ -475,7 +475,7 @@ func (s *Server) serveOPDSSearchFeed(w http.ResponseWriter, r *http.Request) {
 				artURL := buildZIMArticleHref(stem, rec.ns, rec.url)
 				entries = append(entries, opdsEntry{
 					ID:      "urn:ark:zim:" + stem + ":" + rec.url,
-					Title:   fmt.Sprintf("%s Ã¢â‚¬â€ %s", rec.title, stem),
+					Title:   fmt.Sprintf("%s — %s", rec.title, stem),
 					Updated: now,
 					Links: []opdsLink{
 						{Rel: "http://opds-spec.org/acquisition", Href: artURL + "?download=1", Type: "text/html"},
@@ -489,7 +489,7 @@ func (s *Server) serveOPDSSearchFeed(w http.ResponseWriter, r *http.Request) {
 		XmlnsO:  "http://opds-spec.org/2010/catalog",
 		XmlnsDC: "http://purl.org/dc/terms/",
 		ID:      "urn:ark:opds:search:" + url.QueryEscape(q),
-		Title:   fmt.Sprintf("Search: %s Ã¢â‚¬â€ %s", q, s.opdsDeviceName()),
+		Title:   fmt.Sprintf("Search: %s — %s", q, s.opdsDeviceName()),
 		Updated: now,
 		Links:   s.baseOPDSLinks("/opds/search?q=" + url.QueryEscape(q)),
 		Entries: entries,

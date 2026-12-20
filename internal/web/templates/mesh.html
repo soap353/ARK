@@ -62,7 +62,7 @@
 </div>
 
 <!-- Main Split: Conversations + Discovered Nodes -->
-<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(340px, 1fr));gap:1rem;align-items:start;">
+<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr));gap:1rem;align-items:start;">
   <!-- Messages & Threads Panel -->
   <div class="card" style="display:flex;flex-direction:column;gap:0.75rem;">
     <div class="card-header" style="margin-bottom:0;display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
@@ -195,7 +195,7 @@
   </div>
   <div id="mesh-trace-status" class="secondary-text" style="font-size:12.5px;margin-bottom:0.55rem;min-height:1em;"></div>
 
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;align-items:start;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px, 100%),1fr));gap:1rem;align-items:start;">
     <div>
       <div style="border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg);padding:0.35rem;overflow:hidden;">
         <svg id="mesh-topo-svg" viewBox="0 0 640 300" style="width:100%;height:auto;display:block;min-height:220px;" role="img" aria-label="Mesh topology graph"></svg>
@@ -876,7 +876,7 @@
     (edges || []).forEach(function(e) { if (e.from) ids[e.from] = true; if (e.to) ids[e.to] = true; });
     var allIds = Object.keys(ids);
     if (allIds.length === 0 || (allIds.length === 1 && allIds[0] === 'local' && (!edges || !edges.length))) {
-      svg.innerHTML = '<text x="320" y="152" text-anchor="middle" fill="var(--color-text-muted, #6B7872)" font-size="13">Connect a radio or run a traceroute to map mesh topology.</text>';
+      svg.innerHTML = '<text x="320" y="152" text-anchor="middle" fill="var(--color-text-secondary)" font-size="13">Connect a radio or run a traceroute to map mesh topology.</text>';
       return;
     }
 

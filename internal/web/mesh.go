@@ -556,7 +556,8 @@ func (s *Server) handleAPIMeshMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	id := fmt.Sprintf("mesh-%d", time.Now().UnixNano())
+	seq := meshInserts.Add(1)
+	id := fmt.Sprintf("mesh-%d-%d", time.Now().UnixNano(), seq)
 	now := time.Now().Format(meshTimeLayout)
 	isRead := 1
 	if direction == "rx" {
@@ -571,7 +572,7 @@ func (s *Server) handleAPIMeshMessage(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
-		if meshInserts.Add(1)%100 == 0 {
+		if seq%100 == 0 {
 			s.pruneMesh()
 		}
 	}
@@ -926,7 +927,7 @@ func (s *Server) handleAPIMeshSend(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "database unavailable"})
 		return
 	}
-	id := fmt.Sprintf("out-%d", time.Now().UnixNano())
+	id := fmt.Sprintf("out-%d-%d", time.Now().UnixNano(), meshInserts.Add(1))
 	now := time.Now().Format(meshTimeLayout)
 	if _, err := s.db.Exec(`INSERT INTO mesh_outbox (id, protocol, channel, to_id, body, status, requested_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
 		id, protocol, channel, to, body, displayClientIP(clientHostFromReq(r)), now, now); err != nil {

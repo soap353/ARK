@@ -151,13 +151,36 @@ html[data-theme="nightwatch"] .badge-warning {
   color: #FDE68A;
 }
 
-html[data-theme="nightwatch"] .user-msg-compact {
-  background: rgba(245, 158, 11, 0.14);
-  border-color: rgba(245, 158, 11, 0.35);
+html[data-theme="nightwatch"] .user-msg-compact,
+html[data-theme="oled"] .user-msg-compact,
+html[data-theme="bunker"] .user-msg-compact {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 38%, transparent);
 }
 
-html[data-theme="nightwatch"] a.ai-ref-badge:hover {
-  background: rgba(245, 158, 11, 0.16);
+html[data-theme="redlight"] .user-msg-compact {
+  background: rgba(220, 38, 38, 0.16);
+  border-color: rgba(220, 38, 38, 0.42);
+}
+
+html[data-theme="nightwatch"] a.ai-ref-badge:hover,
+html[data-theme="oled"] a.ai-ref-badge:hover,
+html[data-theme="bunker"] a.ai-ref-badge:hover,
+html[data-theme="redlight"] a.ai-ref-badge:hover {
+  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+html[data-theme="redlight"] .ai-markdown pre {
+  background: #140505;
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border);
+}
+
+html[data-theme="nightwatch"] .btn-danger:hover:not(:disabled),
+html[data-theme="oled"] .btn-danger:hover:not(:disabled),
+html[data-theme="bunker"] .btn-danger:hover:not(:disabled),
+html[data-theme="redlight"] .btn-danger:hover:not(:disabled) {
+  color: var(--color-accent-text);
 }
 
 html[data-theme="nightwatch"] select option,
@@ -242,6 +265,7 @@ html[data-theme="oled"] body { background-image: none; }
 html[data-theme="oled"] .badge-success { background-color: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.4); color: #34D399; }
 html[data-theme="oled"] .badge-accent { background-color: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.45); color: #7DD3FC; }
 html[data-theme="oled"] .badge-error { background-color: rgba(248, 113, 113, 0.14); border-color: rgba(248, 113, 113, 0.45); color: #FCA5A5; }
+html[data-theme="oled"] .badge-warning { background-color: rgba(251, 191, 36, 0.14); border-color: rgba(251, 191, 36, 0.45); color: #FDE68A; }
 
 /* Radio Bunker — retro phosphor green terminal */
 html[data-theme="bunker"] {
@@ -279,6 +303,7 @@ html[data-theme="bunker"] body {
 html[data-theme="bunker"] .badge-success,
 html[data-theme="bunker"] .badge-accent { background-color: rgba(74, 222, 128, 0.14); border-color: rgba(74, 222, 128, 0.45); color: #4ADE80; }
 html[data-theme="bunker"] .badge-error { background-color: rgba(248, 113, 113, 0.14); border-color: rgba(248, 113, 113, 0.45); color: #FCA5A5; }
+html[data-theme="bunker"] .badge-warning { background-color: rgba(250, 204, 21, 0.14); border-color: rgba(250, 204, 21, 0.45); color: #FEF08A; }
 
 /* High-Contrast Daylight / E-Ink — pure white & black for outdoor sun */
 html[data-theme="daylight"] {
@@ -1215,7 +1240,28 @@ tr:hover td {
   }
 }
 
+.grid-span-2 {
+  grid-column: span 2;
+}
+
+.sys-metric-cell {
+  padding: 0.25rem 0.9rem 0.25rem 0;
+  border-right: 1px solid var(--color-border);
+}
+
+.sys-metric-cell:last-child {
+  padding-right: 0;
+  border-right: none;
+}
+
 @media (max-width: 640px) {
+  .grid-span-2 {
+    grid-column: 1 / -1;
+  }
+  .sys-metric-cell {
+    padding-right: 0;
+    border-right: none;
+  }
   .search-input-wrapper {
     flex-direction: column;
   }

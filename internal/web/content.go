@@ -544,7 +544,7 @@ func (s *Server) handleAPIMapPins(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.db != nil {
 			_, _ = s.db.Exec(`INSERT INTO map_markers (id, title, lat, lng, category, note) VALUES (?, ?, ?, ?, ?, ?)`,
-				fmt.Sprintf("pin-%d", time.Now().UnixNano()), title, lat, lng, cat, note)
+				"pin-"+randomHex(8), title, lat, lng, cat, note)
 		}
 		if wantsJSON {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "pins": s.listMapPins()})
@@ -743,25 +743,27 @@ func (s *Server) handleAPILibraryIcon(w http.ResponseWriter, r *http.Request) {
 				cancel()
 				if err == nil && len(feed.Entries) > 0 {
 					if thumb := feed.Entries[0].ThumbnailURL(); thumb != "" {
-						tCtx, tCancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
-						tReq, _ := http.NewRequestWithContext(tCtx, http.MethodGet, thumb, nil)
-						if tReq != nil {
-							tResp, tErr := (&http.Client{Timeout: 1500 * time.Millisecond}).Do(tReq)
-							if tErr == nil {
-								imgBytes, _ := io.ReadAll(io.LimitReader(tResp.Body, 512*1024))
-								tResp.Body.Close()
-								if tResp.StatusCode == http.StatusOK && len(imgBytes) > 0 {
-									_ = os.MkdirAll(iconDir, 0755)
-									_ = os.WriteFile(cachedPath, imgBytes, 0644)
-									tCancel()
-									w.Header().Set("Content-Type", http.DetectContentType(imgBytes))
-									w.Header().Set("Cache-Control", "public, max-age=86400")
-									_, _ = w.Write(imgBytes)
-									return
+						if tu, perr := url.Parse(thumb); perr == nil && (tu.Scheme == "http" || tu.Scheme == "https") && tu.Host != "" {
+							tCtx, tCancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+							tReq, _ := http.NewRequestWithContext(tCtx, http.MethodGet, thumb, nil)
+							if tReq != nil {
+								tResp, tErr := (&http.Client{Timeout: 1500 * time.Millisecond}).Do(tReq)
+								if tErr == nil {
+									imgBytes, _ := io.ReadAll(io.LimitReader(tResp.Body, 512*1024))
+									tResp.Body.Close()
+									if tResp.StatusCode == http.StatusOK && len(imgBytes) > 0 {
+										_ = os.MkdirAll(iconDir, 0755)
+										_ = os.WriteFile(cachedPath, imgBytes, 0644)
+										tCancel()
+										w.Header().Set("Content-Type", http.DetectContentType(imgBytes))
+										w.Header().Set("Cache-Control", "public, max-age=86400")
+										_, _ = w.Write(imgBytes)
+										return
+									}
 								}
 							}
+							tCancel()
 						}
-						tCancel()
 					}
 				}
 				_ = os.MkdirAll(iconDir, 0755)

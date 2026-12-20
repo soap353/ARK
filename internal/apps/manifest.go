@@ -206,6 +206,11 @@ func (m *AppManifest) Validate() error {
 	return nil
 }
 
+// IsValidAppID reports whether id matches the safe Ark app ID format (no path traversal).
+func IsValidAppID(id string) bool {
+	return id != "" && idRegex.MatchString(id)
+}
+
 // ResolveBinds converts volume specs (e.g. "zim:/data/zim:ro") into host absolute paths relative to dataDir.
 func (m *AppManifest) ResolveBinds(dataDir string) []string {
 	hostBase := strings.TrimSpace(os.Getenv("ARK_HOST_DATA_DIR"))
@@ -230,12 +235,16 @@ func (m *AppManifest) ResolveBinds(dataDir string) []string {
 			// Named docker volume like ark-qdrant
 			resolvedHost = hostPart
 		} else {
+			cleanSub := filepath.Clean(hostPart)
+			if cleanSub == ".." || strings.HasPrefix(cleanSub, ".."+string(filepath.Separator)) {
+				continue
+			}
 			// Ensure subfolder exists inside the accessible dataDir
-			_ = os.MkdirAll(filepath.Join(dataDir, hostPart), 0755)
+			_ = os.MkdirAll(filepath.Join(dataDir, cleanSub), 0755)
 			if hostBase != "" {
-				resolvedHost = joinHostBindPath(hostBase, hostPart)
+				resolvedHost = joinHostBindPath(hostBase, cleanSub)
 			} else {
-				joined := filepath.Join(dataDir, hostPart)
+				joined := filepath.Join(dataDir, cleanSub)
 				if abs, err := filepath.Abs(joined); err == nil {
 					resolvedHost = abs
 				} else {
@@ -277,7 +286,7 @@ func SanitizeCustomAppID(raw string) string {
 
 // SaveCustomManifest stores a custom container definition under <dataDir>/custom_apps/<id>.json.
 func SaveCustomManifest(dataDir string, m *AppManifest) error {
-	if dataDir == "" || m == nil || m.ID == "" {
+	if dataDir == "" || m == nil || !IsValidAppID(m.ID) {
 		return fmt.Errorf("invalid custom app manifest")
 	}
 	dir := filepath.Join(dataDir, "custom_apps")
@@ -314,7 +323,7 @@ func LoadCustomManifests(dataDir string) []*AppManifest {
 
 // LoadCustomManifest loads one custom manifest by appID if it exists.
 func LoadCustomManifest(dataDir, appID string) (*AppManifest, error) {
-	if dataDir == "" || appID == "" {
+	if dataDir == "" || !IsValidAppID(appID) {
 		return nil, os.ErrNotExist
 	}
 	raw, err := os.ReadFile(filepath.Join(dataDir, "custom_apps", appID+".json"))
@@ -330,7 +339,7 @@ func LoadCustomManifest(dataDir, appID string) (*AppManifest, error) {
 
 // DeleteCustomManifest deletes a user-added custom container manifest from disk.
 func DeleteCustomManifest(dataDir, appID string) error {
-	if dataDir == "" || appID == "" {
+	if dataDir == "" || !IsValidAppID(appID) {
 		return nil
 	}
 	err := os.Remove(filepath.Join(dataDir, "custom_apps", appID+".json"))

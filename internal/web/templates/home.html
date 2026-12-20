@@ -211,10 +211,10 @@
 
       <!-- Panel 2: Host Custom Website (nginx:alpine container) -->
       <div id="cam-panel-site" style="display: none;">
-        <p class="secondary-text" style="margin: 0 0 1rem; font-size: 13.5px;">Create a custom HTML, CSS &amp; JavaScript website hosted on your network inside an isolated <code>nginx:alpine</code> container (read-only mount) with a built-in code editor &amp; file manager on the Apps page.</p>
+        <p class="secondary-text" style="margin: 0 0 1rem; font-size: 13.5px;">Create a custom HTML, CSS &amp; JavaScript website hosted on your network inside an isolated <code>nginx:alpine</code> container (read-only mount) with a built-in code editor &amp; file manager accessible from the Home page.</p>
 
         <form action="/api/sites/create" method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.8rem;">
-          <input type="hidden" name="redirect" value="/apps">
+          <input type="hidden" name="redirect" value="/">
           <div>
             <label for="site_name" class="form-label">Website Name</label>
             <input type="text" id="site_name" name="name" class="form-control" placeholder="e.g. Neighborhood Hub" required>

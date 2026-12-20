@@ -71,9 +71,13 @@ func safeSiteFilePath(siteDir, relPath string) (string, string, error) {
 	if !strings.HasPrefix(full, absSite+string(filepath.Separator)) {
 		return "", "", fmt.Errorf("path escapes site directory")
 	}
-	// Reject existing symlinks inside site directory.
-	if info, lerr := os.Lstat(full); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
-		return "", "", fmt.Errorf("symlinks are not permitted")
+	// Reject existing symlinks anywhere along the path inside siteDir (including parent directories).
+	cur := absSite
+	for _, seg := range strings.Split(rel, "/") {
+		cur = filepath.Join(cur, seg)
+		if info, lerr := os.Lstat(cur); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+			return "", "", fmt.Errorf("symlinks are not permitted")
+		}
 	}
 	return full, rel, nil
 }

@@ -31,7 +31,7 @@ type PresetBundle struct {
 var (
 	TierWikipediaTop100 = PresetTier{
 		ID:            "wikipedia-en-top100",
-		Name:          "Wikipedia (EN) â€” Top 100",
+		Name:          "Wikipedia (EN) — Top 100",
 		Description:   "Essential 100 articles with full media for ultra-compact storage.",
 		EstimatedSize: 300 * 1024 * 1024, // ~300 MB
 		KiwixQuery:    "wikipedia_en_top",
@@ -43,7 +43,7 @@ var (
 
 	TierWikipediaMini = PresetTier{
 		ID:            "wikipedia-en-mini",
-		Name:          "Wikipedia (EN) â€” Mini",
+		Name:          "Wikipedia (EN) — Mini",
 		Description:   "Curated lead summaries and essential articles (~12 GB).",
 		EstimatedSize: 12 * 1024 * 1024 * 1024,
 		KiwixQuery:    "wikipedia_en_all_mini",
@@ -55,7 +55,7 @@ var (
 
 	TierWikipediaNoPics = PresetTier{
 		ID:            "wikipedia-en-nopic",
-		Name:          "Wikipedia (EN) â€” No Pictures",
+		Name:          "Wikipedia (EN) — No Pictures",
 		Description:   "All English Wikipedia articles without images (~55 GB).",
 		EstimatedSize: 55 * 1024 * 1024 * 1024,
 		KiwixQuery:    "wikipedia_en_all_nopic",
@@ -67,7 +67,7 @@ var (
 
 	TierWikipediaFull = PresetTier{
 		ID:            "wikipedia-en-full",
-		Name:          "Wikipedia (EN) â€” Full (Maxi)",
+		Name:          "Wikipedia (EN) — Full (Maxi)",
 		Description:   "Complete English Wikipedia with all images and media (~110 GB).",
 		EstimatedSize: 110 * 1024 * 1024 * 1024,
 		KiwixQuery:    "wikipedia_en_all_maxi",

@@ -260,16 +260,17 @@ func readSavedPort(dbPath string) string {
 }
 
 func runWatchdog(childArgs []string) {
-	exePath, err := os.Executable()
-	if err != nil || strings.TrimSpace(exePath) == "" {
-		return
-	}
 	backoff := 2 * time.Second
 	for {
+		exePath, err := os.Executable()
+		if err != nil || strings.TrimSpace(exePath) == "" {
+			return
+		}
+		exePath = update.ResolveExecutablePath(exePath)
 		start := time.Now()
 		cmd := exec.Command(exePath, childArgs...)
 		cmd.Env = os.Environ()
-		err := cmd.Run()
+		err = cmd.Run()
 		if err == nil {
 			// Clean exit (intentional shutdown or self-restart) — stop supervising.
 			return
@@ -985,6 +986,7 @@ func handleUpdate(args []string) {
 	if err != nil {
 		log.Fatalf("[Ark] Cannot determine current executable path: %v", err)
 	}
+	exePath = update.ResolveExecutablePath(exePath)
 	if err := update.ApplyUpdate(exePath, newBin, dataDir, update.ArkVersion, m.Version); err != nil {
 		log.Fatalf("[Ark] Failed to apply update: %v", err)
 	}
@@ -1002,6 +1004,7 @@ func handleRollback(args []string) {
 	if err != nil {
 		log.Fatalf("[Ark] Cannot determine current executable path: %v", err)
 	}
+	exePath = update.ResolveExecutablePath(exePath)
 	if err := update.Rollback(exePath, dataDir); err != nil {
 		log.Fatalf("[Ark] Rollback failed: %v", err)
 	}

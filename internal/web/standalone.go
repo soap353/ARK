@@ -289,7 +289,7 @@ body{margin:0;padding:1.25rem;background:var(--color-bg);color:var(--color-text)
       <p class="secondary-text" style="font-size:13px;margin:0 0 0.75rem;">Browser LAN IP/port sweep, IPv4 subnet/CIDR calculator, and offline port &amp; MAC vendor lookup.</p>
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
         <a href="/standalone/network.html?inline=1" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;">Open Offline</a>
-        <a href="/standalone/network.html" download="ark-network-scanner.html" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;">.html</a>
+        <a href="/standalone/network.html" download="ark-network-scanner.html" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;">&#8595; .html</a>
       </div>
     </div>
     <div class="card" style="margin:0;">
@@ -501,7 +501,8 @@ const standaloneLibraryHTML = `
     var comp = info & 0x0F;
     var extended = (info & 0x10) !== 0;
     if(comp !== 0 && comp !== 1){
-      frame.srcdoc = '<html><body style="font-family:system-ui;padding:1.5rem;"><h3>Compressed ZIM Cluster (type ' + comp + ')</h3><p>Article: <strong>' + entry.title + '</strong></p><p>This ZIM uses Zstd/LZMA2 cluster compression. Open this ZIM in Ark (<code>/library</code>) to read compressed clusters natively.</p></body></html>';
+      var safeTitle = String(entry.title || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      frame.srcdoc = '<html><body style="font-family:system-ui;padding:1.5rem;"><h3>Compressed ZIM Cluster (type ' + comp + ')</h3><p>Article: <strong>' + safeTitle + '</strong></p><p>This ZIM uses Zstd/LZMA2 cluster compression. Open this ZIM in Ark (<code>/library</code>) to read compressed clusters natively.</p></body></html>';
       return;
     }
     var offSize = extended ? 8 : 4;

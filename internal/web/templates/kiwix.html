@@ -2,7 +2,7 @@
 
 <section class="card" aria-label="OPDS Catalog Filters">
   <form id="kiwix-full-form" onsubmit="event.preventDefault(); resetAndFetchKiwix();" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; align-items: end;">
-    <div style="grid-column: span 2;">
+    <div class="grid-span-2">
       <label for="kx-q" class="form-label">Search Catalog</label>
       <input type="text" id="kx-q" class="form-control" value="{{ .InitialQuery }}" placeholder="Search anything: wikipedia, medical, python, gutenberg, wikihow...">
     </div>
@@ -48,7 +48,7 @@
         <option value="nodet">Summary (nodet)</option>
       </select>
     </div>
-    <div style="grid-column: span 2;">
+    <div class="grid-span-2">
       <label for="kx-feed" class="form-label">Custom OPDS Feed URL (optional mirror)</label>
       <input type="url" id="kx-feed" class="form-control" value="{{ .CustomOPDS }}" placeholder="https://library.kiwix.org/catalog/v2/entries">
     </div>
