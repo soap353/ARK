@@ -39,21 +39,6 @@
     padding: 0.15rem 0.6rem !important;
     font-size: 12.5px !important;
     border-radius: 3px;
-    border-color: color-mix(in srgb, var(--color-border) 50%, transparent);
-    background: color-mix(in srgb, var(--color-surface-hover) 38%, transparent);
-    transition: background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
-  }
-  .gc-item .btn:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--color-surface-hover) 80%, transparent);
-    border-color: var(--color-border);
-  }
-  .gc-item .btn.btn-primary {
-    background: color-mix(in srgb, var(--color-accent) 72%, transparent);
-    border-color: color-mix(in srgb, var(--color-accent) 50%, transparent);
-  }
-  .gc-item .btn.btn-primary:hover:not(:disabled) {
-    background: var(--color-accent-hover);
-    border-color: var(--color-accent-hover);
   }
   .gc-item .tier-pill {
     min-height: 25px !important;
@@ -100,7 +85,7 @@
         <form action="/api/jobs" method="POST" data-dl-label="{{ .Name }}" style="margin: 0;">
           <input type="hidden" name="type" value="preset">
           <input type="hidden" name="target" value="{{ .PresetTarget }}">
-          <button type="submit" class="btn {{ if not .Installed }}btn-primary{{ end }}" {{ if not $.IsLocal }}disabled title="Downloads are only available on the host computer"{{ end }} style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 14px;">
+          <button type="submit" class="btn {{ if not .Installed }}btn-primary{{ end }}" {{ if .Installed }}disabled title="Already downloaded"{{ else if not $.IsLocal }}disabled title="Downloads are only available on the host computer"{{ end }} style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 14px;">
             {{ if .Installed }}Downloaded{{ else }}Download{{ end }}
           </button>
         </form>
@@ -203,8 +188,8 @@
         <form action="/api/jobs" method="POST" style="margin: 0;">
           <input type="hidden" name="type" value="preset">
           <input type="hidden" name="target" value="map-{{ .Slug }}">
-          <button type="submit" class="btn {{ if not .AllDownloaded }}btn-primary{{ end }}" {{ if not $.IsLocal }}disabled title="Downloads are only available on the host computer"{{ end }} style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 14px;">
-            {{ if .AllDownloaded }}Re-download{{ else }}Download{{ end }}
+          <button type="submit" class="btn {{ if not .AllDownloaded }}btn-primary{{ end }}" {{ if .AllDownloaded }}disabled title="Already downloaded"{{ else if not $.IsLocal }}disabled title="Downloads are only available on the host computer"{{ end }} style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 14px;">
+            {{ if .AllDownloaded }}Downloaded{{ else }}Download{{ end }}
           </button>
         </form>
       </div>
