@@ -1,12 +1,13 @@
 {{ define "content" }}
 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; margin-bottom: 1rem;">
   {{ if .StandaloneAllowed }}
-  <a href="/standalone/library.html" download="ark-zim-reader.html" class="btn" title="Save a single .html file that opens local ZIMs, PDFs, and notes offline in any browser without Ark running">&#8595; Standalone Reader</a>
-  <a href="/standalone/offline.html" class="btn" title="Open the installable offline web app hub for iPhone/iPad via Safari -> Share -> Add to Home Screen">iPhone Offline</a>
+  <a href="/standalone/library.html" download="ark-zim-reader.html" data-standalone-ios="/standalone/offline.html" class="btn" title="Save offline reader (.html on desktop/Android, or open Offline App Hub on iPhone/iPad)">Standalone Reader</a>
   {{ end }}
+  {{ if not .OfflineMode }}
   <button type="button" class="btn" onclick="checkZimUpdates()">Check ZIM Updates</button>
   <a href="/kiwix" class="btn">Browse Kiwix Catalog</a>
   <a href="/get-content" class="btn btn-primary">+ Get Content</a>
+  {{ end }}
 </div>
 
 {{ if .FlashErr }}
@@ -66,11 +67,15 @@
   {{ else }}
     <div style="text-align: center; padding: 2.75rem 1rem;">
       <h2>Your offline library is empty</h2>
+      {{ if not .OfflineMode }}
       <p class="secondary-text" style="margin-bottom: 1.5rem;">Browse the Kiwix Catalog or download curated Ark packs to populate your offline archive.</p>
       <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
         <a href="/kiwix" class="btn btn-primary">Browse Kiwix Catalog &rarr;</a>
         <a href="/get-content" class="btn">Curated Ark Packs &rarr;</a>
       </div>
+      {{ else }}
+      <p class="secondary-text" style="margin-bottom: 0;">Place <code>.zim</code>, <code>.pdf</code>, or media files in your Ark data folder (or connect to internet to browse Kiwix).</p>
+      {{ end }}
     </div>
   {{ end }}
 </div>

@@ -179,7 +179,7 @@
     </table>
   </div>
   {{ else }}
-  <p class="secondary-text" style="padding: 0.75rem 0;">No jobs recorded in this session yet. Download content from <a href="/get-content" style="color: var(--color-accent);">Get Content</a>.</p>
+  <p class="secondary-text" style="padding: 0.75rem 0;">No jobs recorded in this session yet.{{ if not .OfflineMode }} Download content from <a href="/get-content" style="color: var(--color-accent);">Get Content</a>.{{ end }}</p>
   {{ end }}
 </section>
 

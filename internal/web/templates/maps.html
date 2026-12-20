@@ -2,16 +2,8 @@
 <link rel="stylesheet" href="/static/vendor/maps/maplibre-gl.css">
 <style>
   .maps-workspace {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 330px;
-    gap: 1.15rem;
-    align-items: start;
+    display: block;
     margin-bottom: 1.25rem;
-  }
-  @media (max-width: 1120px) {
-    .maps-workspace {
-      grid-template-columns: 1fr;
-    }
   }
   .map-viewport-card {
     padding: 0;
@@ -121,19 +113,70 @@
     padding: 2rem;
     background: color-mix(in srgb, var(--color-bg) 95%, transparent);
   }
-  .pins-sidebar {
+  .pins-drawer {
+    position: absolute;
+    top: 118px;
+    right: 0;
+    z-index: 14;
+    max-height: calc(100% - 156px);
+    display: flex;
+    align-items: stretch;
+    pointer-events: none;
+  }
+  .pins-drawer-tab {
+    pointer-events: auto;
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    width: 34px;
+    padding: 0.6rem 0.25rem;
+    background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border);
+    border-right: none;
+    border-radius: 8px 0 0 8px;
+    cursor: pointer;
+    box-shadow: -2px 2px 10px rgba(0, 0, 0, 0.14);
+    transition: background-color 0.2s ease;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .pins-drawer-tab:hover {
+    background: var(--color-surface);
+  }
+  .pins-drawer-tab-label {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    letter-spacing: 0.04em;
+  }
+  .pins-drawer-body {
+    pointer-events: auto;
+    width: 0;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+    border: 0 solid var(--color-border);
+    transition: width 0.22s ease, padding 0.22s ease;
+    display: flex;
+    flex-direction: column;
+    max-height: 100%;
+    box-shadow: -4px 4px 18px rgba(0, 0, 0, 0.2);
+  }
+  .pins-drawer.open .pins-drawer-body {
+    width: min(305px, calc(100vw - 72px));
+    padding: 0.75rem 0.85rem;
+    border-left-width: 1px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
   }
   .pin-list {
     display: flex;
     flex-direction: column;
     gap: 0.55rem;
-    max-height: calc(68vh - 90px);
-    min-height: 240px;
     overflow-y: auto;
     padding-right: 2px;
+    flex: 1;
   }
   .pin-card {
     border: 1px solid var(--color-border);
@@ -303,7 +346,7 @@
         </form>
         <button type="button" id="btn-fit-all" class="btn" style="min-height: 36px; padding: 0.25rem 0.75rem; font-size: 13px;" title="Reset the map view to fit every offline map region currently on this device" {{ if not .MapArchives }}disabled{{ end }}>All Regions</button>
         <button type="button" id="btn-drop-pin" class="btn btn-primary" style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 13px;" title="Click anywhere on the map to drop and customize a pin">Drop Pin</button>
-        <a href="/get-content" class="btn" style="min-height: 36px; padding: 0.25rem 0.75rem; font-size: 13px;">+ Get Maps</a>
+        {{ if not .OfflineMode }}<a href="/get-content" class="btn" style="min-height: 36px; padding: 0.25rem 0.75rem; font-size: 13px;">+ Get Maps</a>{{ end }}
       </div>
     </div>
 
@@ -333,6 +376,7 @@
       {{ if not .MapArchives }}
       <div class="map-empty-overlay">
         <h2 style="margin-bottom: 0.5rem;">No Map Files Found</h2>
+        {{ if not .OfflineMode }}
         <p class="secondary-text" style="max-width: 460px; margin-bottom: 1rem;">
           Download a high-zoom US state, country, or world <code>.pmtiles</code> map file below (or from Get Content) to explore offline.
         </p>
@@ -340,23 +384,34 @@
           <button type="button" class="btn btn-primary" onclick="openDownloadMaps()">Download Maps</button>
           <a href="/get-content" class="btn">Browse Regional Packs</a>
         </div>
+        {{ else }}
+        <p class="secondary-text" style="max-width: 460px; margin-bottom: 0;">
+          Offline Mode active. Place <code>.pmtiles</code> map files into <code>data/maps/</code> (or connect to internet to download regional packs).
+        </p>
+        {{ end }}
       </div>
       {{ end }}
+
+      <!-- Compact Right-Edge Saved Pins Drawer (expands leftward) -->
+      <aside id="pins-drawer" class="pins-drawer" aria-label="Saved Map Pins">
+        <button type="button" id="pins-drawer-tab" class="pins-drawer-tab" onclick="togglePinsDrawer()" aria-expanded="false" title="Expand Saved Pins">
+          <span id="pins-drawer-arrow" aria-hidden="true">&#8249;</span>
+          <span class="pins-drawer-tab-label">Pins (<span id="pins-tab-count">{{ len .MapPins }}</span>)</span>
+        </button>
+        <div class="pins-drawer-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.5rem;">
+            <strong style="font-size:15px;">Saved Pins (<span id="pins-count">{{ len .MapPins }}</span>)</strong>
+            <button type="button" class="btn" style="min-height:26px;padding:0.1rem 0.5rem;font-size:12px;" onclick="togglePinsDrawer(false)" aria-label="Collapse Saved Pins">&rsaquo;</button>
+          </div>
+          <input type="search" id="pin-filter-input" class="form-control" style="min-height: 32px; padding: 0.25rem 0.55rem; font-size: 12.5px; margin-bottom: 0.55rem;" placeholder="Filter pins...">
+          <div id="pins-list-container" class="pin-list"></div>
+        </div>
+      </aside>
     </div>
   </div>
-
-  <!-- Saved Pins Sidebar -->
-  <aside class="pins-sidebar">
-    <section class="card" style="margin-bottom: 0;" aria-label="Saved Map Pins">
-      <div class="card-header" style="margin-bottom: 0.65rem;">
-        <h2 style="margin: 0; font-size: 17px;">Saved Pins (<span id="pins-count">{{ len .MapPins }}</span>)</h2>
-      </div>
-      <input type="search" id="pin-filter-input" class="form-control" style="min-height: 34px; padding: 0.3rem 0.65rem; font-size: 13px; margin-bottom: 0.65rem;" placeholder="Filter pins...">
-      <div id="pins-list-container" class="pin-list"></div>
-    </section>
-  </aside>
 </div>
 
+{{ if not .OfflineMode }}
 <!-- Collapsible Offline Map Downloader -->
 <section id="extract-maps" class="card" aria-label="Download Maps">
   <details id="extract-maps-details" class="extract-details">
@@ -412,6 +467,7 @@
     </div>
   </details>
 </section>
+{{ end }}
 
 <script src="/static/vendor/maps/maplibre-gl.js"></script>
 <script src="/static/vendor/maps/basemaps.js"></script>
@@ -1036,11 +1092,27 @@
       .catch(function() {});
   }
 
+  window.togglePinsDrawer = function(force) {
+    var d = document.getElementById('pins-drawer');
+    var tab = document.getElementById('pins-drawer-tab');
+    var arr = document.getElementById('pins-drawer-arrow');
+    if (!d) return;
+    var open = (typeof force === 'boolean') ? force : !d.classList.contains('open');
+    d.classList.toggle('open', open);
+    if (tab) tab.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (arr) arr.innerHTML = open ? '&#8250;' : '&#8249;';
+  };
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') window.togglePinsDrawer(false);
+  });
+
   function renderPinsList() {
     var listEl = document.getElementById('pins-list-container');
     var countEl = document.getElementById('pins-count');
+    var tabCountEl = document.getElementById('pins-tab-count');
     var filterVal = (document.getElementById('pin-filter-input').value || '').toLowerCase().trim();
     if (countEl) countEl.textContent = String(PINS.length);
+    if (tabCountEl) tabCountEl.textContent = String(PINS.length);
     if (!listEl) return;
 
     var visible = PINS.filter(function(p) {

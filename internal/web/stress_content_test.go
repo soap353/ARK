@@ -398,3 +398,75 @@ func TestStressNetworkAppAndMapPinsAndOnlineUsers(t *testing.T) {
 		}
 	}
 }
+
+func TestStressOfflineModeAndMergedStandaloneButtons(t *testing.T) {
+	srv, _, _ := newContentStressServer(t)
+	mux := http.NewServeMux()
+	if err := srv.RegisterRoutes(mux); err != nil {
+		t.Fatalf("RegisterRoutes: %v", err)
+	}
+
+	// Verify stray separate ">iPhone Offline<" button is gone on Library, Field Guide, and Mesh
+	for _, p := range []string{"/library", "/field-guide", "/mesh"} {
+		r := httptest.NewRequest(http.MethodGet, p, nil)
+		r.RemoteAddr = "127.0.0.1:54321"
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET %s status=%d", p, w.Code)
+		}
+		if strings.Contains(w.Body.String(), ">iPhone Offline<") {
+			t.Errorf("GET %s still has separate >iPhone Offline< button", p)
+		}
+	}
+
+	// Online by default: /get-content and /kiwix visible in sidebar
+	rOn := httptest.NewRequest(http.MethodGet, "/", nil)
+	rOn.RemoteAddr = "127.0.0.1:54321"
+	wOn := httptest.NewRecorder()
+	mux.ServeHTTP(wOn, rOn)
+	if !strings.Contains(wOn.Body.String(), `href="/get-content"`) || !strings.Contains(wOn.Body.String(), `href="/kiwix"`) {
+		t.Fatalf("expected /get-content and /kiwix links in online mode")
+	}
+
+	// Flip to offline mode via netOnline=false
+	srv.netOnline.Store(false)
+	for _, tc := range []struct {
+		path string
+		want []string
+		ban  []string
+	}{
+		{"/", []string{"Offline Mode"}, []string{`href="/get-content"`, `href="/kiwix"`}},
+		{"/library", []string{"Standalone Reader"}, []string{">Check ZIM Updates<", `href="/kiwix"`, `href="/get-content"`}},
+		{"/maps", []string{"pins-drawer", "pins-drawer-tab"}, []string{"+ Get Maps", `id="extract-maps"`}},
+		{"/settings", []string{"offline_mode_force", "Offline Mode active"}, []string{`id="gh-update-form"`}},
+	} {
+		r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		r.RemoteAddr = "127.0.0.1:54321"
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("offline GET %s status=%d", tc.path, w.Code)
+		}
+		body := w.Body.String()
+		for _, want := range tc.want {
+			if !strings.Contains(body, want) {
+				t.Errorf("offline GET %s missing %q", tc.path, want)
+			}
+		}
+		for _, ban := range tc.ban {
+			if strings.Contains(body, ban) {
+				t.Errorf("offline GET %s unexpectedly contains %q", tc.path, ban)
+			}
+		}
+	}
+
+	// /api/system/connectivity reflects offline_mode=true
+	rc := httptest.NewRequest(http.MethodGet, "/api/system/connectivity", nil)
+	rc.RemoteAddr = "127.0.0.1:54321"
+	wc := httptest.NewRecorder()
+	mux.ServeHTTP(wc, rc)
+	if wc.Code != http.StatusOK || !strings.Contains(wc.Body.String(), `"offline_mode":true`) {
+		t.Fatalf("unexpected connectivity response: code=%d body=%s", wc.Code, wc.Body.String())
+	}
+}

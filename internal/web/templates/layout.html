@@ -47,6 +47,7 @@
         <div>
           <div class="brand-title">Ark</div>
           <div class="brand-sub">{{ if .ClientIP }}{{ .ClientIP }}{{ else }}127.0.0.1{{ end }}</div>
+          {{ if .OfflineMode }}<div class="brand-sub" style="display:flex;align-items:center;gap:5px;margin-top:2px;color:var(--color-warning, #F59E0B);"><span style="width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block;"></span><span>Offline Mode</span></div>{{ end }}
         </div>
         <img src="/static/ark-logo.png" alt="Ark" style="width:56px;height:56px;object-fit:contain;flex-shrink:0;">
       </a>
@@ -64,6 +65,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
               <span>Library</span>
             </a>
+            {{ if not .OfflineMode }}
             <a href="/kiwix" class="sidebar-link {{ if eq .ActiveNav "kiwix" }}active{{ end }}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M8 11h6"/><path d="M11 8v6"/></svg>
               <span>Kiwix Catalog</span>
@@ -72,6 +74,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Get Content</span>
             </a>
+            {{ end }}
             {{ end }}
             {{ if not (index .BlockedFeatures "field-guide") }}
             <a href="/field-guide" class="sidebar-link {{ if eq .ActiveNav "field-guide" }}active{{ end }}">
@@ -444,6 +447,16 @@
       <a href="/standalone/offline.html" class="btn btn-primary" style="min-height:36px;padding:0.25rem 0.9rem;font-size:13px;">Open iPhone Offline Hub</a>
     </div>
   </dialog>
+  <script>
+    (function(){
+      var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (!isIOS) return;
+      document.querySelectorAll('a[data-standalone-ios]').forEach(function(el) {
+        el.href = el.getAttribute('data-standalone-ios');
+        el.removeAttribute('download');
+      });
+    })();
+  </script>
   <script src="/static/ark-bg.js" defer></script>
   <script src="/static/mesh-engine.js" defer></script>
 </body>

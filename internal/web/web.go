@@ -25,6 +25,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -215,6 +216,8 @@ type PageData struct {
 	BGSeed                     uint32
 	ClientIP                   string
 	LocalSubnetsJSON           template.JS
+	OfflineMode                bool
+	ForceOffline               bool
 }
 
 // DownloadedFileView represents a downloaded content file listed on /system.
@@ -314,6 +317,9 @@ type Server struct {
 	lanRateLimiter  *ipRateLimiter
 	pinFailLimiter  *ipRateLimiter
 	bgSeed          atomic.Uint32
+	netOnline       atomic.Bool
+	netProbeOnce    sync.Once
+	netProbeFn      func(context.Context) bool
 }
 
 // newBGSeed picks a random 32-bit seed once when Ark boots (and again on Restart).
@@ -398,6 +404,8 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 		pinFailLimiter: newIPRateLimiter(),
 	}
 	s.bgSeed.Store(newBGSeed())
+	s.netOnline.Store(true)
+	s.netProbeFn = defaultInternetProbe
 	s.seedDefaultApps()
 	s.ensureLANDropTable()
 	s.ensureMeshTables()
@@ -562,6 +570,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/system/sse", s.localOnly(system.NewSSEFeed(s.dataDir).ServeHTTP))
 	mux.HandleFunc("/api/system/runtime", s.localOnly(s.handleAPISystemRuntime))
 	mux.HandleFunc("/api/system/time", s.localOnly(s.handleAPISystemTime))
+	mux.HandleFunc("/api/system/connectivity", s.handleAPISystemConnectivity)
 	mux.HandleFunc("/api/system/install-runtime", s.localOnly(s.handleAPISystemInstallRuntime))
 	mux.HandleFunc("/api/zim/suggest", s.handleAPIZIMSuggest)
 	mux.HandleFunc("/api/zim/pages", s.handleAPIZIMPages)
@@ -635,7 +644,95 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 		}))
 	}
 
+	if flag.Lookup("test.v") == nil {
+		s.startConnectivityMonitor()
+	}
+
 	return nil
+}
+
+func hasNonLoopbackIP() bool {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return false
+	}
+	for _, a := range addrs {
+		ipNet, ok := a.(*net.IPNet)
+		if !ok || ipNet.IP == nil || ipNet.IP.IsLoopback() || ipNet.IP.IsLinkLocalUnicast() || ipNet.IP.IsLinkLocalMulticast() {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func defaultInternetProbe(ctx context.Context) bool {
+	if !hasNonLoopbackIP() {
+		return false
+	}
+	d := net.Dialer{Timeout: 1200 * time.Millisecond}
+	for _, addr := range []string{"1.1.1.1:443", "8.8.8.8:53"} {
+		conn, err := d.DialContext(ctx, "tcp", addr)
+		if err == nil {
+			_ = conn.Close()
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) probeConnectivityOnce() {
+	if s.netProbeFn == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2600*time.Millisecond)
+	defer cancel()
+	s.netOnline.Store(s.netProbeFn(ctx))
+}
+
+func (s *Server) startConnectivityMonitor() {
+	s.netProbeOnce.Do(func() {
+		go func() {
+			s.probeConnectivityOnce()
+			for {
+				wait := 30 * time.Second
+				if !s.netOnline.Load() {
+					wait = 60 * time.Second
+				}
+				time.Sleep(wait)
+				cfg := s.fetchSettings()
+				if cfg["offline_mode_force"] == "true" {
+					continue
+				}
+				s.probeConnectivityOnce()
+			}
+		}()
+	})
+}
+
+func (s *Server) IsOfflineMode(cfg map[string]string) bool {
+	if cfg != nil && cfg["offline_mode_force"] == "true" {
+		return true
+	}
+	return !s.netOnline.Load()
+}
+
+func (s *Server) handleAPISystemConnectivity(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.URL.Query().Get("recheck") == "1" && s.isAdminRequest(r) {
+		s.probeConnectivityOnce()
+	}
+	cfg := s.fetchSettings()
+	forced := cfg["offline_mode_force"] == "true"
+	offline := s.IsOfflineMode(cfg)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"online":       !offline,
+		"offline_mode": offline,
+		"forced":       forced,
+	})
 }
 
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
@@ -2001,6 +2098,8 @@ func (s *Server) renderWithStatus(w http.ResponseWriter, r *http.Request, status
 	}
 	data.BlockedFeatures = s.blockedFeaturesForReq(r)
 	data.StandaloneAllowed = isSettingMapEnabled(cfg, "allow_standalone_downloads", true) && !data.BlockedFeatures["standalone"]
+	data.ForceOffline = cfg["offline_mode_force"] == "true"
+	data.OfflineMode = s.IsOfflineMode(cfg)
 	tmpl, ok := s.templates[pageTemplate]
 	if !ok {
 		log.Printf("Template not found: %s", pageTemplate)

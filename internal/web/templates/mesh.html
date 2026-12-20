@@ -42,8 +42,7 @@
     <div style="margin-left:auto;display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
       <a href="/maps?focus=mesh" class="btn" title="Jump to the offline map zoomed onto where your radio nodes were last heard" style="min-height:38px;padding:0.3rem 0.8rem;font-size:13px;">Mesh Map</a>
       {{ if .StandaloneAllowed }}
-      <a href="/standalone/lora.html" download="ark-lora-radio.html" class="btn" title="Save a single .html file that runs this LoRa radio tool offline without Ark running" style="min-height:38px;padding:0.3rem 0.8rem;font-size:13px;">&#8595; Standalone</a>
-      <a href="/standalone/offline.html" class="btn" title="Open the installable offline web app hub for iPhone/iPad via Safari -> Share -> Add to Home Screen" style="min-height:38px;padding:0.3rem 0.8rem;font-size:13px;">iPhone Offline</a>
+      <a href="/standalone/lora.html" download="ark-lora-radio.html" data-standalone-ios="/standalone/offline.html" class="btn" title="Save offline LoRa radio tool (.html on desktop/Android, or open Offline App Hub on iPhone/iPad)" style="min-height:38px;padding:0.3rem 0.8rem;font-size:13px;">Standalone</a>
       {{ end }}
       {{ if .IsLocal }}
       <select id="mesh-export-sel" class="form-control" style="min-height:38px;padding:0.3rem 0.6rem;font-size:13px;width:auto;" onchange="if(this.value){window.location=this.value;this.value='';}">

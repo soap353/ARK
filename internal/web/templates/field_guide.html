@@ -188,8 +188,7 @@
   <button type="button" id="fg-tab-survival" class="btn" style="min-height:36px;padding:0.25rem 0.9rem;font-size:14px;" onclick="fgShowTab('survival')">Survival Flow Map</button>
   {{ if .StandaloneAllowed }}
   <div style="margin-left:auto;display:flex;gap:0.4rem;flex-wrap:wrap;">
-    <a href="/standalone/field-guide.html" download="ark-remedy-triage.html" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" title="Save a single .html file that works offline in any browser without Ark running">&#8595; Standalone</a>
-    <a href="/standalone/offline.html" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" title="Open the installable offline web app hub for iPhone/iPad via Safari -> Share -> Add to Home Screen">iPhone Offline</a>
+    <a href="/standalone/field-guide.html" download="ark-remedy-triage.html" data-standalone-ios="/standalone/offline.html" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" title="Save offline reference (.html on desktop/Android, or open Offline App Hub on iPhone/iPad)">Standalone</a>
   </div>
   {{ end }}
 </div>

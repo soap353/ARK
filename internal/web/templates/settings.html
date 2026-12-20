@@ -88,6 +88,10 @@
         <input type="checkbox" id="allow_standalone_downloads" name="allow_standalone_downloads" {{ if ne (index .Settings "allow_standalone_downloads") "false" }}checked{{ end }} style="width: 24px; height: 24px; flex-shrink: 0;" title="Lets phones and laptops save single-file HTML copies of Ark's calculators, reader, and radio tools to run completely without Ark">
         <label for="allow_standalone_downloads">Allow devices to download standalone offline web apps (Library ZIM Reader, LoRa Radio, Calculators, Remedy/Triage, Morse Trainer)</label>
       </div>
+      <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 44px;">
+        <input type="checkbox" id="offline_mode_force" name="offline_mode_force" {{ if eq (index .Settings "offline_mode_force") "true" }}checked{{ end }} style="width: 24px; height: 24px; flex-shrink: 0;" title="Hides internet-only tabs (Get Content, Kiwix Catalog) and online downloads/updates even when internet is available">
+        <label for="offline_mode_force">Force Offline Mode (hide internet-only tabs and online downloads)</label>
+      </div>
     </div>
     <div class="form-group">
       <label class="form-label">Host Battery &amp; UPS Protection</label>
@@ -339,6 +343,9 @@
   </style>
   <div id="gh-self-update-box" style="position: relative; border-top: 1px solid var(--color-border); padding: 1rem 0 1.25rem; margin-bottom: 1rem; max-width: 720px;">
     <h3 style="margin: 0 0 0.5rem; font-size: 17px;">GitHub Releases Self-Update</h3>
+    {{ if .OfflineMode }}
+    <p class="secondary-text" style="font-size: 14px; margin: 0;">Offline Mode active &mdash; internet updates are hidden until connectivity returns (or Force Offline Mode is turned off).</p>
+    {{ else }}
     <form id="gh-update-form" action="/settings/update-github" method="POST" style="display: flex; flex-direction: column; gap: 0.75rem;">
       <div>
         <label for="github_repo" class="form-label">GitHub Repository (<code>owner/repo</code>)</label>
@@ -358,6 +365,7 @@
         </div>
       </div>
     </form>
+    {{ end }}
   </div>
 
   <!-- Local / USB Bundle Update -->
