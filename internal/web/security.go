@@ -326,11 +326,12 @@ func rejectCrossSiteMutation(w http.ResponseWriter, r *http.Request, isLocal boo
 		return false
 	}
 	matchesHost := func(rawURL string) bool {
-		if isLocal {
-			return isLoopbackOriginOrHost(rawURL)
-		}
 		parsed, err := url.Parse(rawURL)
-		return err == nil && parsed.Host != "" && strings.EqualFold(parsed.Host, strings.TrimSpace(r.Host))
+		sameHost := err == nil && parsed.Host != "" && strings.EqualFold(parsed.Host, strings.TrimSpace(r.Host))
+		if isLocal {
+			return isLoopbackOriginOrHost(rawURL) || sameHost
+		}
+		return sameHost
 	}
 	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
 		if origin == "null" || !matchesHost(origin) {

@@ -159,6 +159,87 @@
   </div>
 </div>
 
+<details class="card" id="https" {{ if eq (index .Settings "https_enabled") "true" }}open{{ end }}>
+  <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;user-select:none;">
+    <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+      <h2 style="margin:0;">HTTPS Encryption</h2>
+      {{ if eq .TLSStatus.Mode "letsencrypt" }}
+      <span class="badge badge-success" style="font-size:12px;">Trusted &middot; {{ .TLSStatus.Domain }} ({{ .TLSStatus.DaysLeft }}d left)</span>
+      {{ else if eq .TLSStatus.Mode "self-signed" }}
+      <span class="badge" style="font-size:12px;">Encrypted (Self-Signed Fallback)</span>
+      {{ else }}
+      <span class="badge" style="font-size:12px;">Off (HTTP)</span>
+      {{ end }}
+    </div>
+    <span class="secondary-text" style="font-size:13px;">Zero device cert downloads</span>
+  </summary>
+  <form action="/settings/https" method="POST" style="max-width: 600px; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--color-border);">
+    <div class="form-group">
+      <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px;">
+        <input type="checkbox" id="https_enabled" name="https_enabled" {{ if eq (index .Settings "https_enabled") "true" }}checked{{ end }} style="width: 24px; height: 24px;">
+        <label for="https_enabled">Enable HTTPS on port <strong class="tabular">{{ index .Settings "port" }}</strong> (auto-redirects HTTP &rarr; HTTPS, no restart needed)</label>
+      </div>
+    </div>
+    <p class="secondary-text" style="font-size: 13px; margin: 0 0 0.85rem; line-height: 1.45;">
+      For a real browser green padlock with <strong>no certificates to download on phones or laptops</strong>, add a free subdomain and token from <strong>duckdns.org</strong>. Ark points it to your LAN IP (<code class="tabular">{{ if .TLSStatus.LANIP }}{{ .TLSStatus.LANIP }}{{ else }}192.168.x.x{{ end }}</code>) and fetches a Let&rsquo;s Encrypt certificate (works offline up to 90 days per renewal). Without DuckDNS, Ark encrypts traffic with an automatic self-signed fallback (one-time browser click-through).
+    </p>
+    <div class="form-group">
+      <label for="duckdns_subdomain" class="form-label">DuckDNS Subdomain (optional)</label>
+      <div style="display: flex; align-items: center; gap: 0.4rem;">
+        <input type="text" id="duckdns_subdomain" name="duckdns_subdomain" class="form-control" value="{{ index .Settings "duckdns_subdomain" }}" placeholder="myark" style="flex: 1;">
+        <span class="secondary-text" style="white-space: nowrap;">.duckdns.org</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="duckdns_token" class="form-label">DuckDNS Token (optional)</label>
+      <input type="password" id="duckdns_token" name="duckdns_token" class="form-control" autocomplete="new-password" placeholder="{{ if .DuckTokenSet }}Token saved (leave blank to keep){{ else }}Paste token from duckdns.org...{{ end }}">
+    </div>
+    {{ if .TLSStatus.LastError }}
+    <div class="secondary-text" style="color: var(--color-danger, #c53030); font-size: 12.5px; margin-bottom: 0.75rem;">Last TLS notice: {{ .TLSStatus.LastError }}</div>
+    {{ end }}
+    {{ if and (eq .TLSStatus.Mode "letsencrypt") .TLSStatus.Domain }}
+    <p style="font-size: 13px; margin: 0 0 0.75rem;">Trusted URL: <a href="https://{{ .TLSStatus.Domain }}:{{ index .Settings "port" }}/" style="color: var(--color-accent); font-weight: 600;">https://{{ .TLSStatus.Domain }}:{{ index .Settings "port" }}/</a></p>
+    {{ end }}
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+      <button type="submit" class="btn btn-primary">Save HTTPS Settings</button>
+      <button type="button" id="btn-issue-duckdns" class="btn" onclick="issueDuckDNSCert()" {{ if .OfflineMode }}disabled title="Connect to the internet to issue or renew a Let's Encrypt certificate"{{ end }}>Get / Renew Trusted Certificate</button>
+      <span id="https-issue-status" class="secondary-text" style="font-size: 12.5px;"></span>
+    </div>
+  </form>
+  <script>
+  function issueDuckDNSCert() {
+    var btn = document.getElementById('btn-issue-duckdns');
+    var st = document.getElementById('https-issue-status');
+    var sub = document.getElementById('duckdns_subdomain').value.trim();
+    var tok = document.getElementById('duckdns_token').value.trim();
+    btn.disabled = true;
+    btn.textContent = 'Requesting...';
+    st.style.color = '';
+    st.textContent = 'Updating DuckDNS & verifying DNS-01 (takes 15-45s)...';
+    var body = new URLSearchParams();
+    body.set('duckdns_subdomain', sub);
+    if (tok) body.set('duckdns_token', tok);
+    fetch('/api/settings/https/issue', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
+      body: body.toString()
+    }).then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
+      .then(function(res) {
+        if (!res.ok || !res.d.ok) throw new Error((res.d && res.d.error) || 'Certificate request failed');
+        st.style.color = 'var(--color-success, #2E6F40)';
+        st.textContent = 'Trusted cert active for ' + res.d.status.domain + '! Reloading...';
+        setTimeout(function() { location.reload(); }, 900);
+      })
+      .catch(function(err) {
+        btn.disabled = false;
+        btn.textContent = 'Get / Renew Trusted Certificate';
+        st.style.color = 'var(--color-danger, #c53030)';
+        st.textContent = err.message;
+      });
+  }
+  </script>
+</details>
+
 <details class="card" id="ai">
   <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;user-select:none;">
     <div>

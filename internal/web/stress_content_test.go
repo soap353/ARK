@@ -546,3 +546,57 @@ func TestStressSevenFeatures(t *testing.T) {
 		t.Fatalf("expected GET /wiki 404 after removal, got %d", wRec.Code)
 	}
 }
+
+func TestStressHTTPSSettingsAndIsolation(t *testing.T) {
+	_, mux, _ := newContentStressServer(t)
+
+	// Host can enable HTTPS live via /settings/https with DuckDNS subdomain + token
+	form := url.Values{
+		"https_enabled":     {"on"},
+		"duckdns_subdomain": {"myark"},
+		"duckdns_token":     {"tok-secret-123"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/settings/https", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.RemoteAddr = "127.0.0.1:54321"
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303 from POST /settings/https, got %d", rec.Code)
+	}
+
+	// Host GET /settings shows HTTPS section but never leaks the saved token
+	sReq := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	sReq.RemoteAddr = "127.0.0.1:54321"
+	sRec := httptest.NewRecorder()
+	mux.ServeHTTP(sRec, sReq)
+	if sRec.Code != http.StatusOK || !strings.Contains(sRec.Body.String(), "HTTPS Encryption") || strings.Contains(sRec.Body.String(), "tok-secret-123") {
+		t.Fatalf("unexpected host /settings HTTPS render (code=%d)", sRec.Code)
+	}
+
+	// Remote non-admin cannot POST /settings/https or see DuckDNS settings
+	rPost := httptest.NewRequest(http.MethodPost, "/settings/https", strings.NewReader(form.Encode()))
+	rPost.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rPost.RemoteAddr = "192.168.1.99:54321"
+	rPostRec := httptest.NewRecorder()
+	mux.ServeHTTP(rPostRec, rPost)
+	if rPostRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for remote POST /settings/https, got %d", rPostRec.Code)
+	}
+	rGet := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	rGet.RemoteAddr = "192.168.1.99:54321"
+	rGetRec := httptest.NewRecorder()
+	mux.ServeHTTP(rGetRec, rGet)
+	if strings.Contains(rGetRec.Body.String(), "duckdns_token") || strings.Contains(rGetRec.Body.String(), "HTTPS Encryption") {
+		t.Fatalf("remote /settings leaked host HTTPS/DuckDNS settings")
+	}
+
+	// Host same-origin POST on a DuckDNS Host header must be accepted by rejectCrossSiteMutation
+	csrfRec := httptest.NewRecorder()
+	csrfReq := httptest.NewRequest(http.MethodPost, "https://myark.duckdns.org:8080/settings/https", nil)
+	csrfReq.Host = "myark.duckdns.org:8080"
+	csrfReq.Header.Set("Origin", "https://myark.duckdns.org:8080")
+	if rejectCrossSiteMutation(csrfRec, csrfReq, true) {
+		t.Fatalf("expected local same-host DuckDNS origin to pass CSRF check")
+	}
+}

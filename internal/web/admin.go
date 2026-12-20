@@ -31,6 +31,7 @@ import (
 	"ark/internal/kiwix"
 	"ark/internal/storage"
 	"ark/internal/system"
+	"ark/internal/tlsutil"
 	"ark/internal/update"
 	"ark/internal/usb"
 )
@@ -183,6 +184,97 @@ func (s *Server) handleSettingsGeneral(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
+}
+
+func (s *Server) handleSettingsHTTPS(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	enabled := parseCheckboxField(r, "https_enabled") == "true"
+	rawSub := strings.TrimSpace(r.FormValue("duckdns_subdomain"))
+	sub, err := tlsutil.NormalizeDuckSubdomain(rawSub)
+	if err != nil {
+		redirectWithQuery(w, r, "/settings", "err", err.Error())
+		return
+	}
+	pairs := map[string]string{
+		"https_enabled":     parseCheckboxField(r, "https_enabled"),
+		"duckdns_subdomain": sub,
+	}
+	newToken := strings.TrimSpace(r.FormValue("duckdns_token"))
+	if newToken != "" {
+		pairs["duckdns_token"] = newToken
+	}
+	_ = s.saveSettings(pairs)
+	if s.tlsMgr == nil {
+		s.tlsMgr = tlsutil.NewManager(s.dataDir)
+	}
+	if err := s.tlsMgr.Configure(enabled, sub); err != nil {
+		redirectWithQuery(w, r, "/settings", "err", "HTTPS configuration error: "+err.Error())
+		return
+	}
+	msg := "HTTPS settings saved (active immediately — no restart needed)."
+	if !enabled {
+		msg = "HTTPS disabled. Serving plain HTTP immediately."
+	}
+	redirectWithQuery(w, r, "/settings", "msg", msg)
+}
+
+func (s *Server) handleAPIHTTPSStatus(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodGet) {
+		return
+	}
+	writeJSON(w, http.StatusOK, s.tlsMgr.Status())
+}
+
+func (s *Server) handleAPIHTTPSIssue(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	cfg := s.fetchSettings()
+	if s.IsOfflineMode(cfg) {
+		writeJSONError(w, http.StatusConflict, "Ark is currently offline. Connect to the internet to request or renew a Let's Encrypt certificate.")
+		return
+	}
+	sub := strings.TrimSpace(r.FormValue("duckdns_subdomain"))
+	if sub == "" {
+		sub = cfg["duckdns_subdomain"]
+	}
+	sub, err := tlsutil.NormalizeDuckSubdomain(sub)
+	if err != nil || sub == "" {
+		writeJSONError(w, http.StatusBadRequest, "Enter a valid DuckDNS subdomain first (e.g. myark).")
+		return
+	}
+	tok := strings.TrimSpace(r.FormValue("duckdns_token"))
+	if tok == "" {
+		tok = cfg["duckdns_token"]
+	}
+	if tok == "" {
+		writeJSONError(w, http.StatusBadRequest, "Enter your DuckDNS token first.")
+		return
+	}
+	_ = s.saveSettings(map[string]string{
+		"https_enabled":     "true",
+		"duckdns_subdomain": sub,
+		"duckdns_token":     tok,
+	})
+	if s.tlsMgr == nil {
+		s.tlsMgr = tlsutil.NewManager(s.dataDir)
+	}
+	if err := s.tlsMgr.Configure(true, sub); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	if err := s.tlsMgr.ObtainDuckDNSCert(ctx, sub, tok); err != nil {
+		writeJSONError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":     true,
+		"status": s.tlsMgr.Status(),
+	})
 }
 
 func (s *Server) handleSettingsAI(w http.ResponseWriter, r *http.Request) {
