@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -468,5 +469,117 @@ func TestStressOfflineModeAndMergedStandaloneButtons(t *testing.T) {
 	mux.ServeHTTP(wc, rc)
 	if wc.Code != http.StatusOK || !strings.Contains(wc.Body.String(), `"offline_mode":true`) {
 		t.Fatalf("unexpected connectivity response: code=%d body=%s", wc.Code, wc.Body.String())
+	}
+}
+
+func TestStressSevenFeatures(t *testing.T) {
+	srv, mux, dataDir := newContentStressServer(t)
+
+	// #5 Feed pinning + hashtag extraction
+	tags := extractHashtags("Check #Water tank and #MED-kit near #water! not#aTag")
+	if len(tags) != 2 || tags[0] != "water" || tags[1] != "med-kit" {
+		t.Fatalf("unexpected extractHashtags: %+v", tags)
+	}
+	_, _ = srv.db.Exec(`INSERT INTO lan_posts (id, author, category, message, remote_addr) VALUES ('p1','Host','Note','Older #water','127.0.0.1'), ('p2','Host','Note','Newer msg','127.0.0.1')`)
+	pinReq := httptest.NewRequest(http.MethodPost, "/api/lan-drop/pin?ajax=1", strings.NewReader("id=p1"))
+	pinReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	pinReq.Header.Set("Accept", "application/json")
+	pinReq.RemoteAddr = "127.0.0.1:54321"
+	pinRec := httptest.NewRecorder()
+	mux.ServeHTTP(pinRec, pinReq)
+	if pinRec.Code != http.StatusOK || !strings.Contains(pinRec.Body.String(), `"pinned":true`) {
+		t.Fatalf("pin post failed: code=%d body=%s", pinRec.Code, pinRec.Body.String())
+	}
+	posts := srv.fetchLANDropPosts(10)
+	if len(posts) < 2 || posts[0].ID != "p1" || !posts[0].Pinned {
+		t.Fatalf("expected pinned post p1 first, got %+v", posts)
+	}
+
+	// #8 Storage Analyzer + duplicate ZIM detection
+	zimDir := filepath.Join(dataDir, "zim")
+	_ = os.MkdirAll(zimDir, 0o755)
+	_ = os.WriteFile(filepath.Join(zimDir, "demo_en_maxi_2026-01.zim"), make([]byte, 2048), 0o644)
+	_ = os.WriteFile(filepath.Join(zimDir, "demo_en_maxi_2026-06.zim"), make([]byte, 4096), 0o644)
+	repReq := httptest.NewRequest(http.MethodGet, "/api/storage/analyze", nil)
+	repReq.RemoteAddr = "127.0.0.1:54321"
+	repRec := httptest.NewRecorder()
+	mux.ServeHTTP(repRec, repReq)
+	if repRec.Code != http.StatusOK || !strings.Contains(repRec.Body.String(), "demo_en_maxi_2026-01.zim") {
+		t.Fatalf("storage analyze failed: code=%d body=%s", repRec.Code, repRec.Body.String())
+	}
+
+	// #20 Elevation API graceful fallback + synthetic SRTM3 check
+	elReq := httptest.NewRequest(http.MethodPost, "/api/maps/elevation", strings.NewReader(`{"points":[[40.5,-74.5]]}`))
+	elReq.Header.Set("Content-Type", "application/json")
+	elRec := httptest.NewRecorder()
+	mux.ServeHTTP(elRec, elReq)
+	if elRec.Code != http.StatusOK || !strings.Contains(elRec.Body.String(), `"has_dem":false`) {
+		t.Fatalf("expected graceful has_dem:false, got %d %s", elRec.Code, elRec.Body.String())
+	}
+
+	// #19 Wiki CRUD, revision history, restore, RAG, Home search, and explicit AI write guards
+	saveBody := `{"title":"Water Tank Log","category":"Water","content":"Tank 1 full.","edit_note":"v1"}`
+	wReq := httptest.NewRequest(http.MethodPost, "/api/wiki/save", strings.NewReader(saveBody))
+	wReq.Header.Set("Content-Type", "application/json")
+	wReq.RemoteAddr = "127.0.0.1:54321"
+	wRec := httptest.NewRecorder()
+	mux.ServeHTTP(wRec, wReq)
+	if wRec.Code != http.StatusOK {
+		t.Fatalf("wiki save failed: %d %s", wRec.Code, wRec.Body.String())
+	}
+	_, _ = srv.saveWikiPage("water-tank-log", "Water Tank Log", "Water", "Tank 1 half.", "Host", "v2")
+	revs := srv.listWikiRevisions("water-tank-log")
+	if len(revs) != 2 {
+		t.Fatalf("expected 2 wiki revisions, got %d", len(revs))
+	}
+	oldID := revs[1].ID
+	rstReq := httptest.NewRequest(http.MethodPost, "/api/wiki/restore", strings.NewReader("revision_id="+strconv.FormatInt(oldID, 10)))
+	rstReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rstReq.RemoteAddr = "127.0.0.1:54321"
+	rstRec := httptest.NewRecorder()
+	mux.ServeHTTP(rstRec, rstReq)
+	if rstRec.Code != http.StatusOK {
+		t.Fatalf("wiki restore failed: %d %s", rstRec.Code, rstRec.Body.String())
+	}
+	gotPage, ok := srv.getWikiPage("water-tank-log")
+	if !ok || gotPage.Content != "Tank 1 full." {
+		t.Fatalf("expected restored content 'Tank 1 full.', got %+v", gotPage)
+	}
+	hits := srv.searchWikiPages("Water Tank", 3)
+	if len(hits) != 1 || hits[0].URL != "/wiki?slug=water-tank-log" {
+		t.Fatalf("expected wiki RAG hit, got %+v", hits)
+	}
+	if !isExplicitWikiWriteRequest("Please add this checklist to the wiki") {
+		t.Errorf("expected explicit wiki write request to match")
+	}
+	if isExplicitWikiWriteRequest("Search wikipedia for water purification") {
+		t.Errorf("wikipedia must NOT trigger wiki write")
+	}
+	cleaned, wa := extractAIWikiAction("Done!\n```ark_wiki\n{\"title\":\"Radio Plan\",\"category\":\"Comms\",\"content\":\"Ch 7\",\"mode\":\"replace\"}\n```")
+	if wa == nil || wa.Title != "Radio Plan" || strings.Contains(cleaned, "ark_wiki") {
+		t.Fatalf("extractAIWikiAction failed: cleaned=%q wa=%+v", cleaned, wa)
+	}
+
+	// Render checks for /wiki, /system, /maps (#2, #3, #4, #8, #19, #20)
+	for _, tc := range []struct {
+		path string
+		want []string
+	}{
+		{"/wiki", []string{"Field Wiki", "Water Tank Log", "Revision History"}},
+		{"/system", []string{"Storage Analyzer", "demo_en_maxi_2026-01.zim"}},
+		{"/maps", []string{"btn-measure", "btn-route", "pin-export-select", "pin-import-file", "map-route-panel"}},
+	} {
+		r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		r.RemoteAddr = "127.0.0.1:54321"
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET %s status=%d", tc.path, w.Code)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(w.Body.String(), want) {
+				t.Errorf("GET %s missing %q", tc.path, want)
+			}
+		}
 	}
 }

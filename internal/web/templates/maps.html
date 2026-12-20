@@ -345,6 +345,8 @@
           <button type="submit" id="btn-flyto" class="btn" style="min-height: 36px; padding: 0.25rem 0.65rem; font-size: 13px;">Fly</button>
         </form>
         <button type="button" id="btn-fit-all" class="btn" style="min-height: 36px; padding: 0.25rem 0.75rem; font-size: 13px;" title="Reset the map view to fit every offline map region currently on this device" {{ if not .MapArchives }}disabled{{ end }}>All Regions</button>
+        <button type="button" id="btn-measure" class="btn" style="min-height: 36px; padding: 0.25rem 0.7rem; font-size: 13px;" title="Measure distance, true bearing, and polygon area">Measure</button>
+        <button type="button" id="btn-route" class="btn" style="min-height: 36px; padding: 0.25rem 0.7rem; font-size: 13px;" title="Offline road/trail routing with elevation and LoRa line-of-sight profile">Route</button>
         <button type="button" id="btn-drop-pin" class="btn btn-primary" style="min-height: 36px; padding: 0.25rem 0.85rem; font-size: 13px;" title="Click anywhere on the map to drop and customize a pin">Drop Pin</button>
         {{ if not .OfflineMode }}<a href="/get-content" class="btn" style="min-height: 36px; padding: 0.25rem 0.75rem; font-size: 13px;">+ Get Maps</a>{{ end }}
       </div>
@@ -357,6 +359,35 @@
         <button type="button" onclick="toggleDropPinMode(false)" style="background:rgba(255,255,255,0.18);color:#F5F2EB;border:none;border-radius:4px;padding:2px 8px;cursor:pointer;font-size:12px;">Cancel</button>
       </div>
       <div id="map-coords-pill" class="map-coords-pill">Move cursor or pan map &bull; Zoom 0.0</div>
+
+      <div id="map-measure-pill" style="display:none;position:absolute;left:12px;bottom:48px;z-index:12;background:color-mix(in srgb, var(--color-surface) 95%, transparent);border:1px solid var(--color-border);border-radius:6px;padding:0.4rem 0.7rem;font-size:12px;box-shadow:0 2px 10px rgba(0,0,0,0.16);align-items:center;gap:0.55rem;flex-wrap:wrap;max-width:calc(100% - 24px);">
+        <span id="map-measure-readout" class="tabular">Click 2+ points to measure</span>
+        <button type="button" class="btn" style="min-height:24px;padding:0.08rem 0.45rem;font-size:11.5px;" onclick="undoMeasurePoint()">Undo</button>
+        <button type="button" class="btn" style="min-height:24px;padding:0.08rem 0.45rem;font-size:11.5px;" onclick="clearMeasure()">Clear</button>
+      </div>
+
+      <div id="map-route-panel" style="display:none;position:absolute;top:12px;left:12px;z-index:13;width:min(300px, calc(100% - 56px));max-height:calc(100% - 70px);overflow-y:auto;background:color-mix(in srgb, var(--color-surface) 96%, transparent);border:1px solid var(--color-border);border-radius:8px;padding:0.65rem 0.75rem;box-shadow:0 6px 20px rgba(0,0,0,0.22);font-size:12.5px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;margin-bottom:0.45rem;">
+          <strong>Offline Route &amp; Elevation</strong>
+          <button type="button" class="btn" style="min-height:24px;padding:0.08rem 0.45rem;font-size:11.5px;" onclick="toggleRouteMode(false)">Close</button>
+        </div>
+        <div style="display:flex;gap:0.35rem;margin-bottom:0.45rem;">
+          <select id="route-mode-select" class="form-control" style="flex:1;min-height:30px;padding:0.15rem 0.45rem;font-size:12px;" onchange="recomputeRoute()">
+            <option value="driving">Driving</option>
+            <option value="cycling">Cycling</option>
+            <option value="walking" selected>Walking / Hiking</option>
+          </select>
+          <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.5rem;font-size:12px;" onclick="swapRoutePoints()" title="Swap start and end">Swap</button>
+          <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.5rem;font-size:12px;" onclick="clearRoute()">Clear</button>
+        </div>
+        <div id="route-status" class="secondary-text" style="font-size:12px;margin-bottom:0.45rem;">Click map to place Start (A), then End (B).</div>
+        <div id="route-summary" style="display:none;margin-bottom:0.45rem;padding:0.35rem 0.5rem;border-radius:5px;background:color-mix(in srgb, var(--color-text-primary) 5%, transparent);"></div>
+        <div id="route-steps" style="display:none;max-height:130px;overflow-y:auto;margin-bottom:0.5rem;padding-left:1.1rem;font-size:11.5px;line-height:1.45;"></div>
+        <details id="route-elev-details" style="display:none;padding:0.35rem 0.5rem;">
+          <summary style="cursor:pointer;list-style:none;font-size:12px;font-weight:600;user-select:none;">Elevation &amp; LoRa 915 MHz LOS</summary>
+          <div id="route-elev-body" style="margin-top:0.4rem;"></div>
+        </details>
+      </div>
 
       <form id="pin-mini-menu" class="pin-mini-menu" aria-label="Save Dropped Pin">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
@@ -403,7 +434,17 @@
             <strong style="font-size:15px;">Saved Pins (<span id="pins-count">{{ len .MapPins }}</span>)</strong>
             <button type="button" class="btn" style="min-height:26px;padding:0.1rem 0.5rem;font-size:12px;" onclick="togglePinsDrawer(false)" aria-label="Collapse Saved Pins">&rsaquo;</button>
           </div>
-          <input type="search" id="pin-filter-input" class="form-control" style="min-height: 32px; padding: 0.25rem 0.55rem; font-size: 12.5px; margin-bottom: 0.55rem;" placeholder="Filter pins...">
+          <input type="search" id="pin-filter-input" class="form-control" style="min-height: 32px; padding: 0.25rem 0.55rem; font-size: 12.5px; margin-bottom: 0.45rem;" placeholder="Filter pins...">
+          <div style="display:flex;gap:0.35rem;margin-bottom:0.5rem;">
+            <select id="pin-export-select" class="form-control" style="flex:1;min-height:28px;padding:0.1rem 0.4rem;font-size:12px;" onchange="if(this.value){exportPins(this.value);this.value='';}">
+              <option value="">Export...</option>
+              <option value="gpx">Export GPX</option>
+              <option value="kml">Export KML</option>
+              <option value="geojson">Export GeoJSON</option>
+            </select>
+            <button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="document.getElementById('pin-import-file').click()">Import</button>
+            <input type="file" id="pin-import-file" accept=".gpx,.kml,.geojson,.json" style="display:none;" onchange="importPinsFile(this)">
+          </div>
           <div id="pins-list-container" class="pin-list"></div>
         </div>
       </aside>
@@ -1449,6 +1490,410 @@
 
   renderPinsList();
   initMap();
+
+  // ---------------- #3 GPX / KML / GeoJSON Waypoint Import & Export ----------------
+  function dlBlob(name, mime, text) {
+    var blob = new Blob([text], { type: mime });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 300);
+  }
+  function escXML(s) {
+    return String(s || '').replace(/[<>&"']/g, function(c) { return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]; });
+  }
+  window.exportPins = function(fmt) {
+    if (!PINS.length) { showToast('No saved pins to export.', true); return; }
+    if (fmt === 'gpx') {
+      var wpts = PINS.map(function(p) {
+        return '  <wpt lat="' + p.lat + '" lon="' + p.lng + '"><name>' + escXML(p.title) + '</name>' + (p.note ? '<desc>' + escXML(p.note) + '</desc>' : '') + '<type>' + escXML(p.category || 'waypoint') + '</type></wpt>';
+      }).join('\n');
+      dlBlob('ark-pins.gpx', 'application/gpx+xml', '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ark">\n' + wpts + '\n</gpx>\n');
+    } else if (fmt === 'kml') {
+      var pms = PINS.map(function(p) {
+        return '  <Placemark><name>' + escXML(p.title) + '</name>' + (p.note ? '<description>' + escXML(p.note) + '</description>' : '') + '<Point><coordinates>' + p.lng + ',' + p.lat + ',0</coordinates></Point></Placemark>';
+      }).join('\n');
+      dlBlob('ark-pins.kml', 'application/vnd.google-earth.kml+xml', '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Ark Pins</name>\n' + pms + '\n</Document></kml>\n');
+    } else if (fmt === 'geojson') {
+      var fc = {
+        type: 'FeatureCollection',
+        features: PINS.map(function(p) {
+          return { type: 'Feature', geometry: { type: 'Point', coordinates: [p.lng, p.lat] }, properties: { title: p.title, category: p.category, color: p.color, icon: p.icon, note: p.note } };
+        })
+      };
+      dlBlob('ark-pins.geojson', 'application/geo+json', JSON.stringify(fc, null, 2));
+    }
+    showToast('Exported ' + PINS.length + ' pins as ' + fmt.toUpperCase());
+  };
+  window.importPinsFile = function(input) {
+    var f = input && input.files && input.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = async function() {
+      var text = String(reader.result || '');
+      var imported = [];
+      var lower = f.name.toLowerCase();
+      if (lower.endsWith('.gpx')) {
+        var doc = new DOMParser().parseFromString(text, 'application/xml');
+        doc.querySelectorAll('wpt').forEach(function(el) {
+          var lat = parseFloat(el.getAttribute('lat')), lng = parseFloat(el.getAttribute('lon'));
+          var name = (el.querySelector('name') && el.querySelector('name').textContent) || 'Imported Pin';
+          var note = (el.querySelector('desc') && el.querySelector('desc').textContent) || '';
+          if (!isNaN(lat) && !isNaN(lng)) imported.push({ title: name.trim(), lat: lat, lng: lng, note: note.trim() });
+        });
+      } else if (lower.endsWith('.kml')) {
+        var kdoc = new DOMParser().parseFromString(text, 'application/xml');
+        kdoc.querySelectorAll('Placemark').forEach(function(el) {
+          var coordEl = el.querySelector('Point coordinates');
+          if (!coordEl) return;
+          var parts = coordEl.textContent.trim().split(/[\s,]+/);
+          var lng = parseFloat(parts[0]), lat = parseFloat(parts[1]);
+          var name = (el.querySelector('name') && el.querySelector('name').textContent) || 'Imported Pin';
+          var note = (el.querySelector('description') && el.querySelector('description').textContent) || '';
+          if (!isNaN(lat) && !isNaN(lng)) imported.push({ title: name.trim(), lat: lat, lng: lng, note: note.trim() });
+        });
+      } else {
+        try {
+          var gj = JSON.parse(text);
+          var feats = gj.type === 'FeatureCollection' ? (gj.features || []) : (gj.type === 'Feature' ? [gj] : []);
+          feats.forEach(function(ft) {
+            if (!ft || !ft.geometry || ft.geometry.type !== 'Point') return;
+            var c = ft.geometry.coordinates || [];
+            var pr = ft.properties || {};
+            if (c.length >= 2) imported.push({ title: pr.title || pr.name || 'Imported Pin', lat: Number(c[1]), lng: Number(c[0]), note: pr.note || pr.description || '', color: pr.color || '', icon: pr.icon || '' });
+          });
+        } catch (e) { showToast('Invalid GeoJSON file.', true); return; }
+      }
+      var added = 0;
+      for (var i = 0; i < imported.length; i++) {
+        var ip = imported[i];
+        var dup = PINS.some(function(ex) { return Math.abs(ex.lat - ip.lat) < 1e-5 && Math.abs(ex.lng - ip.lng) < 1e-5 && ex.title === ip.title; });
+        if (dup) continue;
+        var b = new URLSearchParams();
+        b.set('format', 'json'); b.set('title', ip.title); b.set('lat', String(ip.lat)); b.set('lng', String(ip.lng));
+        b.set('note', ip.note || ''); if (ip.color) b.set('color', ip.color); if (ip.icon) b.set('icon', ip.icon);
+        var resp = await fetch('/api/maps/pins', { method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: b.toString() });
+        if (resp.ok) { var res = await resp.json(); if (res.pins) PINS = normalizePins(res.pins); added++; }
+      }
+      renderPinsList(); renderMapMarkers();
+      showToast('Imported ' + added + ' new pin(s) (' + (imported.length - added) + ' skipped/duplicate).');
+      input.value = '';
+    };
+    reader.readAsText(f);
+  };
+
+  // ---------------- #4 Measure Distance, Bearing & Area Tool ----------------
+  var measureMode = false, measurePts = [], measureMarkers = [];
+  function bearingDeg(lat1, lng1, lat2, lng2) {
+    var r = Math.PI / 180;
+    var y = Math.sin((lng2 - lng1) * r) * Math.cos(lat2 * r);
+    var x = Math.cos(lat1 * r) * Math.sin(lat2 * r) - Math.sin(lat1 * r) * Math.cos(lat2 * r) * Math.cos((lng2 - lng1) * r);
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  }
+  function compassDir(deg) {
+    return ['N','NE','E','SE','S','SW','W','NW'][Math.round(deg / 45) % 8];
+  }
+  function polygonAreaKm2(pts) {
+    if (pts.length < 3) return 0;
+    var r = Math.PI / 180, R = 6371.0088, sum = 0;
+    for (var i = 0; i < pts.length; i++) {
+      var a = pts[i], b = pts[(i + 1) % pts.length];
+      sum += (b.lng - a.lng) * r * (2 + Math.sin(a.lat * r) + Math.sin(b.lat * r));
+    }
+    return Math.abs(sum * R * R / 2);
+  }
+  function updateMeasureLayer() {
+    if (!map) return;
+    measureMarkers.forEach(function(m) { m.remove(); });
+    measureMarkers = [];
+    var feats = [];
+    if (measurePts.length >= 2) {
+      feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: measurePts.map(function(p) { return [p.lng, p.lat]; }) }, properties: {} });
+    }
+    if (measurePts.length >= 3) {
+      var ring = measurePts.map(function(p) { return [p.lng, p.lat]; });
+      ring.push([measurePts[0].lng, measurePts[0].lat]);
+      feats.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: {} });
+    }
+    var fc = { type: 'FeatureCollection', features: feats };
+    if (map.getSource('ark-measure-src')) {
+      map.getSource('ark-measure-src').setData(fc);
+    } else if (map.isStyleLoaded()) {
+      map.addSource('ark-measure-src', { type: 'geojson', data: fc });
+      map.addLayer({ id: 'ark-measure-fill', type: 'fill', source: 'ark-measure-src', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#0284C7', 'fill-opacity': 0.14 } });
+      map.addLayer({ id: 'ark-measure-line', type: 'line', source: 'ark-measure-src', paint: { 'line-color': '#0284C7', 'line-width': 2.5, 'line-dasharray': [2, 2] } });
+    }
+    measurePts.forEach(function(p, idx) {
+      var el = document.createElement('div');
+      el.style.cssText = 'width:16px;height:16px;border-radius:999px;background:#0284C7;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;';
+      el.textContent = String(idx + 1);
+      measureMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map));
+    });
+    var ro = document.getElementById('map-measure-readout');
+    if (ro) {
+      if (measurePts.length < 2) ro.textContent = measurePts.length === 1 ? 'Click next point to measure...' : 'Click 2+ points to measure';
+      else {
+        var totalKm = 0;
+        for (var i = 1; i < measurePts.length; i++) totalKm += haversineKm(measurePts[i-1].lat, measurePts[i-1].lng, measurePts[i].lat, measurePts[i].lng);
+        var lastB = bearingDeg(measurePts[measurePts.length-2].lat, measurePts[measurePts.length-2].lng, measurePts[measurePts.length-1].lat, measurePts[measurePts.length-1].lng);
+        var txt = (totalKm * 0.621371).toFixed(2) + ' mi (' + totalKm.toFixed(2) + ' km) | Bearing ' + Math.round(lastB) + '\u00b0 ' + compassDir(lastB);
+        if (measurePts.length >= 3) {
+          var km2 = polygonAreaKm2(measurePts);
+          txt += ' | Area ' + (km2 * 247.105).toFixed(1) + ' ac (' + km2.toFixed(2) + ' km\u00b2)';
+        }
+        ro.textContent = txt;
+      }
+    }
+  }
+  window.toggleMeasureMode = function(force) {
+    measureMode = (typeof force === 'boolean') ? force : !measureMode;
+    if (measureMode) { toggleDropPinMode(false); toggleRouteMode(false); }
+    var btn = document.getElementById('btn-measure');
+    var pill = document.getElementById('map-measure-pill');
+    if (btn) btn.classList.toggle('btn-primary', measureMode);
+    if (pill) pill.style.display = (measureMode || measurePts.length) ? 'inline-flex' : 'none';
+    if (map) map.getCanvas().style.cursor = measureMode ? 'crosshair' : '';
+  };
+  window.undoMeasurePoint = function() { measurePts.pop(); updateMeasureLayer(); };
+  window.clearMeasure = function() { measurePts = []; updateMeasureLayer(); var pill = document.getElementById('map-measure-pill'); if (pill && !measureMode) pill.style.display = 'none'; };
+  var measBtn = document.getElementById('btn-measure');
+  if (measBtn) measBtn.addEventListener('click', function() { window.toggleMeasureMode(); });
+
+  // ---------------- #20 Offline Vector-Tile A* Router + Elevation/LoRa LOS ----------------
+  var routeMode = false, routeStart = null, routeEnd = null, routeMarkers = [];
+  window.toggleRouteMode = function(force) {
+    routeMode = (typeof force === 'boolean') ? force : !routeMode;
+    if (routeMode) { toggleDropPinMode(false); toggleMeasureMode(false); }
+    var btn = document.getElementById('btn-route');
+    var pnl = document.getElementById('map-route-panel');
+    if (btn) btn.classList.toggle('btn-primary', routeMode);
+    if (pnl) pnl.style.display = routeMode ? 'block' : 'none';
+    if (map) map.getCanvas().style.cursor = routeMode ? 'crosshair' : '';
+  };
+  var routeBtn = document.getElementById('btn-route');
+  if (routeBtn) routeBtn.addEventListener('click', function() { window.toggleRouteMode(); });
+
+  window.clearRoute = function() {
+    routeStart = null; routeEnd = null;
+    routeMarkers.forEach(function(m) { m.remove(); });
+    routeMarkers = [];
+    if (map && map.getSource('ark-route-src')) map.getSource('ark-route-src').setData({ type: 'FeatureCollection', features: [] });
+    document.getElementById('route-status').textContent = 'Click map to place Start (A), then End (B).';
+    document.getElementById('route-summary').style.display = 'none';
+    document.getElementById('route-steps').style.display = 'none';
+    document.getElementById('route-elev-details').style.display = 'none';
+  };
+  window.swapRoutePoints = function() {
+    var t = routeStart; routeStart = routeEnd; routeEnd = t;
+    if (routeStart && routeEnd) recomputeRoute();
+  };
+
+  function renderRouteMarkers() {
+    routeMarkers.forEach(function(m) { m.remove(); });
+    routeMarkers = [];
+    if (!map) return;
+    [[routeStart, 'A', '#2E6F40'], [routeEnd, 'B', '#B91C1C']].forEach(function(item) {
+      if (!item[0]) return;
+      var el = document.createElement('div');
+      el.style.cssText = 'width:22px;height:22px;border-radius:999px;background:' + item[2] + ';color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);';
+      el.textContent = item[1];
+      routeMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([item[0].lng, item[0].lat]).addTo(map));
+    });
+  }
+
+  function findRoadGraph(mode) {
+    if (!map || !map.getStyle()) return null;
+    var layers = (map.getStyle().layers || []).filter(function(l) { return l.type === 'line' && l['source-layer'] === 'roads'; }).map(function(l) { return l.id; });
+    if (!layers.length) return null;
+    var feats = map.queryRenderedFeatures({ layers: layers });
+    var nodes = {}, adj = {}, coords = {};
+    var keyOf = function(lng, lat) { return Math.round(lat * 10000) + ',' + Math.round(lng * 10000); };
+    var addEdge = function(k1, k2, dist, name) {
+      if (!adj[k1]) adj[k1] = [];
+      adj[k1].push({ to: k2, w: dist, name: name || '' });
+    };
+    feats.forEach(function(f) {
+      var kind = String((f.properties && (f.properties.kind || f.properties.pmap_kind || f.properties.class)) || '').toLowerCase();
+      if (mode === 'walking' && (kind === 'highway' || kind === 'motorway')) return;
+      if (mode === 'cycling' && (kind === 'highway' || kind === 'motorway')) return;
+      var name = (f.properties && f.properties.name) || '';
+      var lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : (f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []);
+      lines.forEach(function(arr) {
+        for (var i = 1; i < arr.length; i++) {
+          var a = arr[i-1], b = arr[i];
+          var ka = keyOf(a[0], a[1]), kb = keyOf(b[0], b[1]);
+          if (ka === kb) continue;
+          coords[ka] = { lng: a[0], lat: a[1] }; coords[kb] = { lng: b[0], lat: b[1] };
+          nodes[ka] = true; nodes[kb] = true;
+          var d = haversineKm(a[1], a[0], b[1], b[0]);
+          addEdge(ka, kb, d, name);
+          addEdge(kb, ka, d, name);
+        }
+      });
+    });
+    return { coords: coords, adj: adj };
+  }
+
+  function runAStar(graph, startPt, endPt) {
+    var keys = Object.keys(graph.coords);
+    if (!keys.length) return null;
+    var nearest = function(pt) {
+      var bestK = null, bestD = 1e9;
+      for (var i = 0; i < keys.length; i++) {
+        var c = graph.coords[keys[i]];
+        var d = haversineKm(pt.lat, pt.lng, c.lat, c.lng);
+        if (d < bestD) { bestD = d; bestK = keys[i]; }
+      }
+      return bestD <= 1.2 ? bestK : null;
+    };
+    var sk = nearest(startPt), ek = nearest(endPt);
+    if (!sk || !ek || sk === ek) return null;
+    var open = [sk], gScore = {}, fScore = {}, prev = {}, prevName = {}, closed = {};
+    gScore[sk] = 0;
+    fScore[sk] = haversineKm(graph.coords[sk].lat, graph.coords[sk].lng, graph.coords[ek].lat, graph.coords[ek].lng);
+    var iters = 0;
+    while (open.length && iters < 25000) {
+      iters++;
+      var bestIdx = 0;
+      for (var i = 1; i < open.length; i++) if ((fScore[open[i]] || 1e9) < (fScore[open[bestIdx]] || 1e9)) bestIdx = i;
+      var cur = open.splice(bestIdx, 1)[0];
+      if (cur === ek) {
+        var path = [], names = [];
+        while (cur) { path.push(graph.coords[cur]); names.push(prevName[cur] || ''); cur = prev[cur]; }
+        path.reverse(); names.reverse();
+        return { path: path, names: names };
+      }
+      closed[cur] = true;
+      var edges = graph.adj[cur] || [];
+      for (var e = 0; e < edges.length; e++) {
+        var ed = edges[e];
+        if (closed[ed.to]) continue;
+        var tentG = gScore[cur] + ed.w;
+        if (tentG < (gScore[ed.to] === undefined ? 1e9 : gScore[ed.to])) {
+          prev[ed.to] = cur; prevName[ed.to] = ed.name; gScore[ed.to] = tentG;
+          fScore[ed.to] = tentG + haversineKm(graph.coords[ed.to].lat, graph.coords[ed.to].lng, graph.coords[ek].lat, graph.coords[ek].lng);
+          if (open.indexOf(ed.to) === -1) open.push(ed.to);
+        }
+      }
+    }
+    return null;
+  }
+
+  function renderElevationProfile(path) {
+    var det = document.getElementById('route-elev-details');
+    var body = document.getElementById('route-elev-body');
+    if (!det || !body || path.length < 2) return;
+    det.style.display = 'block';
+    var samples = 32, pts = [], dists = [0], totalKm = 0;
+    for (var i = 1; i < path.length; i++) { totalKm += haversineKm(path[i-1].lat, path[i-1].lng, path[i].lat, path[i].lng); dists.push(totalKm); }
+    for (var s = 0; s < samples; s++) {
+      var target = (totalKm * s) / (samples - 1);
+      var seg = 0;
+      while (seg < dists.length - 2 && dists[seg + 1] < target) seg++;
+      var span = Math.max(1e-9, dists[seg + 1] - dists[seg]);
+      var t = Math.max(0, Math.min(1, (target - dists[seg]) / span));
+      pts.push([path[seg].lat + (path[seg+1].lat - path[seg].lat) * t, path[seg].lng + (path[seg+1].lng - path[seg].lng) * t]);
+    }
+    fetch('/api/maps/elevation', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ points: pts })
+    }).then(function(r) { return r.json(); }).then(function(res) {
+      var totalM = totalKm * 1000;
+      var Reff = 6371000 * (4 / 3);
+      var lam = 299792458 / 915e6; // 915 MHz LoRa
+      var maxBulge = (totalM / 2) * (totalM / 2) / (2 * Reff);
+      var maxFresnel = Math.sqrt(lam * (totalM / 2) * (totalM / 2) / Math.max(1, totalM));
+      if (!res || !res.has_dem) {
+        body.innerHTML = '<div class="secondary-text" style="font-size:11.5px;line-height:1.45;">' +
+          'Earth-curve bulge (k=4/3): <strong>' + maxBulge.toFixed(1) + ' m</strong> &middot; 1st Fresnel (915 MHz): <strong>' + maxFresnel.toFixed(1) + ' m</strong>.<br>' +
+          'Drop SRTM <code>.hgt</code> files into <code>data/maps/elevation/</code> for real terrain elevation profiles.</div>';
+        return;
+      }
+      var elevs = res.elevations.map(function(v) { return v === null ? 0 : v; });
+      var minE = Math.min.apply(null, elevs), maxE = Math.max.apply(null, elevs);
+      var range = Math.max(10, maxE - minE);
+      var W = 250, H = 72;
+      var linePts = elevs.map(function(e, idx) {
+        var x = (idx / (elevs.length - 1)) * W;
+        var y = H - ((e - minE) / range) * (H - 10) - 5;
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      }).join(' ');
+      var losBlocked = false;
+      var hA = elevs[0] + 2, hB = elevs[elevs.length - 1] + 2;
+      for (var k = 1; k < elevs.length - 1; k++) {
+        var d1 = totalM * k / (elevs.length - 1), d2 = totalM - d1;
+        var losH = hA + (hB - hA) * (d1 / Math.max(1, totalM)) - (d1 * d2) / (2 * Reff);
+        if (elevs[k] > losH) losBlocked = true;
+      }
+      body.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:72px;background:var(--color-bg);border-radius:4px;">' +
+        '<polyline fill="none" stroke="var(--color-accent)" stroke-width="2" points="' + linePts + '"/>' +
+        '<line x1="0" y1="' + (H - ((hA - minE) / range) * (H - 10) - 5).toFixed(1) + '" x2="' + W + '" y2="' + (H - ((hB - minE) / range) * (H - 10) - 5).toFixed(1) + '" stroke="' + (losBlocked ? '#B91C1C' : '#2E6F40') + '" stroke-dasharray="3,2" stroke-width="1.5"/>' +
+        '</svg>' +
+        '<div class="secondary-text tabular" style="font-size:11px;margin-top:0.25rem;">Min ' + Math.round(minE) + ' m &middot; Max ' + Math.round(maxE) + ' m &middot; LoRa LOS (2m): <strong style="color:' + (losBlocked ? '#B91C1C' : '#2E6F40') + ';">' + (losBlocked ? 'Blocked' : 'Clear') + '</strong></div>';
+    }).catch(function() {});
+  }
+
+  window.recomputeRoute = function() {
+    renderRouteMarkers();
+    if (!routeStart || !routeEnd || !map) return;
+    var mode = (document.getElementById('route-mode-select') || {}).value || 'walking';
+    var graph = findRoadGraph(mode);
+    var res = graph ? runAStar(graph, routeStart, routeEnd) : null;
+    var path = res ? res.path : [routeStart, routeEnd];
+    var usedRoads = !!res;
+    var fc = { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: path.map(function(p) { return [p.lng, p.lat]; }) }, properties: {} }] };
+    if (map.getSource('ark-route-src')) {
+      map.getSource('ark-route-src').setData(fc);
+    } else if (map.isStyleLoaded()) {
+      map.addSource('ark-route-src', { type: 'geojson', data: fc });
+      map.addLayer({ id: 'ark-route-line', type: 'line', source: 'ark-route-src', paint: { 'line-color': '#C25E28', 'line-width': 4, 'line-opacity': 0.9 } });
+    }
+    var totalKm = 0;
+    for (var i = 1; i < path.length; i++) totalKm += haversineKm(path[i-1].lat, path[i-1].lng, path[i].lat, path[i].lng);
+    var speedKmh = mode === 'driving' ? 56 : (mode === 'cycling' ? 19 : 4.8);
+    var mins = Math.max(1, Math.round((totalKm / speedKmh) * 60));
+    var etaTxt = mins >= 60 ? (Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm') : (mins + ' min');
+    document.getElementById('route-status').textContent = usedRoads ? ('Offline road route (' + mode + ')') : 'Direct off-road path (zoom in on roads for street routing)';
+    var sum = document.getElementById('route-summary');
+    sum.style.display = 'block';
+    sum.innerHTML = '<strong class="tabular">' + (totalKm * 0.621371).toFixed(2) + ' mi</strong> (' + totalKm.toFixed(2) + ' km) &middot; ETA <strong>' + etaTxt + '</strong>';
+    var stepsEl = document.getElementById('route-steps');
+    if (res && res.path.length > 2) {
+      var steps = [];
+      for (var k = 1; k < res.path.length; k++) {
+        var b = bearingDeg(res.path[k-1].lat, res.path[k-1].lng, res.path[k].lat, res.path[k].lng);
+        var nm = res.names[k] ? (' on ' + res.names[k]) : '';
+        if (k === 1) steps.push('Head ' + compassDir(b) + nm);
+        else {
+          var prevB = bearingDeg(res.path[k-2].lat, res.path[k-2].lng, res.path[k-1].lat, res.path[k-1].lng);
+          var diff = ((b - prevB) + 540) % 360 - 180;
+          if (Math.abs(diff) > 35) steps.push((diff > 0 ? 'Turn right' : 'Turn left') + nm);
+        }
+      }
+      steps.push('Arrive at destination');
+      stepsEl.style.display = 'block';
+      stepsEl.innerHTML = '<ol style="margin:0;padding-left:1.1rem;">' + steps.slice(0, 20).map(function(s) { return '<li>' + escapeHTML(s) + '</li>'; }).join('') + '</ol>';
+    } else {
+      stepsEl.style.display = 'none';
+    }
+    renderElevationProfile(path);
+  };
+
+  if (map) {
+    map.on('click', function(e) {
+      if (measureMode) {
+        measurePts.push({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+        updateMeasureLayer();
+        return;
+      }
+      if (routeMode) {
+        if (!routeStart || (routeStart && routeEnd)) { routeStart = { lat: e.lngLat.lat, lng: e.lngLat.lng }; routeEnd = null; renderRouteMarkers(); document.getElementById('route-status').textContent = 'Start (A) set. Click map to place End (B).'; }
+        else { routeEnd = { lat: e.lngLat.lat, lng: e.lngLat.lng }; recomputeRoute(); }
+      }
+    });
+  }
 })();
 </script>
 {{ end }}

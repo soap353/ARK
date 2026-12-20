@@ -851,5 +851,126 @@ func (s *Server) handleToolsPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------------------------------------------------------------------------
+// Offline SRTM .hgt Elevation Lookup (/api/maps/elevation)
+// ---------------------------------------------------------------------------
+
+func readSRTMElevation(elevDir string, lat, lng float64) (float64, bool) {
+	if elevDir == "" || lat < -60 || lat > 60 || lng < -180 || lng > 180 {
+		return 0, false
+	}
+	latFloor := int(math.Floor(lat))
+	lngFloor := int(math.Floor(lng))
+	ns := "N"
+	latIdx := latFloor
+	if latFloor < 0 {
+		ns = "S"
+		latIdx = -latFloor
+	}
+	ew := "E"
+	lngIdx := lngFloor
+	if lngFloor < 0 {
+		ew = "W"
+		lngIdx = -lngFloor
+	}
+	path := filepath.Join(elevDir, fmt.Sprintf("%s%02d%s%03d.hgt", ns, latIdx, ew, lngIdx))
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, false
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return 0, false
+	}
+	var dim int
+	switch fi.Size() {
+	case 3601 * 3601 * 2:
+		dim = 3601 // SRTM1 (1 arcsec)
+	case 1201 * 1201 * 2:
+		dim = 1201 // SRTM3 (3 arcsec)
+	default:
+		return 0, false
+	}
+	rowF := (float64(latFloor+1) - lat) * float64(dim-1)
+	colF := (lng - float64(lngFloor)) * float64(dim-1)
+	r0 := int(math.Floor(rowF))
+	c0 := int(math.Floor(colF))
+	if r0 < 0 {
+		r0 = 0
+	} else if r0 >= dim-1 {
+		r0 = dim - 2
+	}
+	if c0 < 0 {
+		c0 = 0
+	} else if c0 >= dim-1 {
+		c0 = dim - 2
+	}
+	readSample := func(row, col int) (float64, bool) {
+		var buf [2]byte
+		off := int64(row*dim+col) * 2
+		if _, rerr := f.ReadAt(buf[:], off); rerr != nil {
+			return 0, false
+		}
+		v := int16(uint16(buf[0])<<8 | uint16(buf[1]))
+		if v == -32768 {
+			return 0, false
+		}
+		return float64(v), true
+	}
+	v00, ok00 := readSample(r0, c0)
+	v01, ok01 := readSample(r0, c0+1)
+	v10, ok10 := readSample(r0+1, c0)
+	v11, ok11 := readSample(r0+1, c0+1)
+	if !ok00 {
+		return 0, false
+	}
+	if !ok01 {
+		v01 = v00
+	}
+	if !ok10 {
+		v10 = v00
+	}
+	if !ok11 {
+		v11 = v00
+	}
+	dr := rowF - float64(r0)
+	dc := colF - float64(c0)
+	top := v00*(1-dc) + v01*dc
+	bot := v10*(1-dc) + v11*dc
+	return top*(1-dr) + bot*dr, true
+}
+
+func (s *Server) handleAPIMapsElevation(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	var body struct {
+		Points [][2]float64 `json:"points"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128*1024)).Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	if len(body.Points) > 200 {
+		body.Points = body.Points[:200]
+	}
+	elevDir := filepath.Join(s.dataDir, "maps", "elevation")
+	elevs := make([]*float64, len(body.Points))
+	hasDEM := false
+	for i, pt := range body.Points {
+		if v, ok := readSRTMElevation(elevDir, pt[0], pt[1]); ok {
+			rounded := math.Round(v*10) / 10
+			elevs[i] = &rounded
+			hasDEM = true
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"has_dem":    hasDEM,
+		"elevations": elevs,
+	})
+}
+
+// ---------------------------------------------------------------------------
 // Feature #41: Local Bulletin Board / LAN Drop (/lan-drop)
 // ---------------------------------------------------------------------------

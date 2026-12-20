@@ -1550,6 +1550,52 @@ details.ai-think-bar[open]:has(> summary:hover) {
   background-color: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
 }
 
+/* Printable Emergency Quick-Cards (#2) */
+@media print {
+  .sidebar,
+  .mobile-bar,
+  .sidebar-backdrop,
+  #ark-wood-grain-bg,
+  #ark-sidebar-leaves-bg,
+  #ark-dl-toast-wrap,
+  .btn,
+  button,
+  form,
+  input,
+  select,
+  .no-print {
+    display: none !important;
+  }
+  html, body, .app-shell, .main-column, .container {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  .card,
+  .triage-node,
+  details.card {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: 1px solid #444 !important;
+    box-shadow: none !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    padding: 0.65rem 0.85rem !important;
+    margin-bottom: 0.5rem !important;
+  }
+  .triage-action mark,
+  .triage-question mark {
+    background: #f0f0f0 !important;
+    color: #000000 !important;
+    border: 1px solid #bbb;
+  }
+  a { color: #000000 !important; text-decoration: none !important; }
+  tr { page-break-inside: avoid; break-inside: avoid; }
+}
+
 /* Top-center Download Notification Badge */
 #ark-dl-toast-wrap {
   position: fixed;

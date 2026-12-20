@@ -757,6 +757,7 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 	jobsList := s.fetchRecentSessionJobs(5)
 	freeText, totalText, usedText, pct, arkPct, otherPct, arkUsedText := s.getStorageBreakdown(r.Context())
 	rtOnline, rtLabel, canInstallRt := s.runtimeStatus(r.Context())
+	storRep, _ := storage.AnalyzeStorage(r.Context(), s.dataDir)
 
 	data := PageData{
 		Title:               "System",
@@ -780,8 +781,21 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 		DownloadedFiles:     s.listDownloadedFiles(),
 		LANClients:          s.listAllLANClients(),
 		HasActiveJobs:       hasActive(jobsList),
+		StorageReport:       storRep,
 	}
 	s.render(w, r, "system.html", data)
+}
+
+func (s *Server) handleAPIStorageAnalyze(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodGet) {
+		return
+	}
+	rep, err := storage.AnalyzeStorage(r.Context(), s.dataDir)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, rep)
 }
 
 func (s *Server) handleAPIContainerRestart(w http.ResponseWriter, r *http.Request) {

@@ -836,6 +836,11 @@ func (s *Server) assembleAIChatContext(ctx context.Context, req *aiChatRequest, 
 				addCandidate(h.Title, h.CleanTitle, h.SourcePath, h.URL, h.Text, h.Snippet)
 			}
 		}
+		if req.Scope == "all" || req.Scope == "notes" {
+			for _, h := range s.searchWikiPages(ragQuery, 3) {
+				addCandidate(h.Title, h.CleanTitle, h.SourcePath, h.URL, h.Text, h.Snippet)
+			}
+		}
 		if req.Scope == "all" || req.Scope == "remedy" || req.TriageType == "symptom" {
 			for _, h := range searchRemedyGuide(ragQuery, 2) {
 				addCandidate(h.Title, h.CleanTitle, h.SourcePath, h.URL, h.Text, h.Snippet)
@@ -1058,7 +1063,13 @@ func (s *Server) handleAPIAIChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	allowWikiWrite := s.isAdminRequest(r) && isExplicitWikiWriteRequest(req.Question)
 	systemPrompt, userPrompt, chatMsgs := buildAIChatPrompt(req, historyMsgs, contextText, extraToolText, existingTitle, system.GetDowntimeInfo(r.Context(), s.db))
+	if allowWikiWrite && len(chatMsgs) > 0 && chatMsgs[0].Role == "system" {
+		wikiInst := "\n\nThe host explicitly asked you to write to the local Wiki. Include one fenced block using language `ark_wiki` containing JSON: {\"title\":\"Page Title\",\"category\":\"General\",\"content\":\"Full Markdown body\",\"mode\":\"replace\"}. Use mode \"append\" only if asked to append to an existing page."
+		systemPrompt += wikiInst
+		chatMsgs[0].Content += wikiInst
+	}
 
 	var flusher http.Flusher
 	var streamer jsonAnswerStreamer
@@ -1093,6 +1104,26 @@ func (s *Server) handleAPIAIChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	answer, parsedTitle, cites, mapActions := s.parseStructuredAIResponseFull(rawAnswer, req.Question, candidates)
+	var wikiAction *AIWikiAction
+	if allowWikiWrite {
+		var wa *AIWikiAction
+		answer, wa = extractAIWikiAction(answer)
+		if wa != nil {
+			slug := wikiSlugify(wa.Title)
+			body := wa.Content
+			if wa.Mode == "append" {
+				if existing, ok := s.getWikiPage(slug); ok && existing.Content != "" {
+					body = existing.Content + "\n\n" + wa.Content
+				}
+			}
+			if saved, serr := s.saveWikiPage(slug, wa.Title, wa.Category, body, "ARK AI", "Written by ARK AI on request"); serr == nil {
+				wa.Slug = saved.Slug
+				wa.URL = "/wiki?slug=" + saved.Slug
+				wikiAction = wa
+				answer = strings.TrimSpace(answer) + fmt.Sprintf("\n\n> **Saved to Wiki:** [%s](%s)", saved.Title, wa.URL)
+			}
+		}
+	}
 	if req.ProtocolMode && len(cites) == 0 {
 		answer = "> **Unverified Protocol Warning:** The model did not cite an exact local source passage. Verify all steps and dosages directly against your local archives before acting.\n\n" + answer
 	}
@@ -1117,6 +1148,7 @@ func (s *Server) handleAPIAIChat(w http.ResponseWriter, r *http.Request) {
 		"answer":         answer,
 		"citations":      cites,
 		"map_actions":    mapActions,
+		"wiki_action":    wikiAction,
 		"session_id":     req.SessionID,
 		"session_title":  existingTitle,
 		"session_pinned": existingPinned,

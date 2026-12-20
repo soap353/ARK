@@ -218,6 +218,11 @@ type PageData struct {
 	LocalSubnetsJSON           template.JS
 	OfflineMode                bool
 	ForceOffline               bool
+	StorageReport              *storage.StorageAdvisorReport
+	WikiPages                  []WikiPageView
+	WikiPage                   *WikiPageView
+	WikiRevisions              []WikiRevisionView
+	WikiCategories             []string
 }
 
 // DownloadedFileView represents a downloaded content file listed on /system.
@@ -253,7 +258,9 @@ type LANDropPostView struct {
 	RemoteAddr    string `json:"remote_addr,omitempty"`
 	CreatedAt     string `json:"created_at"`
 	CreatedAtUnix int64  `json:"created_at_unix"`
-	AgeLabel      string `json:"age_label"`
+	AgeLabel      string   `json:"age_label"`
+	Pinned        bool     `json:"pinned"`
+	Tags          []string `json:"tags,omitempty"`
 }
 
 // LANClientView tracks every client IP seen by the server along with bulletin name/ban/admin/permission state.
@@ -365,6 +372,7 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 		"maps.html",
 		"mesh.html",
 		"lan_drop.html",
+		"wiki.html",
 		"tools.html",
 		"network.html",
 		"404.html",
@@ -409,6 +417,7 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 	s.seedDefaultApps()
 	s.ensureLANDropTable()
 	s.ensureMeshTables()
+	s.ensureWikiTables()
 	s.ensureSecurityTables()
 	if s.dataDir != "" {
 		go s.warmZIMTitleIndexes()
@@ -523,6 +532,13 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/lan/clients/admin", s.hostOnly(s.handleAPILANClientAdmin))
 	mux.HandleFunc("/api/lan/clients/permissions", s.hostOnly(s.handleAPILANClientPermissions))
 	mux.HandleFunc("/maps", s.handleMapsViewer)
+	mux.HandleFunc("/api/maps/elevation", s.handleAPIMapsElevation)
+	mux.HandleFunc("/wiki", s.handleWikiPage)
+	mux.HandleFunc("/api/wiki/pages", s.handleAPIWikiPages)
+	mux.HandleFunc("/api/wiki/page", s.handleAPIWikiPage)
+	mux.HandleFunc("/api/wiki/save", s.handleAPIWikiSave)
+	mux.HandleFunc("/api/wiki/restore", s.handleAPIWikiRestore)
+	mux.HandleFunc("/api/wiki/delete", s.localOnly(s.handleAPIWikiDelete))
 	mux.HandleFunc("/mesh", s.handleMeshPage)
 	mux.HandleFunc("/maps/files/", s.handleMapsFiles)
 	mux.HandleFunc("/maps/tiles/", s.handleUnifiedMapTiles)
@@ -551,6 +567,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/library/updates", s.localOnly(s.handleAPILibraryUpdates))
 	mux.HandleFunc("/api/library/icon", s.handleAPILibraryIcon)
 	mux.HandleFunc("/api/storage/check-space", s.localOnly(s.handleAPIStorageCheckSpace))
+	mux.HandleFunc("/api/storage/analyze", s.localOnly(s.handleAPIStorageAnalyze))
 	mux.HandleFunc("/api/update/check", s.hostOnly(s.handleAPIUpdateCheck))
 	mux.HandleFunc("/api/apps/install", s.localOnly(s.handleAPIAppInstall))
 	mux.HandleFunc("/api/apps/start", s.localOnly(s.handleAPIAppStart))
@@ -577,6 +594,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/lan-drop/posts", s.handleAPILANDropPosts)
 	mux.HandleFunc("/api/lan-drop/post", s.handleAPILANDropPost)
 	mux.HandleFunc("/api/lan-drop/delete", s.localOnly(s.handleAPILANDropDelete))
+	mux.HandleFunc("/api/lan-drop/pin", s.localOnly(s.handleAPILANDropPin))
 	mux.HandleFunc("/api/lan-drop/file/", s.handleAPILANDropFile)
 	mux.HandleFunc("/api/lan-drop/host/rename", s.localOnly(s.handleAPILANDropHostRename))
 	mux.HandleFunc("/api/lan-drop/host/allow-rename", s.localOnly(s.handleAPILANDropHostAllowRename))

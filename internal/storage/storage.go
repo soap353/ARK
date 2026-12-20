@@ -670,3 +670,172 @@ func PruneStalePartials(dataDir string, maxAge time.Duration) (int, int64) {
 	}
 	return removed, freed
 }
+
+// DuplicateZIMGroup flags multiple versions of the same ZIM base name on disk.
+type DuplicateZIMGroup struct {
+	BaseName        string     `json:"base_name"`
+	KeepFile        FileItem   `json:"keep_file"`
+	OldFiles        []FileItem `json:"old_files"`
+	ReclaimBytes    int64      `json:"reclaim_bytes"`
+	ReclaimText     string     `json:"reclaim_text"`
+}
+
+// StorageAdvisorReport summarizes folder sizes, largest files, and duplicate ZIM archives.
+type StorageAdvisorReport struct {
+	Categories        []CategoryUsage     `json:"categories"`
+	TotalUsedBytes    int64               `json:"total_used_bytes"`
+	TotalUsedText     string              `json:"total_used_text"`
+	LargestFiles      []FileItem          `json:"largest_files"`
+	DuplicateZIMs     []DuplicateZIMGroup `json:"duplicate_zims"`
+	TotalReclaimBytes int64               `json:"total_reclaim_bytes"`
+	TotalReclaimText  string              `json:"total_reclaim_text"`
+}
+
+func zimBaseStem(fileName string) string {
+	low := strings.ToLower(strings.TrimSuffix(fileName, ".zim"))
+	// Strip trailing _YYYY-MM or _YYYY-MMa version tag.
+	if idx := strings.LastIndexByte(low, '_'); idx > 0 {
+		suf := low[idx+1:]
+		if (len(suf) == 7 || len(suf) == 8) && suf[4] == '-' {
+			allDigits := true
+			for _, i := range []int{0, 1, 2, 3, 5, 6} {
+				if suf[i] < '0' || suf[i] > '9' {
+					allDigits = false
+					break
+				}
+			}
+			if allDigits {
+				return low[:idx]
+			}
+		}
+	}
+	return low
+}
+
+// AnalyzeStorage scans dataDir for folder breakdown, top 10 largest files, and older duplicate ZIM versions.
+func AnalyzeStorage(ctx context.Context, dataDir string) (*StorageAdvisorReport, error) {
+	if dataDir == "" {
+		return &StorageAdvisorReport{}, nil
+	}
+	rep := &StorageAdvisorReport{}
+	catTotals := make(map[string]*CategoryUsage)
+	addCat := func(cat, rel string, sz int64) {
+		cu, ok := catTotals[cat]
+		if !ok {
+			cu = &CategoryUsage{Category: cat, Path: rel}
+			catTotals[cat] = cu
+		}
+		cu.SizeBytes += sz
+		cu.FileCount++
+		rep.TotalUsedBytes += sz
+	}
+
+	var allFiles []FileItem
+	zimGroups := make(map[string][]FileItem)
+
+	_ = filepath.WalkDir(dataDir, func(path string, d fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil || d == nil || d.IsDir() {
+			return nil
+		}
+		info, ierr := d.Info()
+		if ierr != nil {
+			return nil
+		}
+		rel, rerr := filepath.Rel(dataDir, path)
+		if rerr != nil {
+			return nil
+		}
+		relSlash := filepath.ToSlash(rel)
+		cat := CategoryOther
+		switch {
+		case strings.HasPrefix(relSlash, "zim/"):
+			cat = CategoryZim
+		case strings.HasPrefix(relSlash, "maps/"):
+			cat = CategoryMaps
+		case strings.HasPrefix(relSlash, "media/video/"):
+			cat = CategoryVideo
+		case strings.HasPrefix(relSlash, "media/music/"):
+			cat = CategoryMusic
+		case strings.HasPrefix(relSlash, "media/books/"):
+			cat = CategoryBooks
+		case strings.HasPrefix(relSlash, "media/docs/"):
+			cat = CategoryDocs
+		case strings.HasPrefix(relSlash, "lan_drop/"):
+			cat = "lan_drop"
+		case strings.HasPrefix(relSlash, "backups/"):
+			cat = "backups"
+		case strings.HasPrefix(relSlash, "druglabels/"):
+			cat = CategoryDrugLabels
+		case strings.HasPrefix(relSlash, "notes/"):
+			cat = CategoryNotes
+		case strings.HasPrefix(relSlash, "ollama/"):
+			cat = CategoryAIModels
+		}
+		sz := info.Size()
+		addCat(cat, filepath.Dir(relSlash), sz)
+		fi := FileItem{
+			Name:      d.Name(),
+			Category:  cat,
+			Path:      relSlash,
+			SizeBytes: sz,
+			ModTime:   info.ModTime(),
+		}
+		lowName := strings.ToLower(d.Name())
+		if !strings.HasSuffix(lowName, ".part") && !strings.HasSuffix(lowName, ".aria2") && lowName != "library.xml" {
+			allFiles = append(allFiles, fi)
+		}
+		if cat == CategoryZim && strings.HasSuffix(lowName, ".zim") {
+			stem := zimBaseStem(d.Name())
+			zimGroups[stem] = append(zimGroups[stem], fi)
+		}
+		return nil
+	})
+
+	for _, cu := range catTotals {
+		rep.Categories = append(rep.Categories, *cu)
+	}
+	sort.Slice(rep.Categories, func(i, j int) bool {
+		return rep.Categories[i].SizeBytes > rep.Categories[j].SizeBytes
+	})
+
+	sort.Slice(allFiles, func(i, j int) bool {
+		return allFiles[i].SizeBytes > allFiles[j].SizeBytes
+	})
+	if len(allFiles) > 10 {
+		allFiles = allFiles[:10]
+	}
+	rep.LargestFiles = allFiles
+
+	for base, items := range zimGroups {
+		if len(items) < 2 {
+			continue
+		}
+		// Keep newest filename (YYYY-MM sorts lexicographically) or newest modtime.
+		sort.Slice(items, func(i, j int) bool {
+			if items[i].Name != items[j].Name {
+				return items[i].Name > items[j].Name
+			}
+			return items[i].ModTime.After(items[j].ModTime)
+		})
+		grp := DuplicateZIMGroup{
+			BaseName: base,
+			KeepFile: items[0],
+			OldFiles: items[1:],
+		}
+		for _, old := range grp.OldFiles {
+			grp.ReclaimBytes += old.SizeBytes
+			rep.TotalReclaimBytes += old.SizeBytes
+		}
+		grp.ReclaimText = FormatBytes(grp.ReclaimBytes)
+		rep.DuplicateZIMs = append(rep.DuplicateZIMs, grp)
+	}
+	sort.Slice(rep.DuplicateZIMs, func(i, j int) bool {
+		return rep.DuplicateZIMs[i].ReclaimBytes > rep.DuplicateZIMs[j].ReclaimBytes
+	})
+	rep.TotalUsedText = FormatBytes(rep.TotalUsedBytes)
+	rep.TotalReclaimText = FormatBytes(rep.TotalReclaimBytes)
+	return rep, nil
+}

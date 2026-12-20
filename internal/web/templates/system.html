@@ -92,6 +92,75 @@
     <span class="secondary-text">Ark Archive: <strong class="tabular">{{ .ArkDataUsedText }}</strong></span>
     <span class="secondary-text tabular">{{ .StorageUsedPercent }}% drive utilized</span>
   </div>
+  {{ if .StorageReport }}
+  <details style="margin-top: 0.9rem; padding: 0.6rem 0.8rem; border-radius: 6px; background: color-mix(in srgb, var(--color-text-primary) 4%, transparent);">
+    <summary style="cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 13.5px; font-weight: 600; user-select: none;">
+      <span>Storage Analyzer &amp; Cleanup Advisor</span>
+      <span class="secondary-text tabular" style="font-size: 12px; font-weight: 400;">
+        {{ if gt .StorageReport.TotalReclaimBytes 0 }}{{ .StorageReport.TotalReclaimText }} duplicate ZIMs found{{ else }}{{ .StorageReport.TotalUsedText }} scanned{{ end }}
+      </span>
+    </summary>
+    <div style="margin-top: 0.75rem; padding-top: 0.65rem; border-top: 1px solid var(--color-border); display: flex; flex-direction: column; gap: 0.85rem;">
+      {{ if .StorageReport.Categories }}
+      <div>
+        <div class="secondary-text" style="font-size: 12px; font-weight: 600; margin-bottom: 0.4rem;">Usage by Folder</div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.45rem 0.85rem; font-size: 12.5px;">
+          {{ range .StorageReport.Categories }}
+          <div style="display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.25rem 0; border-bottom: 1px solid color-mix(in srgb, var(--color-border) 45%, transparent);">
+            <span><strong>{{ .Category }}</strong> <span class="secondary-text">({{ .FileCount }})</span></span>
+            <span class="tabular stor-bytes" data-bytes="{{ .SizeBytes }}">{{ .SizeBytes }} B</span>
+          </div>
+          {{ end }}
+        </div>
+      </div>
+      {{ end }}
+      {{ if .StorageReport.DuplicateZIMs }}
+      <div>
+        <div style="font-size: 12.5px; font-weight: 600; color: var(--color-warning, #B45309); margin-bottom: 0.4rem;">Older Duplicate ZIM Versions ({{ .StorageReport.TotalReclaimText }} reclaimable)</div>
+        {{ range .StorageReport.DuplicateZIMs }}
+        {{ range .OldFiles }}
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 12.5px; padding: 0.3rem 0;">
+          <span style="word-break: break-all;">{{ .Name }}</span>
+          <form action="/api/library/delete" method="POST" style="margin: 0;">
+            <input type="hidden" name="rel_path" value="{{ .Path }}">
+            <input type="hidden" name="redirect" value="/system">
+            <button type="submit" class="btn btn-danger" style="min-height: 26px; padding: 0.1rem 0.55rem; font-size: 11.5px;">Delete Old</button>
+          </form>
+        </div>
+        {{ end }}
+        {{ end }}
+      </div>
+      {{ end }}
+      {{ if .StorageReport.LargestFiles }}
+      <div>
+        <div class="secondary-text" style="font-size: 12px; font-weight: 600; margin-bottom: 0.35rem;">Largest Files</div>
+        <div id="stor-largest-list" style="display: flex; flex-direction: column; gap: 0.25rem; font-size: 12.5px;">
+          {{ range .StorageReport.LargestFiles }}
+          <div style="display: flex; justify-content: space-between; gap: 0.5rem;">
+            <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ .Name }} <span class="secondary-text">({{ .Category }})</span></span>
+            <span class="secondary-text tabular stor-bytes" data-bytes="{{ .SizeBytes }}">{{ .SizeBytes }} B</span>
+          </div>
+          {{ end }}
+        </div>
+      </div>
+      {{ end }}
+    </div>
+  </details>
+  <script>
+    (function(){
+      function fmtSI(b){
+        b = Number(b || 0);
+        if (b >= 1e9) return (b / 1e9).toFixed(2) + ' GB';
+        if (b >= 1e6) return (b / 1e6).toFixed(1) + ' MB';
+        if (b >= 1e3) return (b / 1e3).toFixed(1) + ' KB';
+        return b + ' B';
+      }
+      document.querySelectorAll('.stor-bytes').forEach(function(el){
+        el.textContent = fmtSI(el.getAttribute('data-bytes'));
+      });
+    })();
+  </script>
+  {{ end }}
 </section>
 
 <!-- Session Jobs (All active jobs + up to 5 completed jobs from current session) -->

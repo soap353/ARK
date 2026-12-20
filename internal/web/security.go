@@ -390,6 +390,8 @@ func featureKeyForPath(p string) string {
 		return "tools"
 	case p == "/field-guide":
 		return "field-guide"
+	case p == "/wiki" || strings.HasPrefix(p, "/api/wiki/"):
+		return "wiki"
 	case p == "/lan-drop" || strings.HasPrefix(p, "/api/lan-drop/"):
 		return "lan-drop"
 	case p == "/mesh" || strings.HasPrefix(p, "/api/mesh/"):

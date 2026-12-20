@@ -154,15 +154,17 @@
       <p class="secondary-text" id="ld-empty">No messages or files dropped yet. Expand "Post Note or Drop File" above to post.</p>
       {{ else }}
       {{ range .LANDropPosts }}
-      <div class="ld-post-card" data-search="{{ .Author }} {{ .Category }} {{ .Message }} {{ .FileName }}" style="border:1px solid var(--color-border);border-radius:8px;padding:0.9rem 1rem;">
+      <div class="ld-post-card{{ if .Pinned }} ld-post-pinned{{ end }}" data-tags="{{ range .Tags }}#{{ . }} {{ end }}" data-search="{{ .Author }} {{ .Category }} {{ .Message }} {{ .FileName }}" style="border:1px solid var(--color-border);{{ if .Pinned }}border-left:3px solid var(--color-accent);{{ end }}border-radius:8px;padding:0.9rem 1rem;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.4rem;">
           <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            {{ if .Pinned }}<span class="badge badge-accent" style="font-size:10.5px;">Pinned</span>{{ end }}
             <strong>{{ .Author }}</strong>
             <span class="secondary-text" style="font-size:13px;">{{ .Category }}</span>
             {{ if .RemoteAddr }}<span class="secondary-text" style="font-size:12px;">{{ .RemoteAddr }}</span>{{ end }}
           </div>
-          <div style="display:flex;align-items:center;gap:0.6rem;">
+          <div style="display:flex;align-items:center;gap:0.45rem;">
             <span class="secondary-text tabular ld-post-time" data-ts="{{ .CreatedAtUnix }}" style="font-size:12px;">{{ .CreatedAt }} &bull; <span class="ld-post-age">{{ .AgeLabel }}</span></span>
+            {{ if $.IsLocal }}<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" onclick="toggleLANDropPin('{{ .ID }}')">{{ if .Pinned }}Unpin{{ else }}Pin{{ end }}</button>{{ end }}
             {{ if $.IsLocal }}<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" onclick="deleteLANDropPost('{{ .ID }}')">Delete</button>{{ end }}
           </div>
         </div>
@@ -531,6 +533,55 @@
     refreshLANDropFeed();
   };
 
+  var selectedTag = '';
+
+  function renderTagsBar(posts) {
+    var wrap = document.getElementById('ld-tags-bar');
+    if (!wrap) {
+      var feed = document.getElementById('ld-feed');
+      if (!feed || !feed.parentNode) return;
+      wrap = document.createElement('div');
+      wrap.id = 'ld-tags-bar';
+      wrap.style.cssText = 'display:none;gap:0.35rem;flex-wrap:wrap;align-items:center;margin-bottom:0.75rem;';
+      feed.parentNode.insertBefore(wrap, feed);
+    }
+    var counts = {};
+    (posts || []).forEach(function(p) {
+      (p.tags || []).forEach(function(t) {
+        counts[t] = (counts[t] || 0) + 1;
+      });
+    });
+    var keys = Object.keys(counts).sort();
+    if (keys.length === 0) {
+      wrap.style.display = 'none';
+      return;
+    }
+    wrap.style.display = 'flex';
+    var html = '<button type="button" class="btn ' + (!selectedTag ? 'btn-primary' : '') + '" style="min-height:26px;padding:0.1rem 0.55rem;font-size:11.5px;" onclick="setLANDropTag(\'\')">All Tags</button>';
+    keys.forEach(function(k) {
+      html += '<button type="button" class="btn ' + (selectedTag === k ? 'btn-primary' : '') + '" style="min-height:26px;padding:0.1rem 0.55rem;font-size:11.5px;" data-tag="' + escHtml(k) + '" onclick="setLANDropTag(this.dataset.tag)">#' + escHtml(k) + ' (' + counts[k] + ')</button>';
+    });
+    wrap.innerHTML = html;
+  }
+
+  window.setLANDropTag = function(t) {
+    selectedTag = t || '';
+    var flt = document.getElementById('ld-filter');
+    if (flt) {
+      flt.value = selectedTag ? ('#' + selectedTag) : '';
+      flt.dispatchEvent(new Event('input'));
+    }
+    refreshLANDropFeed(true);
+  };
+
+  window.toggleLANDropPin = function(id) {
+    fetch('/api/lan-drop/pin?ajax=1', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
+      body: 'id=' + encodeURIComponent(id)
+    }).then(function() { refreshLANDropFeed(true); });
+  };
+
   window.refreshLANDropFeed = function(force) {
     var reqUrl = '/api/lan-drop/posts' + (selectedDevice ? ('?device=' + encodeURIComponent(selectedDevice)) : '');
     fetch(reqUrl)
@@ -541,7 +592,8 @@
         if (d.devices) renderDevicesBar(d.devices);
         if (d.me) syncAuthorState(d.me.assigned_name || '', !!d.me.assigned_name && !d.me.can_rename, !!d.me.can_rename, !!d.me.banned);
         var posts = d.posts || [];
-        var sig = selectedDevice + '|' + posts.map(function(p) { return p.id + ':' + (p.author || ''); }).join(',');
+        renderTagsBar(posts);
+        var sig = selectedDevice + '|' + selectedTag + '|' + posts.map(function(p) { return p.id + ':' + (p.author || '') + ':' + (p.pinned ? '1' : '0'); }).join(',');
         if (!force && lastFeedSig && sig === lastFeedSig) {
           updateAllPostAges();
           return;
@@ -555,15 +607,18 @@
         var html = '';
         posts.forEach(function(p) {
           var age = p.created_at_unix ? formatPostAgeJS(p.created_at_unix) : (p.age_label || 'now');
-          html += '<div class="ld-post-card" data-search="' + escHtml((p.author||'') + ' ' + (p.category||'') + ' ' + (p.message||'') + ' ' + (p.file_name||'') + ' ' + (p.remote_addr||'')) + '" style="border:1px solid var(--color-border);border-radius:8px;padding:0.9rem 1rem;">' +
+          var pinnedStyle = p.pinned ? 'border-left:3px solid var(--color-accent);' : '';
+          html += '<div class="ld-post-card' + (p.pinned ? ' ld-post-pinned' : '') + '" data-search="' + escHtml((p.author||'') + ' ' + (p.category||'') + ' ' + (p.message||'') + ' ' + (p.file_name||'') + ' ' + (p.remote_addr||'')) + '" style="border:1px solid var(--color-border);' + pinnedStyle + 'border-radius:8px;padding:0.9rem 1rem;">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.4rem;">' +
               '<div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">' +
+                (p.pinned ? '<span class="badge badge-accent" style="font-size:10.5px;">Pinned</span>' : '') +
                 '<strong>' + escHtml(p.author || 'Guest') + '</strong>' +
                 '<span class="secondary-text" style="font-size:13px;">' + escHtml(p.category || 'Note') + '</span>' +
                 (p.remote_addr ? '<span class="secondary-text" style="font-size:12px;">' + escHtml(p.remote_addr) + '</span>' : '') +
               '</div>' +
-              '<div style="display:flex;align-items:center;gap:0.6rem;">' +
+              '<div style="display:flex;align-items:center;gap:0.45rem;">' +
                 '<span class="secondary-text tabular ld-post-time" data-ts="' + escHtml(p.created_at_unix || 0) + '" style="font-size:12px;">' + escHtml(p.created_at) + ' &bull; <span class="ld-post-age">' + escHtml(age) + '</span></span>' +
+                (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" data-pin-id="' + escHtml(p.id) + '" onclick="toggleLANDropPin(this.dataset.pinId)">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' : '') +
                 (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" data-del-id="' + escHtml(p.id) + '" onclick="deleteLANDropPost(this.dataset.delId)">Delete</button>' : '') +
               '</div>' +
             '</div>' +

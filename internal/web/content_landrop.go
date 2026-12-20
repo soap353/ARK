@@ -41,6 +41,43 @@ func (s *Server) ensureLANDropTable() {
 		);
 		CREATE INDEX IF NOT EXISTS idx_lan_posts_created ON lan_posts(created_at DESC);
 	`)
+	_, _ = s.db.Exec(`ALTER TABLE lan_posts ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`)
+}
+
+func extractHashtags(msg string) []string {
+	var tags []string
+	seen := make(map[string]bool)
+	n := len(msg)
+	for i := 0; i < n; i++ {
+		if msg[i] != '#' {
+			continue
+		}
+		if i > 0 {
+			prev := msg[i-1]
+			if (prev >= 'a' && prev <= 'z') || (prev >= 'A' && prev <= 'Z') || (prev >= '0' && prev <= '9') || prev == '_' {
+				continue
+			}
+		}
+		j := i + 1
+		if j >= n || !((msg[j] >= 'a' && msg[j] <= 'z') || (msg[j] >= 'A' && msg[j] <= 'Z')) {
+			continue
+		}
+		for j < n && j-i-1 < 24 {
+			c := msg[j]
+			if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' {
+				j++
+			} else {
+				break
+			}
+		}
+		tag := strings.ToLower(msg[i+1 : j])
+		if tag != "" && !seen[tag] {
+			seen[tag] = true
+			tags = append(tags, tag)
+		}
+		i = j - 1
+	}
+	return tags
 }
 
 func (s *Server) listLANShareBaseURLs() []string {
@@ -160,9 +197,9 @@ func (s *Server) fetchLANDropPosts(limit int) []LANDropPostView {
 	downtime := system.GetDowntimeInfo(context.Background(), s.db)
 
 	rows, err := s.db.Query(`
-		SELECT id, author, category, message, file_name, file_rel, file_size, remote_addr, created_at
+		SELECT id, author, category, message, file_name, file_rel, file_size, remote_addr, created_at, COALESCE(pinned, 0)
 		FROM lan_posts
-		ORDER BY rowid DESC
+		ORDER BY COALESCE(pinned, 0) DESC, rowid DESC
 		LIMIT ?
 	`, limit)
 	if err != nil {
@@ -175,9 +212,12 @@ func (s *Server) fetchLANDropPosts(limit int) []LANDropPostView {
 		var p LANDropPostView
 		var fileRel, rawTS string
 		var fileSize int64
-		if err := rows.Scan(&p.ID, &p.Author, &p.Category, &p.Message, &p.FileName, &fileRel, &fileSize, &p.RemoteAddr, &rawTS); err != nil {
+		var pinnedInt int
+		if err := rows.Scan(&p.ID, &p.Author, &p.Category, &p.Message, &p.FileName, &fileRel, &fileSize, &p.RemoteAddr, &rawTS, &pinnedInt); err != nil {
 			continue
 		}
+		p.Pinned = pinnedInt == 1
+		p.Tags = extractHashtags(p.Message)
 		if p.RemoteAddr != "" {
 			p.RemoteAddr = displayClientIP(p.RemoteAddr)
 		}
@@ -1044,4 +1084,28 @@ func (s *Server) serveLANDropImagePreview(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Content-Disposition", "inline")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	_ = jpeg.Encode(w, dst, &jpeg.Options{Quality: 72})
+}
+
+func (s *Server) handleAPILANDropPin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	id := strings.TrimSpace(r.FormValue("id"))
+	if id == "" || s.db == nil {
+		writeJSONError(w, http.StatusBadRequest, "missing post id")
+		return
+	}
+	s.ensureLANDropTable()
+	var pinned int
+	err := s.db.QueryRow(`UPDATE lan_posts SET pinned = CASE WHEN COALESCE(pinned, 0) = 1 THEN 0 ELSE 1 END WHERE id = ? RETURNING pinned`, id).Scan(&pinned)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "post not found")
+		return
+	}
+	if wantsJSON(r) {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "pinned": pinned == 1})
+		return
+	}
+	http.Redirect(w, r, "/lan-drop", http.StatusSeeOther)
 }
