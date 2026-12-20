@@ -219,10 +219,6 @@ type PageData struct {
 	OfflineMode                bool
 	ForceOffline               bool
 	StorageReport              *storage.StorageAdvisorReport
-	WikiPages                  []WikiPageView
-	WikiPage                   *WikiPageView
-	WikiRevisions              []WikiRevisionView
-	WikiCategories             []string
 }
 
 // DownloadedFileView represents a downloaded content file listed on /system.
@@ -372,7 +368,6 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 		"maps.html",
 		"mesh.html",
 		"lan_drop.html",
-		"wiki.html",
 		"tools.html",
 		"network.html",
 		"404.html",
@@ -417,7 +412,6 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 	s.seedDefaultApps()
 	s.ensureLANDropTable()
 	s.ensureMeshTables()
-	s.ensureWikiTables()
 	s.ensureSecurityTables()
 	if s.dataDir != "" {
 		go s.warmZIMTitleIndexes()
@@ -533,12 +527,6 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/lan/clients/permissions", s.hostOnly(s.handleAPILANClientPermissions))
 	mux.HandleFunc("/maps", s.handleMapsViewer)
 	mux.HandleFunc("/api/maps/elevation", s.handleAPIMapsElevation)
-	mux.HandleFunc("/wiki", s.handleWikiPage)
-	mux.HandleFunc("/api/wiki/pages", s.handleAPIWikiPages)
-	mux.HandleFunc("/api/wiki/page", s.handleAPIWikiPage)
-	mux.HandleFunc("/api/wiki/save", s.handleAPIWikiSave)
-	mux.HandleFunc("/api/wiki/restore", s.handleAPIWikiRestore)
-	mux.HandleFunc("/api/wiki/delete", s.localOnly(s.handleAPIWikiDelete))
 	mux.HandleFunc("/mesh", s.handleMeshPage)
 	mux.HandleFunc("/maps/files/", s.handleMapsFiles)
 	mux.HandleFunc("/maps/tiles/", s.handleUnifiedMapTiles)

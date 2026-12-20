@@ -1015,8 +1015,8 @@ dialog.app-modal::backdrop {
   box-shadow: none;
 }
 
-.container > .card:first-of-type,
-.container > div > .card:first-of-type {
+.container > .card:not(details):first-of-type,
+.container > div > .card:not(details):first-of-type {
   border-top: none;
   padding-top: 0.25rem;
 }
@@ -1512,26 +1512,84 @@ details.triage-tutorial,
 details.peer-instance-section,
 details.ld-online-panel,
 details#extract-maps-details,
-details.ai-think-bar {
+details#route-elev-details,
+details.ai-think-bar,
+details.ark-expand {
   border: none !important;
   border-radius: var(--border-radius);
   background-color: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
   transition: background-color 0.22s ease, opacity 0.22s ease;
 }
 details.card {
-  padding: 1rem 1.15rem;
+  padding: 0.9rem 1.15rem !important;
   margin-bottom: 0.75rem;
 }
 details#extract-maps-details {
-  padding: 0.85rem 1rem;
+  padding: 0.85rem 1.1rem;
 }
 details.peer-instance-section {
-  padding: 0.75rem 0.95rem;
+  padding: 0.75rem 1rem;
+}
+details.peer-instance-section[open] > summary {
+  margin-bottom: 0.85rem;
+}
+details.ld-online-panel {
+  padding: 0.65rem 0.9rem;
+}
+details.remedy-details {
+  padding: 0.6rem 0.85rem;
+}
+details.triage-tutorial {
+  padding: 0.5rem 0.8rem;
+}
+details.ai-think-bar {
+  padding: 0.55rem 0.85rem;
+}
+details.ark-expand {
+  padding: 0.65rem 0.9rem;
+}
+details#route-elev-details {
+  padding: 0.5rem 0.75rem;
 }
 details.card > summary,
+details.remedy-details > summary,
+details.triage-tutorial > summary,
+details.peer-instance-section > summary,
+details.ld-online-panel > summary,
+details#extract-maps-details > summary,
+details#route-elev-details > summary,
+details.ai-think-bar > summary,
+details.ark-expand > summary {
+  background: transparent !important;
+  margin: 0;
+  padding: 0;
+  line-height: 1.35;
+  min-height: 1.35em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+details.card > summary::-webkit-details-marker,
+details.ark-expand > summary::-webkit-details-marker,
+details#route-elev-details > summary::-webkit-details-marker {
+  display: none;
+}
 details > summary,
 details > summary:hover {
   background: transparent !important;
+}
+details > summary > h2,
+details > summary > div > h2,
+details > summary > div > p:last-child {
+  margin-top: 0;
+  margin-bottom: 0;
+  line-height: 1.25;
+}
+details.remedy-details > summary::after,
+details.triage-tutorial > summary::after {
+  line-height: 1;
+  flex-shrink: 0;
 }
 details.card:not([open]):hover,
 details.card[open]:has(> summary:hover),
@@ -1545,8 +1603,12 @@ details.triage-tutorial:not([open]):hover,
 details.triage-tutorial[open]:has(> summary:hover),
 details#extract-maps-details:not([open]):hover,
 details#extract-maps-details[open]:has(> summary:hover),
+details#route-elev-details:not([open]):hover,
+details#route-elev-details[open]:has(> summary:hover),
 details.ai-think-bar:not([open]):hover,
-details.ai-think-bar[open]:has(> summary:hover) {
+details.ai-think-bar[open]:has(> summary:hover),
+details.ark-expand:not([open]):hover,
+details.ark-expand[open]:has(> summary:hover) {
   background-color: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
 }
 

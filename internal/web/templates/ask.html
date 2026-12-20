@@ -1518,32 +1518,6 @@ async function sendAsk(ev) {
       if (finalPayload) {
         renderMarkdownAndMath(ansSpan, finalAns, finalPayload.citations || []);
         renderReferencesAndMapActions(refList, finalPayload.citations || [], finalPayload.map_actions || []);
-        if (window.ARK_IS_LOCAL && finalAns && !finalPayload.wiki_action) {
-          const wBtn = document.createElement('button');
-          wBtn.type = 'button';
-          wBtn.className = 'btn';
-          wBtn.style.cssText = 'min-height:24px;padding:0.1rem 0.5rem;font-size:11.5px;margin-top:0.35rem;opacity:0.78;';
-          wBtn.textContent = 'Save to Wiki';
-          wBtn.onclick = function() {
-            const title = (q || 'AI Field Note').slice(0, 80);
-            wBtn.disabled = true;
-            wBtn.textContent = 'Saving...';
-            fetch('/api/wiki/save', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-              body: JSON.stringify({ title: title, category: 'AI Notes', content: finalAns, edit_note: 'Saved from ARK Chat' })
-            }).then(r => r.json()).then(res => {
-              if (!res.ok) throw new Error(res.error || 'Failed');
-              wBtn.textContent = 'Saved to Wiki';
-              const a = document.createElement('a');
-              a.href = res.url || ('/wiki?slug=' + encodeURIComponent(res.page.slug));
-              a.textContent = ' Open';
-              a.style.cssText = 'font-size:11.5px;margin-left:0.4rem;color:var(--color-accent);';
-              wBtn.parentNode && wBtn.parentNode.insertBefore(a, wBtn.nextSibling);
-            }).catch(() => { wBtn.disabled = false; wBtn.textContent = 'Save to Wiki'; });
-          };
-          refList.appendChild(wBtn);
-        }
         updateContextGauge(finalPayload.context_used || 0, finalPayload.context_max || defaultContextMax);
         if (finalPayload.session_id) {
           activeSessionID = finalPayload.session_id;

@@ -243,18 +243,6 @@ func (s *Server) collectGlobalSearchCandidates(ctx context.Context, rawQuery str
 		}
 	}
 
-	// 6b. Collaborative Field Wiki (/wiki)
-	for _, wp := range func() []WikiPageView { p, _ := s.listWikiPages("", ""); return p }() {
-		out = append(out, searchCandidate{
-			Category: "Wiki",
-			Title:    wp.Title,
-			Subtitle: wp.Category + " · Updated by " + wp.UpdatedBy,
-			Extra:    wp.Title + " " + wp.Category + " " + wp.Content + " wiki field notes",
-			URL:      "/wiki?slug=" + wp.Slug,
-			Bonus:    12,
-		})
-	}
-
 	// 7. AI Chat Sessions (/ask?session=...)
 	if s.db != nil {
 		if err := ai.EnsureChatSchema(ctx, s.db); err == nil {

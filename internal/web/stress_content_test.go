@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -517,55 +516,12 @@ func TestStressSevenFeatures(t *testing.T) {
 		t.Fatalf("expected graceful has_dem:false, got %d %s", elRec.Code, elRec.Body.String())
 	}
 
-	// #19 Wiki CRUD, revision history, restore, RAG, Home search, and explicit AI write guards
-	saveBody := `{"title":"Water Tank Log","category":"Water","content":"Tank 1 full.","edit_note":"v1"}`
-	wReq := httptest.NewRequest(http.MethodPost, "/api/wiki/save", strings.NewReader(saveBody))
-	wReq.Header.Set("Content-Type", "application/json")
-	wReq.RemoteAddr = "127.0.0.1:54321"
-	wRec := httptest.NewRecorder()
-	mux.ServeHTTP(wRec, wReq)
-	if wRec.Code != http.StatusOK {
-		t.Fatalf("wiki save failed: %d %s", wRec.Code, wRec.Body.String())
-	}
-	_, _ = srv.saveWikiPage("water-tank-log", "Water Tank Log", "Water", "Tank 1 half.", "Host", "v2")
-	revs := srv.listWikiRevisions("water-tank-log")
-	if len(revs) != 2 {
-		t.Fatalf("expected 2 wiki revisions, got %d", len(revs))
-	}
-	oldID := revs[1].ID
-	rstReq := httptest.NewRequest(http.MethodPost, "/api/wiki/restore", strings.NewReader("revision_id="+strconv.FormatInt(oldID, 10)))
-	rstReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rstReq.RemoteAddr = "127.0.0.1:54321"
-	rstRec := httptest.NewRecorder()
-	mux.ServeHTTP(rstRec, rstReq)
-	if rstRec.Code != http.StatusOK {
-		t.Fatalf("wiki restore failed: %d %s", rstRec.Code, rstRec.Body.String())
-	}
-	gotPage, ok := srv.getWikiPage("water-tank-log")
-	if !ok || gotPage.Content != "Tank 1 full." {
-		t.Fatalf("expected restored content 'Tank 1 full.', got %+v", gotPage)
-	}
-	hits := srv.searchWikiPages("Water Tank", 3)
-	if len(hits) != 1 || hits[0].URL != "/wiki?slug=water-tank-log" {
-		t.Fatalf("expected wiki RAG hit, got %+v", hits)
-	}
-	if !isExplicitWikiWriteRequest("Please add this checklist to the wiki") {
-		t.Errorf("expected explicit wiki write request to match")
-	}
-	if isExplicitWikiWriteRequest("Search wikipedia for water purification") {
-		t.Errorf("wikipedia must NOT trigger wiki write")
-	}
-	cleaned, wa := extractAIWikiAction("Done!\n```ark_wiki\n{\"title\":\"Radio Plan\",\"category\":\"Comms\",\"content\":\"Ch 7\",\"mode\":\"replace\"}\n```")
-	if wa == nil || wa.Title != "Radio Plan" || strings.Contains(cleaned, "ark_wiki") {
-		t.Fatalf("extractAIWikiAction failed: cleaned=%q wa=%+v", cleaned, wa)
-	}
-
-	// Render checks for /wiki, /system, /maps (#2, #3, #4, #8, #19, #20)
+	// Render checks for /field-guide, /system, /maps (#2, #3, #4, #8, #20) and removed /wiki
 	for _, tc := range []struct {
 		path string
 		want []string
 	}{
-		{"/wiki", []string{"Field Wiki", "Water Tank Log", "Revision History"}},
+		{"/field-guide", []string{"fg-print-sheet", "fgPrintFlow"}},
 		{"/system", []string{"Storage Analyzer", "demo_en_maxi_2026-01.zim"}},
 		{"/maps", []string{"btn-measure", "btn-route", "pin-export-select", "pin-import-file", "map-route-panel", "draggable: true", "Drag to move Start (A)"}},
 	} {
@@ -581,5 +537,12 @@ func TestStressSevenFeatures(t *testing.T) {
 				t.Errorf("GET %s missing %q", tc.path, want)
 			}
 		}
+	}
+	wReq := httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	wReq.RemoteAddr = "127.0.0.1:54321"
+	wRec := httptest.NewRecorder()
+	mux.ServeHTTP(wRec, wReq)
+	if wRec.Code != http.StatusNotFound {
+		t.Fatalf("expected GET /wiki 404 after removal, got %d", wRec.Code)
 	}
 }
