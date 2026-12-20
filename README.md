@@ -8,17 +8,31 @@
   <strong>Self-hosted, offline-first knowledge hub for local networks and grid-down independence.</strong>
 </p>
 
-Ark is basically your own pocket-sized offline internet that runs from one tiny file on Windows, Linux, or macOS without needing Docker or any extra setup. Once you fire it up, anyone on your local Wi-Fi can open it in a browser to read offline Wikipedia and books, check street-level maps, look up home remedies or emergency triage flowcharts, chat with a local AI backed by your own files, use graphing/solar/radio/Morse calculators, share files on a local bulletin board, or even message over LoRa radios; and you can download standalone copies of the tools straight to your phone or laptop so they keep working even if the main computer isn't around.
+Ark is basically your own pocket-sized offline internet that runs from one tiny file on Windows, Linux, or macOS without needing Docker or any extra setup. Once you fire it up, anyone on your local Wi-Fi can open it in a browser to read offline Wikipedia and books, check street-level maps, look up home remedies or emergency triage and survival flowcharts, chat with a local AI backed by your own files, use graphing/solar/radio/Morse calculators, share files on a local bulletin board, scan your local network, host your own static websites, or message over LoRa radios—and you can save standalone copies of the tools straight to your phone or laptop so they keep working even if the main computer isn't around.
+
+---
+
+## What's Inside
+
+- **Home & Global Search (`/`)** — Unified search across your offline library, Wikipedia/ZIM archives, maps, remedies, bulletin posts, and AI chat history.
+- **Library & Native ZIM Reader (`/library`)** — Read `.zim` archives (Wikipedia, Wikibooks with images, WikiMed, Stack Exchange, and more) directly in Ark with fast title search, table of contents, theme switching, inline Ask AI links, and OPDS 1.2 (`/opds`) for e-readers like KOReader, ReadEra, and Calibre.
+- **Get Content & Kiwix Catalog (`/kiwix`, `/get-content`)** — Browse and download curated bundles or individual ZIM archives and regional maps. Automatically hides when Ark detects it is offline (or when **Force Offline Mode** is enabled in Settings).
+- **Remedy, Triage & Survival Flow Maps (`/field-guide`)** — Searchable home and natural remedies plus sourced interactive **Triage & Trauma** and **Survival** decision trees with inline technique tutorials, risk disclaimers, a tourniquet timer, a 110 BPM CPR metronome, Morse SOS tone & flash (with epilepsy warning), and ultra-compact 2-column printable decision sheets.
+- **Offline Maps (`/maps`)** — Vector `.pmtiles` viewer with multi-format coordinate Fly To (DD, DDM, DMS, `geo:`, `@lat,lng`, UTM), compact expandable Saved Pins drawer with color/icon drop-pin mini menu, GPX/KML/GeoJSON import/export, draggable **Measure** tool (distance, bearing, area), and native offline A* road/trail **Routing** with draggable `A`/`B` markers, turn-by-turn steps, and SRTM `.hgt` elevation / 915 MHz LoRa line-of-sight profiles.
+- **ARK Chat (`/ask`)** — Local RAG assistant connected to Ollama/LM Studio/OpenAI-compatible servers, with **Quick** and **Thinking** modes, configurable `topK`, stop generation, inline citations with destination titles, code-block copy buttons, and per-device AI settings.
+- **Calculators & Unit Converters (`/tools`)** — Graphing calculator, everyday math, solar/battery runtime, radio/antenna, Morse code translator (with bidirectional letter ↔ Morse highlighting), and dozens of unit converters—plus standalone offline HTML downloads (automatically serving the right format for desktop/Android or iPhone/iPad).
+- **Feed & LAN Drop (`/lan-drop`)** — Local bulletin board and file drop (up to 256 MB) with inline previews, message pinning, `#hashtag` filtering, and a collapsible live list of connected devices/users (host can rename, allow one-time renames, or ban IPs).
+- **Built-in & Custom Apps** — Native **Network Scanner** (`/network`) with host sweep and port range slider, **LoRa Mesh** (`/mesh`) bridge, optional Docker/Podman apps from `catalog/`, and custom hosted websites with a built-in **Ace** code editor (`/sites/`).
+- **System & Settings (`/system`, `/settings`)** — Live CPU/RAM/disk/battery telemetry, **Storage Analyzer & Cleanup Advisor** (finds duplicate ZIM versions and large files), restart/shutdown controls with in-place update support, LAN passcode & per-client feature restrictions, peer discovery for nearby Ark instances, and 8 themes (light, dark, OLED, CRT, red-light night vision). Remote devices get their own isolated client-side Settings page.
 
 ---
 
 ## Disk Footprint (No Content Installed)
 
-- **Total:** **~23–25 MB** before adding content.
-- **Binary:** **22.6 MB** (`ark.exe` on Windows) / **22.3 MB** (`ark-linux` on Linux) — all web UI templates, JS/CSS, and offline viewer assets are embedded.
+- **Binary:** **20.65 MB** (`ark.exe` on Windows built with `-trimpath -ldflags="-s -w"`) — down from 25.07 MB after pre-gzipping embedded vendor assets (MapLibre, Ace, KaTeX, `.pbf` fonts, `htmx.min.js`), optimizing `ark-logo.png`, compressing `fieldguide` data, and replacing heavy SDK dependencies (`github.com/docker/docker`, `go.opentelemetry.io/*`, `gopkg.in/yaml.v3`) with lean stdlib implementations.
 - **Empty `data/` directory:** **< 1 MB** (`ark.db`, `ark.log`, and empty content folders).
 
-*Content packs (ZIM archives, PMTiles maps, drug labels, AI models, and optional Docker/Podman images) only use disk space when you download them.*
+*Content packs (ZIM archives, `.pmtiles` maps, SRTM `.hgt` elevation tiles, drug labels, AI models, and optional Docker/Podman images) only use disk space when you download them.*
 
 ---
 
@@ -26,8 +40,8 @@ Ark is basically your own pocket-sized offline internet that runs from one tiny 
 
 | Tier | CPU | RAM | Disk | Notes |
 |---|---|---|---|---|
-| **Minimum** | 1–2 cores | 512 MB–1 GB (Linux)<br>2 GB (Windows/macOS) | ~25 MB + content | Runs native Core, ZIM reader, Maps, Calculators, LAN Drop, and LoRa Radio with no Docker/Podman. |
-| **Recommended** | 4+ cores | 4 GB (with optional containers)<br>8+ GB (with local AI models) | SSD + content | Smooth FTS5 search, optional Docker/Podman apps (`/apps`), and local LLM inference. |
+| **Minimum** | 1–2 cores | 512 MB–1 GB (Linux)<br>2 GB (Windows/macOS) | ~25 MB + content | Runs native Core, ZIM reader, Maps, Remedy/Flowcharts, Calculators, Feed, Network Scanner, and LoRa Radio with no Docker/Podman. |
+| **Recommended** | 4+ cores | 4 GB (with optional containers)<br>8+ GB (with local AI models) | SSD + content | Smooth FTS5 search, optional Docker/Podman apps, and local LLM inference. |
 
 See [docs/SYSTEM_REQUIREMENTS.md](docs/SYSTEM_REQUIREMENTS.md) for per-app RAM limits and memory tuning.
 
@@ -48,9 +62,11 @@ See [docs/SYSTEM_REQUIREMENTS.md](docs/SYSTEM_REQUIREMENTS.md) for per-app RAM l
 ```bash
 git clone https://github.com/soap353/ARK.git
 cd ARK
-go build -o ark ./cmd/ark
+go build -trimpath -ldflags="-s -w" -o ark ./cmd/ark
 ./ark run -data-dir ./data -port 8080
 ```
+
+> **Note on LAN Encryption:** Ark serves plain HTTP on your local network so phones and laptops never need to install certificates or click through browser warnings. Your Wi-Fi router's WPA2/WPA3 already encrypts traffic over the air.
 
 ---
 
@@ -82,13 +98,15 @@ Browser / Phone / E-Reader / LoRa Radio (LAN)
                      ▼
          Ark Command Center (:8080)
      Native Go 1.27 · SQLite WAL · FTS5
+      Pre-gzipped Embedded Assets · Plain HTTP
                      │
      ┌───────────────┼───────────────┐
      ▼               ▼               ▼
 Native Engines   /a/<id>/        Job Queue
 (ZIM Reader,     App Proxy       (Downloads,
  PMTiles Maps,   (Optional       AI Indexing,
- Ask AI, Mesh)   Docker/Podman)  USB Export)
+ ARK Chat, Mesh, Docker/Podman   USB Export)
+ Network Scan)   REST Client)
 ```
 
 For detailed documentation, see:
