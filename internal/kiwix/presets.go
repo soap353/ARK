@@ -418,13 +418,13 @@ func GetArkCollections() []ArkCollection {
 			Slug:        "education",
 			Name:        "Education & Reference",
 			Description: "Encyclopedias, textbooks, tutorials, and educational videos for self-directed learning.",
-			SizeRange:   "5.3 GB - 41.1 GB",
+			SizeRange:   "5.4 GB - 44.4 GB",
 			Tiers: []ArkTier{
 				{
 					Slug:        "education-essential",
 					Name:        "Essential",
 					Description: "Core reference materials - illustrated open textbooks and essential educational content.",
-					SizeLabel:   "5.3 GB",
+					SizeLabel:   "5.4 GB",
 					Recommended: true,
 					Resources: []ContentResource{
 						zimRes("wikibooks_en_all_maxi", "Wikibooks (With Images)", "Illustrated open-content textbooks across subjects", "https://download.kiwix.org/zim/wikibooks/wikibooks_en_all_maxi_2026-10.zim", 5400),
@@ -434,7 +434,7 @@ func GetArkCollections() []ArkCollection {
 					Slug:         "education-standard",
 					Name:         "Standard",
 					Description:  "Adds educational videos, university-level tutorials, and STEM textbooks. Includes Essential.",
-					SizeLabel:    "17.2 GB",
+					SizeLabel:    "19.9 GB",
 					IncludesTier: "education-essential",
 					Resources: []ContentResource{
 						zimRes("ted_mul_ted-ed", "TED-Ed", "Educational animations and structured lessons", "https://download.kiwix.org/zim/ted/ted_mul_ted-ed_2026-09.zim", 6381),
@@ -449,7 +449,7 @@ func GetArkCollections() []ArkCollection {
 					Slug:         "education-comprehensive",
 					Name:         "Comprehensive",
 					Description:  "Complete educational library with enhanced textbooks and TED talks. Includes Standard.",
-					SizeLabel:    "41.1 GB",
+					SizeLabel:    "44.4 GB",
 					IncludesTier: "education-standard",
 					Resources: []ContentResource{
 

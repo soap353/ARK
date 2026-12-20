@@ -1,6 +1,13 @@
 {{ define "content" }}
 
 <style>
+  .gc-card {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius);
+    padding: 1.25rem 1.35rem;
+    margin-bottom: 1.25rem;
+  }
   .gc-grid {
     display: grid;
     gap: 1.1rem 1.4rem;
@@ -71,7 +78,7 @@
 </style>
 
 <!-- 1. Wikipedia Packages + Prepper Starter Pack -->
-<section class="card" aria-label="Wikipedia Packages">
+<section class="card gc-card" aria-label="Wikipedia Packages">
   <div class="card-header" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0.85rem;">
     <div>
       <h2 style="margin: 0;">Wikipedia</h2>
@@ -111,7 +118,7 @@
 </section>
 
 <!-- 2. Additional Content (6 Curated Collections with Essential / Standard / Comprehensive tiers) -->
-<section class="card" aria-label="Additional Curated Collections">
+<section class="card gc-card" aria-label="Additional Curated Collections">
   <div style="margin-bottom: 0.85rem;">
     <h2 style="margin: 0;">Additional Content</h2>
   </div>
@@ -175,7 +182,7 @@
 </section>
 
 <!-- 3. Regional Maps (9 US Regions + Maps Manager Link) -->
-<section class="card" aria-label="Regional Maps">
+<section class="card gc-card" aria-label="Regional Maps">
   <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.85rem;">
     <h2 style="margin: 0;">Regional Maps</h2>
     <span class="secondary-text" style="font-size: 13.5px;">
@@ -214,7 +221,7 @@
 </section>
 
 <!-- 4. Open Video & Creator Channels -->
-<section class="card" aria-label="Video and Creator Channels">
+<section class="card gc-card" aria-label="Video and Creator Channels">
   <div style="margin-bottom: 0.85rem;">
     <h2 style="margin: 0;">Video &amp; Creator Channels</h2>
   </div>
@@ -240,7 +247,7 @@
 </section>
 
 <!-- 5. Direct Kiwix Library Browser & Downloader -->
-<section class="card" aria-label="Kiwix Library Direct Download">
+<section class="card gc-card" aria-label="Kiwix Library Direct Download">
   <div class="card-header" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0.85rem;">
     <div>
       <h2 style="margin: 0;">Kiwix Library Direct Access</h2>
