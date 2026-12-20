@@ -1,44 +1,43 @@
 {{ define "content" }}
 
 <style>
-  .gc-section {
-    padding: 0 0 1.75rem;
-    margin: 0 0 1.75rem;
-    border-bottom: 1px solid var(--color-border);
-  }
-  .gc-section:last-of-type {
-    border-bottom: none;
-    margin-bottom: 0;
-    padding-bottom: 0.5rem;
-  }
   .gc-grid {
     display: grid;
-    gap: 1.25rem 1.5rem;
+    gap: 1.1rem 1.4rem;
   }
   .gc-item {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     gap: 0.65rem;
-    padding-top: 0.85rem;
-    border-top: 1px solid var(--color-border);
+    padding: 0.85rem 0.95rem;
+    border: 1px solid color-mix(in srgb, var(--color-border) 50%, transparent);
+    border-radius: var(--border-radius);
+    background: transparent;
   }
   .gc-item-foot {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 0.5rem;
-    margin-top: 0.2rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-border) 45%, transparent);
   }
   .gc-meta {
     font-size: 13px;
     color: var(--color-text-secondary);
     font-variant-numeric: tabular-nums;
   }
+  .gc-tier-detail {
+    padding: 0.55rem 0.7rem;
+    border: 1px solid color-mix(in srgb, var(--color-border) 40%, transparent);
+    border-radius: var(--border-radius);
+    background: color-mix(in srgb, var(--color-bg) 45%, transparent);
+  }
 </style>
 
 <!-- 1. Wikipedia Packages + Prepper Starter Pack -->
-<section class="gc-section" aria-label="Wikipedia Packages">
+<section class="card" aria-label="Wikipedia Packages">
   <div class="card-header" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0.85rem;">
     <div>
       <h2 style="margin: 0;">Wikipedia</h2>
@@ -78,7 +77,7 @@
 </section>
 
 <!-- 2. Additional Content (6 Curated Collections with Essential / Standard / Comprehensive tiers) -->
-<section class="gc-section" aria-label="Additional Curated Collections">
+<section class="card" aria-label="Additional Curated Collections">
   <div style="margin-bottom: 0.85rem;">
     <h2 style="margin: 0;">Additional Content</h2>
   </div>
@@ -113,7 +112,7 @@
 
         <!-- Reactive Bundle List for Selected Tier -->
         {{ with index $col.Tiers 0 }}
-        <div id="tier-detail-{{ $col.Slug }}" style="padding: 0.25rem 0 0;">
+        <div id="tier-detail-{{ $col.Slug }}" class="gc-tier-detail">
           <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.4rem;">
             <strong id="tier-title-{{ $col.Slug }}" style="font-size: 13px;">{{ .Name }} &bull; {{ len .BundleTags }} bundles</strong>
             <span id="tier-size-{{ $col.Slug }}" class="gc-meta">{{ .SizeLabel }}</span>
@@ -142,7 +141,7 @@
 </section>
 
 <!-- 3. Regional Maps (9 US Regions + Maps Manager Link) -->
-<section class="gc-section" aria-label="Regional Maps">
+<section class="card" aria-label="Regional Maps">
   <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.85rem;">
     <h2 style="margin: 0;">Regional Maps</h2>
     <span class="secondary-text" style="font-size: 13.5px;">
@@ -181,7 +180,7 @@
 </section>
 
 <!-- 4. Open Video & Creator Channels -->
-<section class="gc-section" aria-label="Video and Creator Channels">
+<section class="card" aria-label="Video and Creator Channels">
   <div style="margin-bottom: 0.85rem;">
     <h2 style="margin: 0;">Video &amp; Creator Channels</h2>
   </div>
@@ -207,7 +206,7 @@
 </section>
 
 <!-- 5. Direct Kiwix Library Browser & Downloader -->
-<section class="gc-section" aria-label="Kiwix Library Direct Download">
+<section class="card" aria-label="Kiwix Library Direct Download">
   <div class="card-header" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0.85rem;">
     <div>
       <h2 style="margin: 0;">Kiwix Library Direct Access</h2>
@@ -264,7 +263,7 @@
 </section>
 
 <!-- 6. Download Any URL / Web Archive / Media -->
-<section class="gc-section" aria-label="Download Custom URL">
+<section class="card" aria-label="Download Custom URL">
   <h2 style="margin-bottom: 0.75rem;">Download Any URL</h2>
 
   <form action="/api/jobs" method="POST" style="display: flex; flex-direction: column; gap: 0.9rem; max-width: 640px;">
