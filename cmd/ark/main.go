@@ -11,7 +11,6 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"database/sql"
 	"encoding/json"
 	"flag"
@@ -39,7 +38,6 @@ import (
 	"ark/internal/jobs"
 	"ark/internal/storage"
 	"ark/internal/system"
-	"ark/internal/tlsutil"
 	"ark/internal/update"
 	"ark/internal/usb"
 	"ark/internal/web"
@@ -506,27 +504,7 @@ func runServer(args []string) {
 	defer peerCancel()
 	webServer.StartPeerDiscovery(peerCtx)
 
-	tlsMgr := tlsutil.NewManager(dataDir)
-	{
-		var he, ds string
-		_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'https_enabled'`).Scan(&he)
-		_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'duckdns_subdomain'`).Scan(&ds)
-		if err := tlsMgr.Configure(strings.EqualFold(strings.TrimSpace(he), "true"), ds); err != nil {
-			log.Printf("[Ark TLS] Initial HTTPS configure warning: %v", err)
-		}
-	}
-	webServer.SetTLSManager(tlsMgr)
-	tlsMgr.StartAutoRenew(runCtx, func() (bool, string, string, bool) {
-		var he, ds, dt string
-		_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'https_enabled'`).Scan(&he)
-		_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'duckdns_subdomain'`).Scan(&ds)
-		_ = db.QueryRow(`SELECT value FROM settings WHERE key = 'duckdns_token'`).Scan(&dt)
-		return strings.EqualFold(strings.TrimSpace(he), "true"), ds, dt, !webServer.IsOfflineMode(nil)
-	})
-
-	var httpSrv *http.Server
-	var httpsSrv *http.Server
-	var muxLn *tlsutil.MuxListener
+	var srv *http.Server
 	var stopTray func()
 	firstBoot := true
 	prevPort := port
@@ -562,57 +540,27 @@ func runServer(args []string) {
 			_ = update.ConfirmHealthy(dataDir)
 		}
 
-		baseHandler := webServer.WrapWithSecurity(mux)
-		curPort := port
-		curMuxLn := tlsutil.NewMuxListener(ln, tlsMgr.Enabled)
-		muxLn = curMuxLn
-		httpSrv = &http.Server{
-			Handler:           tlsutil.WrapHTTPWithRedirect(tlsMgr, curPort, func() bool { return !webServer.IsOfflineMode(nil) }, baseHandler),
+		srv = &http.Server{
+			Handler:           webServer.WrapWithSecurity(mux),
 			ReadHeaderTimeout: 15 * time.Second,
 			WriteTimeout:      0, // No write timeout so long streams and large LAN ZIM downloads never cut off
 			IdleTimeout:       60 * time.Second,
 		}
-		httpsSrv = &http.Server{
-			Handler:           baseHandler,
-			ReadHeaderTimeout: 15 * time.Second,
-			WriteTimeout:      0,
-			IdleTimeout:       60 * time.Second,
-		}
-		curHTTPSrv := httpSrv
-		curHTTPSSrv := httpsSrv
-		curTLSLn := tls.NewListener(curMuxLn.TLS(), &tls.Config{
-			GetCertificate: tlsMgr.GetCertificate,
-			MinVersion:     tls.VersionTLS12,
-			NextProtos:     []string{"h2", "http/1.1"},
-		})
+
+		curSrv := srv
+		curLn := ln
+		curPort := port
 		go func() {
-			scheme := "http"
-			if tlsMgr.Enabled() {
-				scheme = "http+https"
-			}
-			log.Printf("[Ark] Command Center listening on %s://0.0.0.0:%s", scheme, curPort)
-			serveErr := curHTTPSrv.Serve(curMuxLn.HTTP())
-			if serveErr != nil && serveErr != http.ErrServerClosed && serveErr != net.ErrClosed {
+			log.Printf("[Ark] Command Center listening on http://0.0.0.0:%s", curPort)
+			serveErr := curSrv.Serve(curLn)
+			if serveErr != nil && serveErr != http.ErrServerClosed {
 				log.Printf("[Ark] HTTP server error: %v (initiating clean restart/shutdown)", serveErr)
 				triggerStop()
-			}
-		}()
-		go func() {
-			serveErr := curHTTPSSrv.Serve(curTLSLn)
-			if serveErr != nil && serveErr != http.ErrServerClosed && serveErr != net.ErrClosed {
-				log.Printf("[Ark] HTTPS server error: %v", serveErr)
 			}
 		}()
 
 		if firstBoot && openUI {
 			homeURL := fmt.Sprintf("http://localhost:%s/", port)
-			if tlsMgr.Enabled() {
-				if d := tlsMgr.ActiveTrustedDomain(); d != "" && !webServer.IsOfflineMode(nil) {
-					homeURL = fmt.Sprintf("https://%s:%s/", d, port)
-				} else {
-					homeURL = fmt.Sprintf("https://localhost:%s/", port)
-				}
-			}
 			go func() {
 				time.Sleep(150 * time.Millisecond)
 				log.Printf("[Ark] Opening %s in your default browser...", homeURL)
@@ -628,9 +576,7 @@ func runServer(args []string) {
 			log.Printf("[Ark] Restart requested; reloading HTTP server...")
 			stopTray()
 			rCtx, rCancel := context.WithTimeout(context.Background(), 5*time.Second)
-			_ = httpSrv.Shutdown(rCtx)
-			_ = httpsSrv.Shutdown(rCtx)
-			_ = muxLn.Close()
+			_ = srv.Shutdown(rCtx)
 			rCancel()
 			if savedPort := readSavedPort(dbPath); savedPort != "" {
 				port = savedPort
@@ -654,16 +600,10 @@ func runServer(args []string) {
 
 	go func() {
 		defer wg.Done()
-		if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+		if err := srv.Shutdown(shutdownCtx); err != nil {
 			log.Printf("[Ark] Error during HTTP server shutdown: %v", err)
 		} else {
 			log.Println("[Ark] HTTP server gracefully stopped")
-		}
-		if httpsSrv != nil {
-			_ = httpsSrv.Shutdown(shutdownCtx)
-		}
-		if muxLn != nil {
-			_ = muxLn.Close()
 		}
 		queueMgr.Stop()
 	}()

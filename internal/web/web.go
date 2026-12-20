@@ -49,7 +49,6 @@ import (
 	"ark/internal/kiwix"
 	"ark/internal/storage"
 	"ark/internal/system"
-	"ark/internal/tlsutil"
 	"ark/internal/update"
 	"ark/internal/usb"
 )
@@ -220,8 +219,6 @@ type PageData struct {
 	OfflineMode                bool
 	ForceOffline               bool
 	StorageReport              *storage.StorageAdvisorReport
-	TLSStatus                  tlsutil.Status
-	DuckTokenSet               bool
 }
 
 // DownloadedFileView represents a downloaded content file listed on /system.
@@ -313,7 +310,6 @@ type Server struct {
 	docker          *docker.Client
 	proxy           *apps.ProxyManager
 	queue           *jobs.QueueManager
-	tlsMgr          *tlsutil.Manager
 	sessionStart    time.Time
 	lanClients      sync.Map
 	instanceID      string
@@ -355,11 +351,6 @@ func (s *Server) SetOnShutdown(fn func()) {
 // SetOnRestart registers a callback used by /settings/restart to reload the HTTP listener in-process.
 func (s *Server) SetOnRestart(fn func()) {
 	s.onRestart = fn
-}
-
-// SetTLSManager attaches Ark's live TLS/DuckDNS manager.
-func (s *Server) SetTLSManager(m *tlsutil.Manager) {
-	s.tlsMgr = m
 }
 
 // NewServer initializes templates and returns a configured Server
@@ -520,9 +511,6 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/system", s.localOnly(s.handleSystem))
 	mux.HandleFunc("/settings", s.handleSettings)
 	mux.HandleFunc("/settings/general", s.localOnly(s.handleSettingsGeneral))
-	mux.HandleFunc("/settings/https", s.localOnly(s.handleSettingsHTTPS))
-	mux.HandleFunc("/api/settings/https/issue", s.localOnly(s.handleAPIHTTPSIssue))
-	mux.HandleFunc("/api/settings/https/status", s.localOnly(s.handleAPIHTTPSStatus))
 	mux.HandleFunc("/settings/lan-allowlist/remove", s.localOnly(s.handleSettingsAllowlistRemove))
 	mux.HandleFunc("/settings/lan-allowlist/add", s.localOnly(s.handleSettingsAllowlistAdd))
 	mux.HandleFunc("/settings/lan-allowlist/clear", s.localOnly(s.handleSettingsAllowlistClear))
@@ -1022,8 +1010,6 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		FlashErr:                   strings.TrimSpace(r.URL.Query().Get("err")),
 		ArkVersion:                 update.ArkVersion,
 		GitHubRepo:                 s.resolveGitHubRepo(),
-		TLSStatus:                  s.tlsMgr.Status(),
-		DuckTokenSet:               settingsMap["duckdns_token"] != "",
 	}
 	s.populatePhase3Settings(r.Context(), &data)
 	s.render(w, r, "settings.html", data)
@@ -2033,12 +2019,7 @@ func isLocalRequest(r *http.Request) bool {
 		return true
 	}
 	if ip := net.ParseIP(host); ip != nil {
-		if ip.IsLoopback() {
-			return true
-		}
-		if localAddr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr); ok && localAddr != nil && localAddr.IP != nil && localAddr.IP.Equal(ip) {
-			return true
-		}
+		return ip.IsLoopback()
 	}
 	return false
 }
