@@ -331,22 +331,24 @@
       <div class="sci-bar">
         <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
           <div class="sci-seg" role="group" aria-label="Angle unit">
-            <button type="button" id="sci-ang-deg" class="active" onclick="sciSetAngle('DEG')">DEG</button>
-            <button type="button" id="sci-ang-rad" onclick="sciSetAngle('RAD')">RAD</button>
-            <button type="button" id="sci-ang-grad" onclick="sciSetAngle('GRAD')">GRAD</button>
+            <button type="button" id="sci-ang-deg" class="active" title="Degrees: full circle = 360°" onclick="sciSetAngle('DEG')">DEG</button>
+            <button type="button" id="sci-ang-rad" title="Radians: full circle = 2π" onclick="sciSetAngle('RAD')">RAD</button>
+            <button type="button" id="sci-ang-grad" title="Gradians: full circle = 400 grad (right angle = 100)" onclick="sciSetAngle('GRAD')">GRAD</button>
           </div>
           <div class="sci-seg" role="group" aria-label="Number format">
-            <button type="button" id="sci-fmt-norm" class="active" onclick="sciSetFmt('norm')">Norm</button>
-            <button type="button" id="sci-fmt-sci" onclick="sciSetFmt('sci')">Sci</button>
-            <button type="button" id="sci-fmt-eng" onclick="sciSetFmt('eng')">Eng</button>
+            <button type="button" id="sci-fmt-norm" class="active" title="Standard decimal display" onclick="sciSetFmt('norm')">Norm</button>
+            <button type="button" id="sci-fmt-sci" title="Scientific notation (e.g. 1.25e+4)" onclick="sciSetFmt('sci')">Sci</button>
+            <button type="button" id="sci-fmt-eng" title="Engineering notation (exponents in multiples of 3: k, M, m, µ)" onclick="sciSetFmt('eng')">Eng</button>
           </div>
           <button type="button" id="sci-frac-btn" class="btn" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;" title="Toggle exact fraction (a/b) and decimal display" onclick="sciToggleFrac()">S&harr;D</button>
+          <button type="button" id="sci-dms-btn" class="btn" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;" title="Toggle decimal degrees and degrees-minutes-seconds (deg° min' sec&quot;)" onclick="sciToggleDMS()">DMS</button>
+          <button type="button" id="sci-copy-btn" class="btn" style="min-height:28px;padding:0.15rem 0.55rem;font-size:12px;" title="Copy displayed result to clipboard" onclick="sciCopyResult()">Copy</button>
         </div>
         <span id="sci-mem-ind" class="secondary-text tabular" style="font-size:12px;"></span>
       </div>
 
       <div class="sci-display">
-        <input id="sci-expr" type="text" class="sci-expr tabular" autocomplete="off" spellcheck="false" placeholder="Type expression (e.g. sin(30) + sqrt(2), 5!, nCr(10,3))" oninput="sciLiveEval()" onkeydown="sciKeyDown(event)">
+        <input id="sci-expr" type="text" class="sci-expr tabular" autocomplete="off" spellcheck="false" placeholder="e.g. sin(30) + sqrt(2), mean(4,8,15), gcd(48,18), nCr(10,3)" oninput="sciLiveEval()" onkeydown="sciKeyDown(event)">
         <div class="sci-res-row">
           <span id="sci-err" class="sci-err"></span>
           <div id="sci-result" class="sci-res tabular">0</div>
@@ -354,73 +356,100 @@
       </div>
 
       <div class="sci-mem-row">
-        <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.5rem;font-size:12px;" onclick="sciMem('MC')" title="Clear memory">MC</button>
-        <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.5rem;font-size:12px;" onclick="sciMem('MR')" title="Recall memory">MR</button>
-        <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.5rem;font-size:12px;" onclick="sciMem('M+')" title="Add result to memory">M+</button>
-        <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.5rem;font-size:12px;" onclick="sciMem('M-')" title="Subtract result from memory">M-</button>
-        <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.5rem;font-size:12px;" onclick="sciIns('Ans')" title="Insert last answer">Ans</button>
-        <select id="sci-const-sel" class="form-control" aria-label="Insert physical or math constant" style="width:auto;min-width:150px;min-height:30px;padding:0.15rem 1.85rem 0.15rem 0.5rem;font-size:12px;margin-left:auto;" onchange="if(this.value){sciIns(this.value);this.value='';}">
+        <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.5rem;font-size:12px;" onclick="sciMem('MC')" title="Memory Clear: reset stored memory value to 0">MC</button>
+        <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.5rem;font-size:12px;" onclick="sciMem('MR')" title="Memory Recall: insert stored memory value into expression">MR</button>
+        <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.5rem;font-size:12px;" onclick="sciMem('M+')" title="Memory Add: add current result to stored memory">M+</button>
+        <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.5rem;font-size:12px;" onclick="sciMem('M-')" title="Memory Subtract: subtract current result from stored memory">M-</button>
+        <button type="button" class="btn" style="min-height:30px;padding:0.15rem 0.5rem;font-size:12px;" onclick="sciIns('Ans')" title="Insert the result of your last committed (=) calculation">Ans</button>
+        <select id="sci-const-sel" class="form-control" aria-label="Insert physical or math constant" title="Insert a math, physics, chemistry, or astronomy constant at the cursor" style="width:auto;min-width:165px;min-height:30px;padding:0.15rem 1.85rem 0.15rem 0.5rem;font-size:12px;margin-left:auto;" onchange="if(this.value){sciIns(this.value);this.value='';}">
           <option value="">Constants...</option>
-          <option value="pi">&pi; (3.14159265)</option>
-          <option value="e">e (2.71828183)</option>
-          <option value="phi">&phi; Golden ratio (1.61803)</option>
-          <option value="299792458">c Speed of light (m/s)</option>
-          <option value="9.80665">g Standard gravity (m/s&sup2;)</option>
-          <option value="6.6743e-11">G Gravitational const</option>
-          <option value="6.62607015e-34">h Planck const (J&middot;s)</option>
-          <option value="1.380649e-23">kB Boltzmann (J/K)</option>
-          <option value="6.02214076e23">NA Avogadro (1/mol)</option>
-          <option value="8.314462618">R Gas const (J/mol&middot;K)</option>
+          <optgroup label="Math">
+            <option value="pi">&pi; Pi (3.14159265)</option>
+            <option value="(2*pi)">&tau; Tau = 2&pi; (6.2831853)</option>
+            <option value="e">e Euler's number (2.7182818)</option>
+            <option value="phi">&phi; Golden ratio (1.6180340)</option>
+            <option value="1.41421356237">&radic;2 Pythagoras const (1.41421)</option>
+            <option value="0.69314718056">ln(2) (0.6931472)</option>
+          </optgroup>
+          <optgroup label="Physics &amp; Electromagnetism">
+            <option value="299792458">c Speed of light (299,792,458 m/s)</option>
+            <option value="9.80665">g Standard gravity (9.80665 m/s&sup2;)</option>
+            <option value="6.6743e-11">G Gravitational const (6.6743e-11)</option>
+            <option value="6.62607015e-34">h Planck const (6.626e-34 J&middot;s)</option>
+            <option value="1.054571817e-34">&#8463; Reduced Planck (1.055e-34 J&middot;s)</option>
+            <option value="1.602176634e-19">q&#8337; Elementary charge (1.602e-19 C)</option>
+            <option value="8.8541878128e-12">&epsilon;&#8320; Vacuum permittivity (8.854e-12 F/m)</option>
+            <option value="1.25663706212e-6">&mu;&#8320; Vacuum permeability (1.257e-6 N/A&sup2;)</option>
+            <option value="8.9875517923e9">k&#8337; Coulomb const (8.988e9 N&middot;m&sup2;/C&sup2;)</option>
+            <option value="5.670374419e-8">&sigma; Stefan-Boltzmann (5.670e-8 W/m&sup2;K&sup4;)</option>
+          </optgroup>
+          <optgroup label="Chemistry &amp; Atomic">
+            <option value="1.380649e-23">kB Boltzmann const (1.381e-23 J/K)</option>
+            <option value="6.02214076e23">NA Avogadro const (6.022e23 /mol)</option>
+            <option value="8.314462618">R Ideal gas const (8.314 J/mol&middot;K)</option>
+            <option value="1.6605390666e-27">u Atomic mass unit (1.661e-27 kg)</option>
+            <option value="9.1093837015e-31">m&#8337; Electron mass (9.109e-31 kg)</option>
+            <option value="1.67262192369e-27">m&#8346; Proton mass (1.673e-27 kg)</option>
+            <option value="1.67492749804e-27">m&#8345; Neutron mass (1.675e-27 kg)</option>
+            <option value="96485.33212">F Faraday const (96,485 C/mol)</option>
+            <option value="101325">atm Standard atmosphere (101,325 Pa)</option>
+          </optgroup>
+          <optgroup label="Earth &amp; Astronomy">
+            <option value="1.495978707e11">AU Astronomical unit (1.496e11 m)</option>
+            <option value="9.46073047258e15">ly Light-year (9.461e15 m)</option>
+            <option value="6371000">R&#8853; Earth mean radius (6,371,000 m)</option>
+            <option value="5.9722e24">M&#8853; Earth mass (5.972e24 kg)</option>
+          </optgroup>
         </select>
       </div>
 
       <div class="sci-grid" id="sci-keypad">
-        <button type="button" id="sci-2nd-btn" class="sci-key sci-op" onclick="sciToggleShift()">2nd</button>
-        <button type="button" class="sci-key sci-op" data-a="sin(" data-b="asin(" data-la="sin" data-lb="sin⁻¹" onclick="sciKey(this)">sin</button>
-        <button type="button" class="sci-key sci-op" data-a="cos(" data-b="acos(" data-la="cos" data-lb="cos⁻¹" onclick="sciKey(this)">cos</button>
-        <button type="button" class="sci-key sci-op" data-a="tan(" data-b="atan(" data-la="tan" data-lb="tan⁻¹" onclick="sciKey(this)">tan</button>
-        <button type="button" class="sci-key sci-op" data-a="ln(" data-b="exp(" data-la="ln" data-lb="eˣ" onclick="sciKey(this)">ln</button>
-        <button type="button" class="sci-key sci-op" data-a="log(" data-b="10^(" data-la="log" data-lb="10ˣ" onclick="sciKey(this)">log</button>
+        <button type="button" id="sci-2nd-btn" class="sci-key sci-op" title="Toggle secondary functions (inverse trig, inverse hyperbolic, cube root, nPr, mod)" onclick="sciToggleShift()">2nd</button>
+        <button type="button" class="sci-key sci-op" data-a="sin(" data-b="asin(" data-la="sin" data-lb="sin⁻¹" data-ta="Sine of an angle (uses DEG/RAD/GRAD)" data-tb="Inverse sine (arcsin), returns angle" title="Sine of an angle (uses DEG/RAD/GRAD)" onclick="sciKey(this)">sin</button>
+        <button type="button" class="sci-key sci-op" data-a="cos(" data-b="acos(" data-la="cos" data-lb="cos⁻¹" data-ta="Cosine of an angle (uses DEG/RAD/GRAD)" data-tb="Inverse cosine (arccos), returns angle" title="Cosine of an angle (uses DEG/RAD/GRAD)" onclick="sciKey(this)">cos</button>
+        <button type="button" class="sci-key sci-op" data-a="tan(" data-b="atan(" data-la="tan" data-lb="tan⁻¹" data-ta="Tangent of an angle (uses DEG/RAD/GRAD)" data-tb="Inverse tangent (arctan), returns angle" title="Tangent of an angle (uses DEG/RAD/GRAD)" onclick="sciKey(this)">tan</button>
+        <button type="button" class="sci-key sci-op" data-a="ln(" data-b="exp(" data-la="ln" data-lb="eˣ" data-ta="Natural logarithm (base e)" data-tb="Exponential function e to the power x" title="Natural logarithm (base e)" onclick="sciKey(this)">ln</button>
+        <button type="button" class="sci-key sci-op" data-a="log(" data-b="10^(" data-la="log" data-lb="10ˣ" data-ta="Common logarithm (base 10)" data-tb="10 raised to the power x" title="Common logarithm (base 10)" onclick="sciKey(this)">log</button>
 
-        <button type="button" class="sci-key sci-op" data-a="sinh(" data-b="asinh(" data-la="sinh" data-lb="sinh⁻¹" onclick="sciKey(this)">sinh</button>
-        <button type="button" class="sci-key sci-op" data-a="cosh(" data-b="acosh(" data-la="cosh" data-lb="cosh⁻¹" onclick="sciKey(this)">cosh</button>
-        <button type="button" class="sci-key sci-op" data-a="tanh(" data-b="atanh(" data-la="tanh" data-lb="tanh⁻¹" onclick="sciKey(this)">tanh</button>
-        <button type="button" class="sci-key sci-op" data-a="log2(" data-b="2^(" data-la="log₂" data-lb="2ˣ" onclick="sciKey(this)">log₂</button>
-        <button type="button" class="sci-key sci-op" data-a="nCr(" data-b="nPr(" data-la="nCr" data-lb="nPr" onclick="sciKey(this)">nCr</button>
-        <button type="button" class="sci-key sci-op" data-a="!" data-b="mod(" data-la="x!" data-lb="mod" onclick="sciKey(this)">x!</button>
+        <button type="button" class="sci-key sci-op" data-a="sinh(" data-b="asinh(" data-la="sinh" data-lb="sinh⁻¹" data-ta="Hyperbolic sine" data-tb="Inverse hyperbolic sine" title="Hyperbolic sine" onclick="sciKey(this)">sinh</button>
+        <button type="button" class="sci-key sci-op" data-a="cosh(" data-b="acosh(" data-la="cosh" data-lb="cosh⁻¹" data-ta="Hyperbolic cosine" data-tb="Inverse hyperbolic cosine" title="Hyperbolic cosine" onclick="sciKey(this)">cosh</button>
+        <button type="button" class="sci-key sci-op" data-a="tanh(" data-b="atanh(" data-la="tanh" data-lb="tanh⁻¹" data-ta="Hyperbolic tangent" data-tb="Inverse hyperbolic tangent" title="Hyperbolic tangent" onclick="sciKey(this)">tanh</button>
+        <button type="button" class="sci-key sci-op" data-a="log2(" data-b="2^(" data-la="log₂" data-lb="2ˣ" data-ta="Binary logarithm (base 2)" data-tb="2 raised to the power x" title="Binary logarithm (base 2)" onclick="sciKey(this)">log₂</button>
+        <button type="button" class="sci-key sci-op" data-a="nCr(" data-b="nPr(" data-la="nCr" data-lb="nPr" data-ta="Combinations nCr(n, r): ways to choose r items from n (order doesn't matter)" data-tb="Permutations nPr(n, r): ways to arrange r items from n (order matters)" title="Combinations nCr(n, r): ways to choose r items from n (order doesn't matter)" onclick="sciKey(this)">nCr</button>
+        <button type="button" class="sci-key sci-op" data-a="!" data-b="mod(" data-la="x!" data-lb="mod" data-ta="Factorial (e.g. 5! = 120; also supports gamma for decimals)" data-tb="Modulo remainder mod(a, b)" title="Factorial (e.g. 5! = 120; also supports gamma for decimals)" onclick="sciKey(this)">x!</button>
 
-        <button type="button" class="sci-key sci-op" data-a="^2" data-b="^3" data-la="x²" data-lb="x³" onclick="sciKey(this)">x&sup2;</button>
-        <button type="button" class="sci-key sci-op" data-a="sqrt(" data-b="cbrt(" data-la="√x" data-lb="∛x" onclick="sciKey(this)">&radic;x</button>
-        <button type="button" class="sci-key sci-op" data-a="^" data-b="root(" data-la="xʸ" data-lb="ʸ√x" onclick="sciKey(this)">x&#x02b8;</button>
-        <button type="button" class="sci-key sci-op" data-a="abs(" data-b="1/(" data-la="|x|" data-lb="1/x" onclick="sciKey(this)">|x|</button>
+        <button type="button" class="sci-key sci-op" data-a="^2" data-b="^3" data-la="x²" data-lb="x³" data-ta="Square (^2)" data-tb="Cube (^3)" title="Square (^2)" onclick="sciKey(this)">x&sup2;</button>
+        <button type="button" class="sci-key sci-op" data-a="sqrt(" data-b="cbrt(" data-la="√x" data-lb="∛x" data-ta="Square root" data-tb="Cube root" title="Square root" onclick="sciKey(this)">&radic;x</button>
+        <button type="button" class="sci-key sci-op" data-a="^" data-b="root(" data-la="xʸ" data-lb="ʸ√x" data-ta="Raise to a power (x^y)" data-tb="y-th root: root(y, x) = x^(1/y)" title="Raise to a power (x^y)" onclick="sciKey(this)">x&#x02b8;</button>
+        <button type="button" class="sci-key sci-op" data-a="abs(" data-b="1/(" data-la="|x|" data-lb="1/x" data-ta="Absolute value (distance from zero)" data-tb="Reciprocal 1/(x)" title="Absolute value (distance from zero)" onclick="sciKey(this)">|x|</button>
         <button type="button" class="sci-key sci-op" onclick="sciIns('(')">(</button>
         <button type="button" class="sci-key sci-op" onclick="sciIns(')')">)</button>
 
-        <button type="button" class="sci-key sci-op" data-a="pi" data-b="2*pi" data-la="π" data-lb="τ" onclick="sciKey(this)">&pi;</button>
+        <button type="button" class="sci-key sci-op" data-a="pi" data-b="(2*pi)" data-la="π" data-lb="τ" data-ta="Pi (3.14159265...)" data-tb="Tau = 2π (6.2831853...)" title="Pi (3.14159265...)" onclick="sciKey(this)">&pi;</button>
         <button type="button" class="sci-key sci-num" onclick="sciIns('7')">7</button>
         <button type="button" class="sci-key sci-num" onclick="sciIns('8')">8</button>
         <button type="button" class="sci-key sci-num" onclick="sciIns('9')">9</button>
         <button type="button" class="sci-key sci-op" onclick="sciIns('/')" aria-label="Divide">&divide;</button>
-        <button type="button" class="sci-key sci-op" onclick="sciBackspace()" title="Backspace">&larr;</button>
+        <button type="button" class="sci-key sci-op" onclick="sciBackspace()" title="Delete character before cursor">&larr;</button>
 
-        <button type="button" class="sci-key sci-op" onclick="sciIns('e')">e</button>
+        <button type="button" class="sci-key sci-op" title="Euler's number e (2.718281828...)" onclick="sciIns('e')">e</button>
         <button type="button" class="sci-key sci-num" onclick="sciIns('4')">4</button>
         <button type="button" class="sci-key sci-num" onclick="sciIns('5')">5</button>
         <button type="button" class="sci-key sci-num" onclick="sciIns('6')">6</button>
         <button type="button" class="sci-key sci-op" onclick="sciIns('*')" aria-label="Multiply">&times;</button>
-        <button type="button" class="sci-key sci-op" onclick="sciClear()" title="All Clear">AC</button>
+        <button type="button" class="sci-key sci-op" onclick="sciClear()" title="All Clear: clear expression (Escape)">AC</button>
 
-        <button type="button" class="sci-key sci-op" onclick="sciIns('e')" title="Scientific exponent (e.g. 1.5e-3)">EE</button>
+        <button type="button" class="sci-key sci-op" onclick="sciIns('e')" title="Scientific exponent: type a number, press EE, then exponent (e.g. 1.5e-3)">EE</button>
         <button type="button" class="sci-key sci-num" onclick="sciIns('1')">1</button>
         <button type="button" class="sci-key sci-num" onclick="sciIns('2')">2</button>
         <button type="button" class="sci-key sci-num" onclick="sciIns('3')">3</button>
         <button type="button" class="sci-key sci-op" onclick="sciIns('-')" aria-label="Subtract">&minus;</button>
-        <button type="button" class="sci-key sci-op" onclick="sciIns(',')">,</button>
+        <button type="button" class="sci-key sci-op" title="Argument separator for multi-input functions like nCr(10,3), mean(2,4,6), gcd(48,18)" onclick="sciIns(',')">,</button>
 
-        <button type="button" class="sci-key sci-op" onclick="sciNegate()" title="Toggle sign">&plusmn;</button>
+        <button type="button" class="sci-key sci-op" onclick="sciNegate()" title="Negate the current expression">&plusmn;</button>
         <button type="button" class="sci-key sci-num" onclick="sciIns('0')">0</button>
         <button type="button" class="sci-key sci-num" onclick="sciIns('.')">.</button>
-        <button type="button" class="sci-key sci-op" onclick="sciIns('/100')" title="Percent">%</button>
+        <button type="button" class="sci-key sci-op" onclick="sciIns('/100')" title="Percent: divides by 100">%</button>
         <button type="button" class="sci-key sci-op" onclick="sciIns('+')" aria-label="Add">+</button>
         <button type="button" class="sci-key sci-eq" onclick="sciCommit()" aria-label="Equals">=</button>
       </div>
@@ -1830,7 +1859,8 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     sinh: 1, cosh: 1, tanh: 1, asinh: 1, acosh: 1, atanh: 1,
     sqrt: 1, cbrt: 1, abs: 1, ln: 1, log: 1, log2: 1, exp: 1,
     floor: 1, ceil: 1, round: 1, sign: 1, fact: 1,
-    min: -1, max: -1, mod: 2, ncr: 2, npr: 2, root: 2,
+    min: -1, max: -1, sum: -1, mean: -1, median: -1, stdev: -1,
+    gcd: 2, lcm: 2, mod: 2, ncr: 2, npr: 2, root: 2,
     deriv: 2, integral: 3
   };
   var ALIASES = { arcsin: 'asin', arccos: 'acos', arctan: 'atan', tg: 'tan', lg: 'log' };
@@ -2063,6 +2093,35 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
             case 'fact': st.push(fact(x0)); break;
             case 'min': st.push(Math.min.apply(null, args)); break;
             case 'max': st.push(Math.max.apply(null, args)); break;
+            case 'sum': st.push(args.reduce(function(a, b) { return a + b; }, 0)); break;
+            case 'mean': st.push(args.length ? args.reduce(function(a, b) { return a + b; }, 0) / args.length : NaN); break;
+            case 'median': {
+              var sArr = args.slice().sort(function(a, b) { return a - b; });
+              var mid = Math.floor(sArr.length / 2);
+              st.push(sArr.length ? (sArr.length % 2 ? sArr[mid] : (sArr[mid - 1] + sArr[mid]) / 2) : NaN);
+              break;
+            }
+            case 'stdev': {
+              if (!args.length) { st.push(NaN); break; }
+              var mu = args.reduce(function(a, b) { return a + b; }, 0) / args.length;
+              var vSum = args.reduce(function(a, b) { return a + (b - mu) * (b - mu); }, 0);
+              st.push(Math.sqrt(vSum / args.length));
+              break;
+            }
+            case 'gcd': {
+              var ga = Math.abs(Math.round(x0)), gb = Math.abs(Math.round(x1));
+              while (gb) { var gt = gb; gb = ga % gb; ga = gt; }
+              st.push(ga);
+              break;
+            }
+            case 'lcm': {
+              var la = Math.abs(Math.round(x0)), lb = Math.abs(Math.round(x1));
+              if (!la || !lb) { st.push(0); break; }
+              var g1 = la, g2 = lb;
+              while (g2) { var t2 = g2; g2 = g1 % g2; g1 = t2; }
+              st.push(Math.abs(la / g1 * lb));
+              break;
+            }
             case 'mod': st.push(((x0 % x1) + x1) % x1); break;
             case 'ncr': st.push(Math.round(fact(x0) / (fact(x1) * fact(x0 - x1)))); break;
             case 'npr': st.push(Math.round(fact(x0) / fact(x0 - x1))); break;
@@ -3718,7 +3777,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
 (function() {
   var HIST_KEY = 'ark_sci_history';
   var PREF_KEY = 'ark_sci_prefs';
-  var angleMode = 'DEG', fmtMode = 'norm', showFrac = false, shiftOn = false;
+  var angleMode = 'DEG', fmtMode = 'norm', showFrac = false, showDMS = false, shiftOn = false;
   var lastAns = 0, memVal = 0, lastVal = 0, histIdx = -1;
   var history = [];
 
@@ -3758,8 +3817,22 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     return null;
   }
 
+  function toDMS(x) {
+    if (!isFinite(x)) return 'Undefined';
+    var sign = x < 0 ? '-' : '';
+    var a = Math.abs(x);
+    var d = Math.floor(a);
+    var mFloat = (a - d) * 60;
+    var m = Math.floor(mFloat);
+    var s = Number(((mFloat - m) * 60).toFixed(2));
+    if (s >= 60) { s = 0; m += 1; }
+    if (m >= 60) { m = 0; d += 1; }
+    return sign + d + '\u00b0 ' + m + "' " + s + '"';
+  }
+
   function formatNum(v) {
     if (!isFinite(v)) return 'Undefined';
+    if (showDMS) return toDMS(v);
     if (showFrac) {
       var fr = toFraction(v);
       if (fr) return fr;
@@ -3787,6 +3860,8 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     });
     var fb = document.getElementById('sci-frac-btn');
     if (fb) fb.classList.toggle('btn-primary', showFrac);
+    var db = document.getElementById('sci-dms-btn');
+    if (db) db.classList.toggle('btn-primary', showDMS);
     var mi = document.getElementById('sci-mem-ind');
     if (mi) mi.textContent = memVal !== 0 ? ('M = ' + formatNum(memVal)) : '';
   }
@@ -3808,14 +3883,37 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
   }
 
   window.sciSetAngle = function(m) { angleMode = m; syncSciUI(); persistSci(); sciLiveEval(); };
-  window.sciSetFmt = function(f) { fmtMode = f; showFrac = false; syncSciUI(); persistSci(); sciLiveEval(); };
-  window.sciToggleFrac = function() { showFrac = !showFrac; syncSciUI(); sciLiveEval(); };
+  window.sciSetFmt = function(f) { fmtMode = f; showFrac = false; showDMS = false; syncSciUI(); persistSci(); sciLiveEval(); };
+  window.sciToggleFrac = function() { showFrac = !showFrac; if (showFrac) showDMS = false; syncSciUI(); sciLiveEval(); };
+  window.sciToggleDMS = function() { showDMS = !showDMS; if (showDMS) showFrac = false; syncSciUI(); sciLiveEval(); };
+  window.sciCopyResult = function() {
+    var resEl = document.getElementById('sci-result');
+    var btn = document.getElementById('sci-copy-btn');
+    if (!resEl) return;
+    var txt = (resEl.textContent || '').trim();
+    if (!txt) return;
+    var done = function() {
+      if (!btn) return;
+      btn.textContent = 'Copied';
+      setTimeout(function() { btn.textContent = 'Copy'; }, 1200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(function() {});
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      ta.remove();
+    }
+  };
   window.sciToggleShift = function() {
     shiftOn = !shiftOn;
     var sb = document.getElementById('sci-2nd-btn');
     if (sb) sb.classList.toggle('sci-shift-on', shiftOn);
     document.querySelectorAll('#sci-keypad button[data-a]').forEach(function(b) {
       b.textContent = shiftOn ? b.getAttribute('data-lb') : b.getAttribute('data-la');
+      var tt = shiftOn ? b.getAttribute('data-tb') : b.getAttribute('data-ta');
+      if (tt) b.title = tt;
     });
   };
   window.sciKey = function(btn) {
@@ -3902,6 +4000,15 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     }
   };
   window.sciCommit = function() {
+    var inp = document.getElementById('sci-expr');
+    if (inp && inp.value.trim()) {
+      var open = 0;
+      for (var i = 0; i < inp.value.length; i++) {
+        if (inp.value[i] === '(') open++;
+        else if (inp.value[i] === ')') open = Math.max(0, open - 1);
+      }
+      if (open > 0) inp.value += ')'.repeat(open);
+    }
     var r = sciLiveEval(true);
     if (!r) return;
     lastAns = r.value;
