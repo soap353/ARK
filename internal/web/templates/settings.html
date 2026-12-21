@@ -565,14 +565,17 @@ function refreshAIProperties() {
       const quant = (match && match.quantization) || st.quantization || '';
 
       if (sel) {
+        let selectedExceeds = false;
         Array.from(sel.options).forEach(opt => {
           const n = parseInt(opt.value, 10);
           if (!isNaN(n) && n > 0 && maxCtx > 0) {
             const over = n > maxCtx;
             opt.disabled = over;
             opt.textContent = opt.textContent.replace(/ \(exceeds model max.*\)$/, '') + (over ? ' (exceeds model max ' + maxCtx + ')' : '');
+            if (over && opt.selected) selectedExceeds = true;
           }
         });
+        if (selectedExceeds) sel.value = '0';
       }
 
       const parts = [];

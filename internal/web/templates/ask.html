@@ -222,13 +222,13 @@
       <p class="secondary-text" style="font-size:13px;margin:0 0 0.85rem;">Pick your preferred chat model and context window on this browser without changing the host defaults.</p>
       <div class="form-group">
         <label for="ask_client_model" class="form-label">Chat Model</label>
-        <select id="ask_client_model" class="form-control" data-default="{{ index .Settings "ai_chat_model" }}">
+        <select id="ask_client_model" class="form-control" data-default="{{ index .Settings "ai_chat_model" }}" onchange="saveAskClientPrefs()">
           <option value="">Use Host Default{{ if index .Settings "ai_chat_model" }} ({{ index .Settings "ai_chat_model" }}){{ end }}</option>
         </select>
       </div>
       <div class="form-group">
         <label for="ask_client_ctx" class="form-label">Context Length (Tokens)</label>
-        <select id="ask_client_ctx" class="form-control" data-default="{{ index .Settings "ai_context_length" }}">
+        <select id="ask_client_ctx" class="form-control" data-default="{{ index .Settings "ai_context_length" }}" onchange="saveAskClientPrefs()">
           <option value="0">Use Host Default</option>
           <option value="2048">2,048 (Low RAM)</option>
           <option value="4096">4,096</option>
@@ -237,12 +237,14 @@
           <option value="32768">32,768</option>
           <option value="65536">65,536</option>
           <option value="131072">131,072 (128k)</option>
+          <option value="262144">262,144 (256k)</option>
         </select>
       </div>
       <div id="ask-ai-props" class="secondary-text" style="font-size:12.5px;margin-bottom:0.75rem;"></div>
-      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
         <button type="button" class="btn btn-primary" style="min-height:36px;font-size:13px;" onclick="saveAskClientPrefs()">Apply on This Device</button>
         <button type="button" class="btn" style="min-height:36px;font-size:13px;" onclick="resetAskClientPrefs()">Reset to Default</button>
+        <span id="ask-ai-save-msg" class="secondary-text" style="font-size:12px;"></span>
       </div>
     </div>
 
@@ -762,13 +764,36 @@ function updateAskOverrideBadge() {
   }
 }
 
+var _askSaveTimer = null;
+function showAskSaveMsg(text) {
+  var el = document.getElementById('ask-ai-save-msg');
+  if (!el) return;
+  el.textContent = text || '';
+  clearTimeout(_askSaveTimer);
+  if (text) {
+    _askSaveTimer = setTimeout(function() { el.textContent = ''; }, 2400);
+  }
+}
+
+function populateAskDatalist(models) {
+  var dl = document.getElementById('ask-models-datalist');
+  if (!dl || !Array.isArray(models)) return;
+  dl.innerHTML = '';
+  models.forEach(function(m) {
+    var id = (m && m.id) ? m.id : (typeof m === 'string' ? m : '');
+    if (!id) return;
+    var o = document.createElement('option');
+    o.value = id;
+    dl.appendChild(o);
+  });
+}
+
 function syncAskSettingsUI(st) {
   var sel = document.getElementById('ask_client_model');
   var ctxSel = document.getElementById('ask_client_ctx');
   var propsEl = document.getElementById('ask-ai-props');
-  var dl = document.getElementById('ask-models-datalist');
   var prefs = getAskClientPrefs();
-  if (sel && st && Array.isArray(st.models)) {
+  if (sel && st && Array.isArray(st.models) && document.activeElement !== sel) {
     var hostDef = (sel.getAttribute('data-default') || st.configured_model || '').trim();
     var currentVal = prefs.model || '';
     sel.innerHTML = '';
@@ -794,18 +819,19 @@ function syncAskSettingsUI(st) {
     }
     sel.value = currentVal;
   }
-  if (dl && st && Array.isArray(st.models)) {
-    dl.innerHTML = '';
-    st.models.forEach(function(m) {
-      var id = (m && m.id) ? m.id : (typeof m === 'string' ? m : '');
-      if (!id) return;
-      var o = document.createElement('option');
-      o.value = id;
-      dl.appendChild(o);
-    });
+  if (st && Array.isArray(st.models)) {
+    populateAskDatalist(st.models);
   }
-  if (ctxSel) {
-    ctxSel.value = prefs.ctx > 0 ? String(prefs.ctx) : '0';
+  if (ctxSel && document.activeElement !== ctxSel) {
+    var wantCtx = prefs.ctx > 0 ? String(prefs.ctx) : '0';
+    var hasCtxOpt = Array.from(ctxSel.options).some(function(o) { return o.value === wantCtx; });
+    if (!hasCtxOpt && prefs.ctx > 0) {
+      var co = document.createElement('option');
+      co.value = wantCtx;
+      co.textContent = prefs.ctx.toLocaleString() + ' (saved)';
+      ctxSel.appendChild(co);
+    }
+    ctxSel.value = wantCtx;
   }
   if (propsEl && st) {
     if (!st.server_online) {
@@ -831,22 +857,33 @@ function saveAskClientPrefs() {
     if (c > 0) localStorage.setItem('ark_ai_ctx', String(c)); else localStorage.removeItem('ark_ai_ctx');
   } catch (e) {}
   updateAskOverrideBadge();
+  showAskSaveMsg('Saved on this device.');
   pollAIStatus();
 }
 
 function resetAskClientPrefs() {
+  var sel = document.getElementById('ask_client_model');
+  var ctxSel = document.getElementById('ask_client_ctx');
   try {
     localStorage.removeItem('ark_ai_model');
     localStorage.removeItem('ark_ai_ctx');
   } catch (e) {}
+  if (sel) sel.value = '';
+  if (ctxSel) ctxSel.value = '0';
   updateAskOverrideBadge();
+  showAskSaveMsg('Reset to host defaults.');
   pollAIStatus();
 }
 
 function askDetectAI() {
   var out = document.getElementById('ask-host-test-res');
+  var curUrl = ((document.getElementById('ask_host_url') || {}).value || '').trim();
   if (out) out.textContent = 'Probing local ports (11434, 1234, 8000, 8081)...';
-  fetch('/api/ai/detect', { method: 'POST' })
+  fetch('/api/ai/detect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'host=' + encodeURIComponent(curUrl)
+  })
     .then(function(r) { return r.json(); })
     .then(function(d) {
       var list = d.servers || [];
@@ -857,6 +894,7 @@ function askDetectAI() {
       var first = list[0];
       var uEl = document.getElementById('ask_host_url');
       if (uEl) uEl.value = first.url;
+      if (Array.isArray(first.models)) populateAskDatalist(first.models);
       var mEl = document.getElementById('ask_host_model');
       if (mEl && !mEl.value && first.models && first.models.length) mEl.value = first.models[0];
       if (out) out.textContent = 'Detected ' + first.name + ' at ' + first.url + ' (' + (first.models || []).length + ' model(s)).';
@@ -880,7 +918,11 @@ function askTestAI() {
         if (out) out.textContent = 'Connection failed: ' + (d.error || 'unreachable');
         return;
       }
+      if (Array.isArray(d.models)) populateAskDatalist(d.models);
+      var mEl = document.getElementById('ask_host_model');
+      if (mEl && !mEl.value && d.models && d.models.length) mEl.value = d.models[0];
       if (out) out.textContent = 'Connected! Found ' + (d.models || []).length + ' model(s): ' + (d.models || []).slice(0, 6).join(', ');
+      pollAIStatus();
     })
     .catch(function(e) { if (out) out.textContent = 'Test error: ' + e; });
 }
@@ -932,10 +974,36 @@ function updateContextGauge(used, max) {
 
 function setAskScope(scope, el) {
   activeAskScope = scope || 'all';
+  try { localStorage.setItem('ark_ai_scope', activeAskScope); } catch (e) {}
   document.querySelectorAll('.ask-scope-pill').forEach(function(b) {
-    b.classList.toggle('btn-primary', b === el);
+    b.classList.toggle('btn-primary', el ? (b === el) : (b.getAttribute('data-scope') === activeAskScope));
   });
 }
+
+(function restoreAskTogglePrefs() {
+  try {
+    var savedScope = (localStorage.getItem('ark_ai_scope') || '').trim();
+    if (savedScope && document.querySelector('.ask-scope-pill[data-scope="' + savedScope + '"]')) {
+      setAskScope(savedScope);
+    }
+    var srcCb = document.getElementById('ask-sources-only');
+    if (srcCb) {
+      var sv = localStorage.getItem('ark_ai_sources_only');
+      if (sv === '1' || sv === '0') srcCb.checked = (sv === '1');
+      srcCb.addEventListener('change', function() {
+        try { localStorage.setItem('ark_ai_sources_only', srcCb.checked ? '1' : '0'); } catch (e) {}
+      });
+    }
+    var protCb = document.getElementById('ask-protocol-mode');
+    if (protCb) {
+      var pv = localStorage.getItem('ark_ai_protocol_mode');
+      if (pv === '1' || pv === '0') protCb.checked = (pv === '1');
+      protCb.addEventListener('change', function() {
+        try { localStorage.setItem('ark_ai_protocol_mode', protCb.checked ? '1' : '0'); } catch (e) {}
+      });
+    }
+  } catch (e) {}
+})();
 
 function toggleTriageBar() {
   var bar = document.getElementById('ask-triage-bar');

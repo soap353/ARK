@@ -520,12 +520,13 @@ func TestStressSevenFeatures(t *testing.T) {
 		t.Fatalf("expected graceful has_dem:false, got %d %s", elRec.Code, elRec.Body.String())
 	}
 
-	// Render checks for /field-guide, /system, /maps (#2, #3, #4, #8, #20) and removed /wiki
+	// Render checks for /field-guide, /system, /maps, /ask (#2, #3, #4, #8, #20) and removed /wiki
 	for _, tc := range []struct {
 		path string
 		want []string
 	}{
 		{"/field-guide", []string{"fg-print-sheet", "fgPrintFlow"}},
+		{"/ask", []string{"ark_ai_model", "ark_ai_ctx", "ark_ai_scope", "ark_ai_sources_only", "ark_ai_protocol_mode", "262144"}},
 		{"/system", []string{"Storage Analyzer", "demo_en_maxi_2026-01.zim"}},
 		{"/maps", []string{"btn-measure", "btn-route", "pin-export-select", "pin-import-file", "map-route-panel", "draggable: true", "Drag to move Start (A)"}},
 	} {
