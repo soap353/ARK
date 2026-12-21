@@ -66,7 +66,6 @@ go build -trimpath -ldflags="-s -w" -o ark ./cmd/ark
 ./ark run -data-dir ./data -port 8080
 ```
 
-> **Note on LAN Encryption:** Ark serves plain HTTP on your local network so phones and laptops never need to install certificates or click through browser warnings. Your Wi-Fi router's WPA2/WPA3 already encrypts traffic over the air.
 
 ---
 
