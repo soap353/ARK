@@ -138,6 +138,23 @@
     font-weight: 700;
     letter-spacing: 0.02em;
   }
+  .triage-options {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin-top: 0.75rem;
+  }
+  .triage-opt-btn {
+    width: 100%;
+    text-align: left;
+    justify-content: flex-start;
+    min-height: 44px;
+    padding: 0.55rem 0.9rem;
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: normal;
+  }
   .triage-arrow { text-align: center; font-size: 19px; color: var(--color-accent); line-height: 1.25; margin: 0.25rem 0; font-weight: 700; }
   #sos-epilepsy-warn {
     display: none;
@@ -282,6 +299,7 @@
           <option value="airway">Unresponsive / Airway &amp; CPR</option>
           <option value="choking">Choking (Adult, Child &amp; Infant)</option>
           <option value="anaphylaxis">Anaphylaxis (Severe Allergic Reaction)</option>
+          <option value="asthma">Asthma Attack (4x4x4 Rule)</option>
           <option value="overdose">Suspected Opioid Overdose (Naloxone)</option>
           <option value="drowning">Near-Drowning / Water Rescue</option>
         </optgroup>
@@ -296,6 +314,7 @@
           <option value="burns">Thermal &amp; Chemical Burns</option>
           <option value="fracture">Fractures, Sprains &amp; Spinal Injury</option>
           <option value="concussion">Head Injury &amp; Concussion</option>
+          <option value="electric">Electric Shock &amp; Downed Power Lines</option>
           <option value="eye">Eye Chemical Burn or Foreign Object</option>
         </optgroup>
         <optgroup label="Environmental &amp; Bites">
@@ -338,6 +357,8 @@
           <option value="foraging">Food &amp; Foraging Safety</option>
           <option value="wildlife">Wildlife Encounters (Bear, Lion, Moose, Snake)</option>
           <option value="ice_water">Cold Water, Ice &amp; River Crossings</option>
+          <option value="avalanche">Avalanche Safety &amp; Burial Rescue</option>
+          <option value="desert">Desert &amp; Extreme Heat Survival</option>
         </optgroup>
         <optgroup label="Severe Weather &amp; Disasters">
           <option value="weather_storm">Tornado, Lightning &amp; Severe Storms</option>
@@ -775,10 +796,24 @@
       source: 'American Red Cross; American Heart Association (AHA)',
       start: 'dr1',
       nodes: {
-        dr1: { action: 'Do NOT enter dangerous water without flotation/training—Reach or Throw a buoyant object first. Once safely out of the water, lay the person flat on a firm surface and call 911.', q: 'Are they breathing normally?', yes: 'dr2', no: 'dr3', danger: true, tut: ['water_rescue'] },
-        dr2: { action: 'Place in the Recovery Position (on their side) in case they vomit water. Remove wet clothes, wrap in dry blankets to prevent hypothermia, and get hospital evaluation—delayed lung injury can appear hours later.', tut: ['recovery'] },
+        dr1: {
+          action: 'Do NOT enter dangerous water without flotation/training—Reach or Throw a buoyant object first. Call 911 right away.',
+          q: 'What are you seeing right now?',
+          options: [
+            { label: 'Still in the water or unsafe to reach', next: 'dr6' },
+            { label: 'Out of water — NOT breathing or only gasping', next: 'dr3' },
+            { label: 'Out of water — unconscious but breathing normally', next: 'dr5' },
+            { label: 'Out of water — awake, coughing, or breathing normally', next: 'dr2' },
+            { label: 'Other / unsure', next: 'dr3' }
+          ],
+          danger: true,
+          tut: ['water_rescue']
+        },
+        dr6: { action: 'Stay on shore or solid footing unless trained for water rescue. Extend a pole/branch or throw a rope, ring, or floating object (Reach or Throw, Don\'t Go). Once safely out on a firm flat surface, check breathing.', q: 'Are they breathing normally?', yes: 'dr2', no: 'dr3', danger: true, tut: ['water_rescue'] },
+        dr5: { action: 'Place in the Recovery Position (on their side) so water or vomit drains out of the mouth. Keep checking breathing every minute, remove wet clothes, wrap in dry layers, and wait for EMS. If breathing stops, start CPR.', q: 'Did breathing stop?', yes: 'dr3', no: 'dr2', danger: true, tut: ['recovery'] },
+        dr2: { action: 'Remove wet clothes and wrap in dry blankets to prevent hypothermia. Even if they seem fine now, get hospital evaluation—delayed lung injury can appear hours later.', tut: ['recovery'] },
         dr3: { action: 'Start full CPR with rescue breaths immediately (30 chest compressions : 2 breaths, 100–120 BPM). Rescue breaths are essential for drowning victims. Do NOT try to push water out of the stomach—if they vomit, roll to side, clear mouth, and resume CPR. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', next: 'dr4', danger: true, tut: ['cpr'] },
-        dr4: { q: 'Did normal breathing return?', yes: 'dr2', no: 'dr3' }
+        dr4: { q: 'Did normal breathing return?', yes: 'dr5', no: 'dr3' }
       }
     },
     stroke: {
@@ -786,10 +821,23 @@
       source: 'American Heart Association / American Stroke Association; Mayo Clinic',
       start: 'st1',
       nodes: {
-        st1: { q: 'Check BE-FAST: sudden Balance loss, Eye vision change, Face droop on one side, Arm drift/weakness, or Slurred/confused Speech?', yes: 'st2', no: 'st4', danger: true, tut: ['befast'] },
+        st1: {
+          q: 'Check BE-FAST — what are you seeing right now?',
+          options: [
+            { label: 'Face droop, arm weakness, or slurred/confused speech', next: 'st2' },
+            { label: 'Sudden vision change or sudden balance loss/dizziness', next: 'st2' },
+            { label: 'Sudden severe "thunderclap" headache', next: 'st5' },
+            { label: 'Stroke signs appeared earlier, then faded away (possible TIA)', next: 'st6' },
+            { label: 'Other / unsure', next: 'st4' }
+          ],
+          danger: true,
+          tut: ['befast']
+        },
         st2: { action: 'Call 911 immediately—do NOT wait to see if symptoms fade and do NOT let the person drive. Write down the EXACT time they were last seen completely normal (clot-busting treatment depends on this timestamp).', next: 'st3', danger: true },
+        st5: { action: 'Possible bleeding stroke emergency—call 911 immediately. Do NOT give aspirin, food, or water, and note the exact time the headache started.', next: 'st3', danger: true },
+        st6: { action: 'Symptoms that clear up can be a TIA ("mini-stroke"), which is a medical emergency because a major stroke may follow. Call 911 or get urgent ER evaluation RIGHT AWAY—do not wait for a routine appointment.', danger: true },
         st3: { action: 'Have them lie down with head and shoulders slightly propped up (or on their side if vomiting/drowsy). Do NOT give aspirin, food, or water (a bleeding stroke worsens with aspirin, and swallowing may be impaired). Monitor breathing until EMS arrives.', danger: true },
-        st4: { action: 'If there is a sudden severe "thunderclap" headache, numbness on one side, or confusion, still call 911 immediately. Otherwise monitor closely and seek prompt medical evaluation.' }
+        st4: { action: 'If there is sudden numbness on one side, confusion, trouble seeing, or severe headache, call 911 immediately. Otherwise monitor closely and seek prompt medical evaluation.' }
       }
     },
     heart: {
@@ -806,14 +854,54 @@
         ha5: { action: 'Have them rest and monitor closely. If pain persists beyond a few minutes, worsens with exertion, or causes dizziness/sweating, call 911.' }
       }
     },
+    asthma: {
+      title: 'Asthma Attack (4x4x4 Rule)',
+      source: 'CDC; American Red Cross; National Asthma Council',
+      start: 'as1',
+      nodes: {
+        as1: {
+          q: 'What are you seeing right now?',
+          options: [
+            { label: 'Wheezing, coughing, tight chest — can speak full sentences', next: 'as2' },
+            { label: 'Can only speak short phrases or broken words', next: 'as3' },
+            { label: 'Blue/gray lips or fingernails, gasping, or unresponsive', next: 'as4' },
+            { label: 'No rescue inhaler available', next: 'as5' },
+            { label: 'Hives, swollen face/throat, or recent sting/food (possible anaphylaxis)', next: 'as6' },
+            { label: 'Other / unsure', next: 'as3' }
+          ],
+          danger: true
+        },
+        as2: { action: 'Sit upright comfortably, stay calm, and follow their personal Asthma Action Plan if available. Otherwise use the 4x4x4 rule: shake rescue inhaler, give 4 separate puffs via a spacer (4 normal breaths per puff; without a spacer, 1 slow deep breath per puff), then wait 4 minutes.', q: 'Did breathing fail to improve after 4 minutes?', yes: 'as3', no: 'as7' },
+        as3: { action: 'Call 911 immediately. Keep them sitting upright (do not lay flat) and give 4 more separate puffs via spacer every 4 minutes while waiting for EMS.', danger: true },
+        as4: { action: 'Life-threatening emergency—call 911 immediately. Give rescue inhaler if they can breathe it in. If unresponsive and not breathing normally, begin CPR (100–120 BPM). (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true, tut: ['cpr'] },
+        as5: { action: 'No rescue inhaler available: sit upright leaning slightly forward, take calm slow breaths, move away from smoke, dust, or cold-air triggers, and call 911 immediately if symptoms are moderate, severe, or getting worse.', danger: true },
+        as7: { action: 'Breathing improved: rest quietly sitting upright, stay away from smoke/dust/cold air triggers, and watch closely for returning symptoms. Call 911 if shortness of breath returns or worsens.' },
+        as6: { action: 'Switch to the Anaphylaxis protocol immediately—call 911 and give epinephrine right away if available.', danger: true, tut: ['epipen'] }
+      }
+    },
     seizure: {
       title: 'Seizure First Aid',
       source: 'CDC; Mayo Clinic',
       start: 'sz1',
       nodes: {
         sz1: { action: 'Start timing the seizure. Clear hard or sharp objects away and place a folded jacket or soft pad under their head. Loosen tight neckwear. Do NOT hold them down and NEVER put anything in their mouth.', next: 'sz2', tut: ['seizure_aid'] },
-        sz2: { action: 'As soon as safe, gently roll them onto their side (Recovery Position) to keep saliva/vomit from blocking the airway.', q: 'Did the seizure last over 5 minutes, repeat back-to-back, cause injury/breathing trouble, or is it their first seizure / pregnancy / diabetes?', yes: 'sz3', no: 'sz4', danger: true, tut: ['recovery'] },
+        sz2: {
+          action: 'As soon as shaking stops and it is safe, gently roll them onto their side (Recovery Position) to keep saliva/vomit from blocking the airway.',
+          q: 'What are you seeing right now?',
+          options: [
+            { label: 'Lasting over 5 minutes or repeating back-to-back', next: 'sz3' },
+            { label: 'Not breathing normally after convulsions end', next: 'sz5' },
+            { label: 'Happened in water or caused head/neck injury', next: 'sz6' },
+            { label: 'First seizure, pregnancy, diabetes, or injured', next: 'sz3' },
+            { label: 'Stopped and breathing normally (known epilepsy, uninjured)', next: 'sz4' },
+            { label: 'Other / unsure', next: 'sz3' }
+          ],
+          danger: true,
+          tut: ['recovery']
+        },
         sz3: { action: 'Call 911 immediately. Keep the airway clear on their side and be ready to start CPR if they stop breathing after convulsions end.', danger: true },
+        sz5: { action: 'Call 911 immediately. Tilt head back, lift chin, and start CPR (100–120 BPM) if not breathing normally. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true, tut: ['airway_open', 'cpr'] },
+        sz6: { action: 'In water: support the head to keep face above water and move safely out once convulsions ease. Call 911 immediately for any water seizure or injury, keep neck still if head/spine was hit, and check breathing right away.', danger: true },
         sz4: { action: 'Stay calmly with them until fully awake and oriented (confusion for 10–20 minutes afterward is common). Do not offer food, water, or pills until fully alert.' }
       }
     },
@@ -872,9 +960,46 @@
       source: 'CDC HEADS UP; American Red Cross; Mayo Clinic',
       start: 'cn1',
       nodes: {
-        cn1: { q: 'Any red flags: loss of consciousness, unequal pupils, repeated vomiting, slurred speech, worsening severe headache, fluid/blood from ears or nose, seizure, or growing drowsiness?', yes: 'cn2', no: 'cn3', danger: true },
+        cn1: {
+          q: 'What are you seeing right now?',
+          options: [
+            { label: 'Loss of consciousness, cannot wake up, or seizure', next: 'cn2' },
+            { label: 'One pupil larger than the other, repeated vomiting, or slurred speech', next: 'cn2' },
+            { label: 'Worsening headache, weakness/numbness, or growing confusion', next: 'cn2' },
+            { label: 'Blood or clear fluid from ears/nose, or severe neck impact', next: 'cn4' },
+            { label: 'Alert — headache, dizzy, nauseous, or light/noise sensitive only', next: 'cn3' },
+            { label: 'Other / unsure', next: 'cn5' }
+          ],
+          danger: true
+        },
         cn2: { action: 'Call 911 immediately. Keep the person still (protect neck/spine), do NOT give aspirin or ibuprofen (bleeding risk), and roll to side only if vomiting while keeping head and torso aligned.', danger: true },
-        cn3: { action: 'Possible mild concussion (headache, dizziness, nausea, confusion, light/noise sensitivity): stop all physical activity immediately. Rest quietly, apply a cloth-wrapped cold pack to bumps, and monitor closely for 24–48 hours—escalate to 911 if any red flag appears. Do not return to sports or heavy work until medically cleared.' }
+        cn4: { action: 'Possible skull fracture or spinal injury—call 911 immediately. Hold head and neck still in the position found; do NOT press hard on skull dents and do NOT plug fluid draining from ears or nose.', danger: true, tut: ['spinal_hold'] },
+        cn3: { action: 'Possible mild concussion: stop all physical activity immediately—never return to sports or heavy work the same day. Rest quietly, apply a cloth-wrapped cold pack to bumps, and monitor closely for 24–48 hours.', next: 'cn5' },
+        cn5: { action: 'When unsure after a head blow, stop activity and have a healthcare provider check them. Watch closely for 24–48 hours and call 911 right away if any danger sign appears (unequal pupils, repeated vomiting, slurred speech, worsening headache, seizures, or drowsiness).' }
+      }
+    },
+    electric: {
+      title: 'Electric Shock & Downed Power Lines',
+      source: 'OSHA; American Red Cross; Mayo Clinic; ESFI',
+      start: 'el1',
+      nodes: {
+        el1: {
+          q: 'What are you seeing right now?',
+          options: [
+            { label: 'Still touching a household appliance or low-voltage power', next: 'el2' },
+            { label: 'Downed outdoor power line or high-voltage wire', next: 'el3' },
+            { label: 'Power line touching a car you are inside', next: 'el4' },
+            { label: 'Clear of power — awake and breathing normally', next: 'el5' },
+            { label: 'Clear of power — unresponsive or NOT breathing normally', next: 'el6' },
+            { label: 'Other / unsure', next: 'el3' }
+          ],
+          danger: true
+        },
+        el2: { action: 'Do NOT touch the person while current is live. Turn off the circuit breaker or unplug first. Only for low-voltage indoor power if you cannot turn it off, push the source away with a DRY non-conducting object (dry wood, cardboard, or plastic).', q: 'Once clear of power, are they breathing normally?', yes: 'el5', no: 'el6', danger: true },
+        el3: { action: 'HIGH VOLTAGE / DOWNED LINE: Stay at least 30–35 feet (9–11 m) away from the line, puddles, fences, or metal it touches. Call 911 and the electric utility. If you are already close, keep both feet touching and SHUFFLE away without lifting your feet from the ground.', danger: true },
+        el4: { action: 'STAY INSIDE the vehicle and call 911. Honk your horn to warn others to stay at least 35 feet away. Only leave if the car catches fire: jump completely clear landing with BOTH feet together (never touch car and ground at the same time), then shuffle away with feet together.', danger: true },
+        el5: { action: 'Call 911 for any high-voltage shock, lightning strike, confusion, chest pain, or burns—internal heart and tissue damage can happen even with small skin marks. Cover burns loosely with sterile gauze or a clean cloth (no fluffy blankets, ice, or ointments) and keep the person warm.', tut: ['burn_cool'] },
+        el6: { action: 'Call 911 immediately and start CPR (100–120 BPM). Use an AED as soon as one is available. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true, tut: ['cpr'] }
       }
     },
     eye: {
@@ -894,10 +1019,22 @@
       source: 'CDC; Wilderness Medical Society; Mayo Clinic',
       start: 'h1',
       nodes: {
-        h1: { q: 'Is the person alert, coherent, and shivering vigorously?', yes: 'h2', no: 'h3' },
+        h1: {
+          q: 'What are you seeing right now?',
+          options: [
+            { label: 'Alert, clear-headed, and shivering strongly', next: 'h2' },
+            { label: 'Wet/cold with mild chill only (no confusion or slurring)', next: 'h6' },
+            { label: 'Confused, slurring speech, stumbling, or drowsy', next: 'h4' },
+            { label: 'Shivering stopped or very weak/pale', next: 'h4' },
+            { label: 'Unresponsive and not clearly breathing', next: 'h5' },
+            { label: 'Other / unsure', next: 'h3' }
+          ]
+        },
+        h6: { action: 'Early cold exposure: get out of wind and rain, change wet clothes for dry layers, sit/lie on insulation off cold ground, and cover head and neck before mild hypothermia develops.' },
         h2: { action: 'Mild hypothermia: get out of wind and rain, replace wet clothing with dry layers, insulate off the cold ground, cover head/neck, and give warm (not scalding) sweet drinks and high-calorie food.' },
         h3: { q: 'Is the person confused, slurring speech, drowsy, stumbling, or has shivering STOPPED?', yes: 'h4', no: 'h2', danger: true },
-        h4: { action: 'Moderate/Severe hypothermia—call 911. Handle VERY GENTLY (rough jostling can trigger fatal heart rhythm arrest). Keep flat/horizontal, insulate off the ground, wrap in a vapor barrier plus dry sleeping bag/blankets, and place warm (not hot) packs ONLY on armpits, chest, neck, and groin. Never rub limbs, never use a hot bath, and never give alcohol. If no breathing/pulse after a full 60-second check, start CPR. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true, tut: ['hypo_wrap', 'cpr'] }
+        h4: { action: 'Moderate/Severe hypothermia—call 911. Handle VERY GENTLY (rough jostling can trigger fatal heart rhythm arrest). Keep flat/horizontal, insulate off the ground, wrap in a vapor barrier plus dry sleeping bag/blankets, and place warm (not hot) packs ONLY on armpits, chest, neck, and groin. Never rub limbs, never use a hot bath, and never give alcohol.', danger: true, tut: ['hypo_wrap'] },
+        h5: { action: 'Call 911 and handle gently. Check breathing and signs of life for a full 60 seconds (cold slows the heart). If no breathing, start CPR (100–120 BPM) while keeping the person insulated. (Disclaimer: Ribs may crack or break during effective CPR—do not stop compressions.)', danger: true, tut: ['hypo_wrap', 'cpr'] }
       }
     },
     frostbite: {
@@ -914,12 +1051,26 @@
     },
     heat: {
       title: 'Heatstroke & Dehydration',
-      source: 'CDC; World Health Organization (WHO); Mayo Clinic',
+      source: 'CDC; National Weather Service (NWS); WHO; Mayo Clinic',
       start: 'ht1',
       nodes: {
-        ht1: { q: 'Is there confusion, slurred speech, fainting, seizure, or very hot skin (body temp ≥ 104°F / 40°C)?', yes: 'ht2', no: 'ht3', danger: true },
-        ht2: { action: 'HEATSTROKE EMERGENCY—call 911 and cool FIRST, fast! Move to shade, remove excess clothing, immerse in cold water if available or continuously douse with cold water + fan aggressively, and pack ice/cold wet cloths on neck, armpits, and groin. Do NOT force fluids into a confused or drowsy person.', danger: true, tut: ['heat_cool'] },
-        ht3: { action: 'Heat exhaustion / dehydration: move to shade/AC, loosen clothing, apply cool wet cloths + fan, and sip Oral Rehydration Solution (WHO ratio: 1 L clean water + 6 level tsp sugar + 1/2 level tsp salt). Escalate to 911 if vomiting prevents drinking or symptoms worsen after 1 hour.', tut: ['heat_cool'] }
+        ht1: {
+          q: 'What are you seeing right now?',
+          options: [
+            { label: 'Confused, slurred speech, fainting, or seizure', next: 'ht2' },
+            { label: 'Hot skin (103°F+ / 39.4°C+), dry OR heavy sweating, fast strong pulse', next: 'ht2' },
+            { label: 'Heavy sweating, pale/clammy skin, dizzy, weak, or headache (clear-headed)', next: 'ht3' },
+            { label: 'Vomiting and unable to keep liquids down', next: 'ht5' },
+            { label: 'Painful muscle cramps only (alert)', next: 'ht4' },
+            { label: 'Other / unsure', next: 'ht6' }
+          ],
+          danger: true
+        },
+        ht2: { action: 'HEATSTROKE EMERGENCY—call 911 and cool FIRST, fast! (Sweating can still occur during exertional heatstroke.) Move to shade, remove excess clothing, immerse in cold water if available or continuously douse with cold water + fan aggressively, and pack ice/cold wet cloths on neck, armpits, and groin. Do NOT force fluids into a confused or drowsy person.', danger: true, tut: ['heat_cool'] },
+        ht3: { action: 'Heat exhaustion / dehydration: move to shade/AC, loosen clothing, apply cool wet cloths + fan, and sip Oral Rehydration Solution (WHO ratio: 1 L clean water + 6 level tsp sugar + 1/2 level tsp salt). Escalate to 911 if vomiting starts, mental state changes, or symptoms worsen after 1 hour.', tut: ['heat_cool'] },
+        ht4: { action: 'Heat cramps: stop physical activity immediately, move to a cool place, sip water or an electrolyte drink, and gently rest/stretch. Seek medical care if cramps last over 1 hour, you have heart problems, or you are on a low-sodium diet.' },
+        ht5: { action: 'Get medical care / call 911 right away—vomiting prevents drinking fluids and can quickly lead to severe dehydration or heatstroke. Move to shade and cool externally with cold wet cloths and fanning.', danger: true, tut: ['heat_cool'] },
+        ht6: { action: 'When unsure in hot weather, move to shade/AC, loosen clothing, and start cooling externally with cool wet cloths and fanning. Call 911 immediately if confusion, slurred speech, or fainting develops.', tut: ['heat_cool'] }
       }
     },
     bites: {
@@ -989,6 +1140,13 @@
     renderFlow();
   };
 
+  window._fgChooseOpt = function(stepIdx, optIdx) {
+    var nd = TREES[activeTreeKey].nodes[path[stepIdx].id];
+    if (!nd || !nd.options || !nd.options[optIdx]) return;
+    var opt = nd.options[optIdx];
+    window._fgChoose(stepIdx, opt.label, opt.next);
+  };
+
   function renderFlow() {
     var box = document.getElementById('triage-flow-canvas');
     if (!box) return;
@@ -1035,7 +1193,14 @@
           html += '</details>';
         });
       }
-      if (nd.q) {
+      if (nd.options && nd.options.length) {
+        html += '<div class="triage-options">';
+        nd.options.forEach(function(opt, oi) {
+          var chosen = step.choice === opt.label ? ' btn-primary' : '';
+          html += '<button type="button" class="btn triage-opt-btn' + chosen + '" onclick="window._fgChooseOpt(' + idx + ',' + oi + ')">' + opt.label + '</button>';
+        });
+        html += '</div>';
+      } else if (nd.q) {
         html += '<div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin-top:0.75rem;">';
         html += '<button type="button" class="btn triage-choice-btn ' + (step.choice === 'YES' ? 'btn-primary' : '') + '" onclick="window._fgChoose(' + idx + ',\'YES\',\'' + nd.yes + '\')">YES</button>';
         html += '<button type="button" class="btn triage-choice-btn ' + (step.choice === 'NO' ? 'btn-primary' : '') + '" onclick="window._fgChoose(' + idx + ',\'NO\',\'' + nd.no + '\')">NO</button>';
@@ -1202,10 +1367,9 @@
       source: 'U.S. Army Survival Manual FM 3-05.70; Civil Air Patrol',
       steps: [
         'Build shapes at least 10 to 20 feet tall in an open clearing. Use colors that stand out against the ground (bright clothes or light logs on dark dirt; dark branches on snow or sand).',
-        'X = Emergency, need help right now.',
-        'V = Need help (not an immediate life-or-death emergency).',
-        'I = Need medical help.',
-        'Arrow = Walking this way. Y / OK = Yes / All clear. N / NO = No / Cannot move.'
+        'V = Require assistance (need help).',
+        'X = Require medical assistance / unable to proceed.',
+        'Y = Yes / affirmative. N = No / negative. Arrow = Proceeding in this direction.'
       ]
     },
     edibility_test: {
@@ -1316,12 +1480,14 @@
     },
     signaling: {
       title: 'Signaling & Ground-to-Air Rescue',
-      source: 'U.S. Army FM 3-05.70; USFS; NPS',
+      source: 'U.S. Army FM 3-05.70; ICAO; USFS; NPS',
       start: 'sg1',
       nodes: {
         sg1: { action: 'The worldwide call for help is THREE of anything (3 whistle blasts, 3 mirror flashes, or 3 fires in a row or triangle). Pause, listen for a reply, then repeat.', q: 'Is it daytime with sun or open sky?', yes: 'sg2', no: 'sg3' },
-        sg2: { action: 'Sweep planes or far ridges with a signal mirror (3 flashes at a time). Lay out 10 to 20 ft bright shapes on open ground (X = urgent emergency, V = need help, I = medical help). Put fresh green leaves or branches on a safe fire to make thick smoke. (Disclaimer: Never leave a signal fire alone or light one in dry wildfire terrain.)', tut: ['signal_mirror', 'ground_air'] },
-        sg3: { action: 'At night or in thick trees: tap SOS Tone above or blow a whistle in 3 sharp blasts (a whistle carries far farther than yelling). Flash SOS (... --- ...) with a flashlight or the SOS Flash button above toward planes or open ridges.' }
+        sg2: { action: 'Sweep planes or far ridges with a signal mirror (3 flashes at a time). Lay out 10 to 20 ft bright shapes on open ground (V = require assistance, X = require medical assistance / unable to proceed). Put fresh green leaves on a safe fire to make thick smoke. (Disclaimer: Never leave a signal fire alone or light one in dry wildfire terrain.)', next: 'sg4', tut: ['signal_mirror', 'ground_air'] },
+        sg3: { action: 'At night or in thick trees: tap SOS Tone above or blow a whistle in 3 sharp blasts (a whistle carries far farther than yelling). Flash SOS (... --- ...) with a flashlight or the SOS Flash button above toward planes or open ridges.', next: 'sg4' },
+        sg4: { q: 'Do you have a phone, mirror, whistle, or bright gear?', yes: 'sg5', no: 'sg5' },
+        sg5: { action: 'Stay in an open, safe spot where aircraft or trail searchers can see you. Keep your phone on Airplane Mode / Low Power Mode if service is weak so you have battery if a bar appears later. Never walk blindly into unfamiliar terrain just to chase a distant sound.' }
       }
     },
     foraging: {
@@ -1364,6 +1530,32 @@
         iw5: { action: 'No ice is 100% safe. Moving water, springs, and warm weather thin ice from below where you cannot see it. Check with local rangers or officials before stepping on frozen lakes or rivers, and never walk on ice alone.' }
       }
     },
+    avalanche: {
+      title: 'Avalanche Safety & Burial Rescue',
+      source: 'USFS National Avalanche Center (NAC); CAIC; Avalanche.org',
+      start: 'av1',
+      nodes: {
+        av1: { q: 'Are YOU caught in a moving avalanche right now?', yes: 'av2', no: 'av3', danger: true },
+        av2: { action: 'Move diagonally toward the side edge of the slide if able and grab trees or rocks. As snow slows, fight to stay on top and cup both hands over your mouth and nose to make an air pocket before the debris sets like concrete.', next: 'av4', danger: true },
+        av4: { action: 'Buried: stay as calm as possible to save oxygen (survival drops sharply after 15 minutes). If your mouth can move, spit slightly—gravity pulls saliva down so you can tell which way is up. Push toward the surface before snow hardens.', danger: true },
+        av3: { q: 'Was someone else just buried by an avalanche?', yes: 'av5', no: 'av6', danger: true },
+        av5: { action: 'Watch where they were last seen and check for a second slide hazard. Call 911/SAR if able, then act immediately—survival is over 90% if uncovered in 15 min: 1) Switch beacons to Search/Receive (457 kHz), 2) Pinpoint with a collapsible probe, 3) Dig fast from downhill using a sturdy metal shovel (V-shaped snow conveyor).', danger: true },
+        av6: { action: 'Check local forecasts (Avalanche.org / NAC / CAIC) before travel. Red flags: recent avalanches, shooting cracks, "whumpfing" collapsing sounds, heavy new snow, or wind-loaded slopes. Always carry beacon, probe, and shovel and cross danger zones one at a time.' }
+      }
+    },
+    desert: {
+      title: 'Desert & Extreme Heat Survival',
+      source: 'National Park Service (NPS); CDC; U.S. Army FM 3-05.70',
+      start: 'ds1',
+      nodes: {
+        ds1: { q: 'Are you stranded with a vehicle in the desert?', yes: 'ds2', no: 'ds3', danger: true },
+        ds2: { action: 'STAY WITH YOUR VEHICLE—wandering off on foot is a leading cause of desert deaths. Pop the hood/trunk to signal rescuers, use shade next to the car (do not sit shut inside a hot car), and signal planes with a mirror or bright cloth.', next: 'ds4', danger: true },
+        ds3: { action: 'On foot: stop and rest in shade during peak heat (10 a.m. to 4 p.m.). Save any needed travel for cool early morning or evening hours.', next: 'ds4' },
+        ds4: { q: 'Do you still have drinking water?', yes: 'ds5', no: 'ds6', danger: true },
+        ds5: { action: 'Plan for at least 1 gallon (3.8 L) of water per person per day in the desert (more during heavy walking). Do NOT ration water in extreme heat: drink steadily so it stays in your body—saving water in the bottle risks fatal heatstroke. Wear loose light-colored clothing and a hat.' },
+        ds6: { action: 'No water left: STOP all travel from 10 a.m. to 4 p.m., stay completely in shade to cut sweat loss, set out large ground-to-air signals (V or X), and watch for confusion, dizziness, or slurred speech (switch to Triage & Trauma Flow Map -> Heatstroke right away).', danger: true, tut: ['ground_air'] }
+      }
+    },
     weather_storm: {
       title: 'Tornado, Lightning & Severe Storms',
       source: 'Ready.gov; FEMA; National Weather Service (NWS)',
@@ -1394,38 +1586,51 @@
       start: 'wq1',
       nodes: {
         wq1: { q: 'Is the ground shaking right now (earthquake)?', yes: 'wq2', no: 'wq3', danger: true },
-        wq2: { action: 'DROP, COVER, AND HOLD ON. Drop to your hands and knees, cover your head and neck (crawl under a sturdy table if one is close), and hold on until the shaking stops. Stay away from glass, windows, and outside walls. Do NOT run outside while shaking. (Disclaimer: Smaller aftershocks often follow; if you are near the coast, move straight to high ground for tsunami safety.)', danger: true },
-        wq3: { action: 'Wildfire nearby: leave RIGHT AWAY when ordered—do not stop to pack things. Keep windows and doors shut, turn off air conditioner, heater, and fan vents so smoke stays out, and wear an N95 mask in heavy smoke. If trapped in a car, park in a clear low-grass area, roll windows up, cover up with a wool blanket or heavy coat, stay low, and call 911.', danger: true }
+        wq2: { action: 'DROP, COVER, AND HOLD ON. Drop to your hands and knees, cover your head and neck (crawl under a sturdy table if one is close), and hold on until the shaking stops. Stay away from glass, windows, and outside walls. Do NOT run outside while shaking.', next: 'wq4', danger: true },
+        wq4: { action: 'After shaking stops: expect smaller aftershocks. Check for gas leaks (smell/hiss), downed power lines, or cracked walls—leave unsafe buildings carefully. If you are near the coast after strong shaking, move straight inland to high ground for tsunami safety.' },
+        wq3: { q: 'Are you trapped inside a vehicle with wildfire closing in?', yes: 'wq6', no: 'wq5', danger: true },
+        wq5: { action: 'Wildfire nearby: leave RIGHT AWAY when ordered—do not stop to pack. Close all windows and doors, turn off AC/heater/fan vents to keep smoke out, and wear an N95 mask in heavy smoke.', danger: true },
+        wq6: { action: 'Trapped in a car: park in a clear low-grass area away from tall trees, roll all windows up, turn off air vents, cover yourself with a wool blanket or heavy coat, stay low below the window line, and call 911.', danger: true }
       }
     },
     vehicle: {
       title: 'Stranded Vehicle (Winter & Heat)',
-      source: 'National Weather Service (NWS); Ready.gov',
+      source: 'National Weather Service (NWS); Ready.gov; NPS',
       start: 'vh1',
       nodes: {
         vh1: { q: 'Is your car stuck in a blizzard or severe winter storm?', yes: 'vh2', no: 'vh3', danger: true },
-        vh2: { action: 'STAY WITH YOUR CAR—do not walk into blowing snow where you cannot see. Clear ALL snow and mud off the EXHAUST PIPE before starting the engine. Run the heater about 10 minutes each hour with one window cracked open slightly. Tie bright cloth to the antenna or door, turn the inside light on at night while the engine runs, and lift the hood once snow stops. (Disclaimer: A blocked exhaust pipe fills the car with deadly, invisible carbon monoxide gas; avoid heavy shoveling that causes sweat and heart strain.)', danger: true },
-        vh3: { action: 'Stuck in extreme heat: stay in the shade next to the car (do not sit shut inside a hot car with no airflow). Sip water steadily, pop the hood up or set a bright sign, and stay put so rescuers can find your car. Only walk if help is clearly in sight.' }
+        vh2: { action: 'STAY WITH YOUR CAR—do not walk into blowing snow where you cannot see. Clear ALL snow and mud off the EXHAUST PIPE before starting the engine. Run the heater about 10 minutes each hour with one window cracked slightly. (Disclaimer: A blocked exhaust pipe fills the car with deadly, invisible carbon monoxide gas; avoid heavy shoveling that causes sweat and heart strain.)', next: 'vh4', danger: true },
+        vh4: { action: 'Make your car visible: tie bright cloth to the antenna or door, turn the inside dome light on at night while the engine runs, and lift the hood once snow stops so plow crews and rescuers spot you.' },
+        vh3: { q: 'Are you broken down in extreme heat or desert?', yes: 'vh5', no: 'vh6', danger: true },
+        vh5: { action: 'STAY WITH YOUR CAR—stay in the shade next to the car (not shut inside a hot cabin). Sip water steadily (do not ration it in extreme heat), pop the hood up or set a bright sign, and only walk if help is clearly in sight.' },
+        vh6: { action: 'Active road breakdown: pull as far onto the right shoulder as safely possible, turn on hazard lights, and set warning triangles if you have them. Stay belted inside the vehicle if traffic is fast and close, and call 911 or roadside help.' }
       }
     },
     griddown: {
       title: 'Power Outage & Generator Safety',
-      source: 'CDC; Ready.gov; FEMA',
+      source: 'CDC; CPSC; Ready.gov; FEMA',
       start: 'gd1',
       nodes: {
         gd1: { q: 'Are you using a portable gas generator?', yes: 'gd2', no: 'gd3', danger: true },
-        gd2: { action: 'Keep portable generators OUTDOORS at least 20 feet (6 m) from ALL doors, windows, and vents—NEVER inside a garage, basement, or porch even with doors open. Use a heavy-duty outdoor extension cord and make sure battery-backed carbon monoxide alarms work on every floor. (Disclaimer: Carbon monoxide gas has no smell, cannot be seen, and kills in minutes. Never plug a generator straight into a wall outlet without a proper generator switch installed by an electrician.)', danger: true },
-        gd3: { action: 'Keep fridge and freezer doors shut. A fridge keeps food safe for about 4 hours, a half-full freezer for about 24 hours, and a full freezer for about 48 hours. After 4 hours without power, throw away meat, dairy, eggs, and leftovers from the fridge. When in doubt, throw it out—never taste food to check if it is safe.' }
+        gd2: { action: 'Keep portable generators OUTDOORS at least 20 feet (6 m) from ALL doors, windows, and vents—NEVER inside a garage, basement, or porch even with doors open. Use a heavy-duty outdoor extension cord and working battery-backed carbon monoxide alarms on every floor. (Disclaimer: Carbon monoxide gas has no smell, cannot be seen, and kills in minutes. Never plug a generator straight into a wall outlet without a transfer switch.)', next: 'gd4', danger: true },
+        gd4: { action: 'Watch for CO poisoning (headache, dizziness, weakness, nausea, confusion). If anyone feels sick, move everyone to fresh outdoor air RIGHT AWAY and call 911.', danger: true },
+        gd3: { action: 'Keep fridge and freezer doors shut. A fridge keeps food safe for about 4 hours, a half-full freezer for about 24 hours, and a full freezer for about 48 hours. Throw away meat, dairy, eggs, and leftovers after 4 hours in a warm fridge—when in doubt, throw it out.', next: 'gd5' },
+        gd5: { action: 'Heating/cooling safely: in winter, wear dry layers and close off unused rooms—NEVER use a gas oven, charcoal grill, or camp stove indoors for heat. In summer, stay on the lowest shaded floor and drink water steadily.', next: 'gd6' },
+        gd6: { action: 'Switch phones to Low Power Mode / Airplane Mode between check-ins, use flashlights instead of candles when possible, and check on neighbors who rely on powered medical equipment.' }
       }
     },
     hygiene_knots: {
       title: 'Backcountry Hygiene & Essential Knots',
-      source: 'Leave No Trace Center for Outdoor Ethics; NPS; U.S. Army FM 3-05.70',
+      source: 'Leave No Trace Center for Outdoor Ethics; CDC; NPS; U.S. Army FM 3-05.70',
       start: 'hk1',
       nodes: {
         hk1: { q: 'Do you need rules for bathroom waste and camp cleaning?', yes: 'hk2', no: 'hk3' },
-        hk2: { action: 'Dig a waste hole (cathole) 6 to 8 inches deep (4 to 6 in in dry desert soil), at least 200 feet (70 big steps) from water, trails, camps, and dry creek beds. Cover it completely with dirt. Carry out wet wipes and pads in a trash bag—even biodegradable ones. Wash or sanitize hands at least 200 ft away from water.', tut: ['cathole'] },
-        hk3: { action: 'Learn the 4 basic knots: Bowline (loop that will not slip), Clove Hitch (fast tie to a post), Taut-Line Hitch (adjustable tent rope), and Square Knot (ties two same-size ropes for light jobs).', tut: ['knots'] }
+        hk2: { action: 'Dig a waste hole (cathole) 6 to 8 inches deep (4 to 6 in in dry desert soil), at least 200 feet (70 big steps) from water, trails, camps, and dry creek beds. Cover it completely with dirt. Carry out wet wipes and pads in a trash bag—even biodegradable ones.', next: 'hk4', tut: ['cathole'] },
+        hk4: { action: 'Camp cleaning & hands: wash or sanitize hands after every bathroom stop and before touching food. For dishes, carry water at least 200 ft from streams/lakes, strain food scraps into your trash bag, and scatter gray water widely.' },
+        hk3: { action: 'Learn the 4 basic knots: Bowline (loop that will not slip), Clove Hitch (fast tie to a post), Taut-Line Hitch (adjustable tent rope), and Square Knot (ties two same-size ropes for light jobs).', next: 'hk5', tut: ['knots'] },
+        hk5: { q: 'Will this knot hold a person\'s weight or a heavy rescue load?', yes: 'hk6', no: 'hk7' },
+        hk6: { action: 'Never trust a Square Knot with a person\'s weight or heavy load—it can slip and come undone under tension. Use a Bowline for a strong non-slip loop, and get trained climbing/rescue knots for life-safety loads.', tut: ['knots'] },
+        hk7: { action: 'For everyday camp jobs: use a Bowline for a fixed loop, a Clove Hitch to tie fast to a post or tree, a Taut-Line Hitch for an adjustable tent line, or a Square Knot only for light bundles with two same-size cords.', tut: ['knots'] }
       }
     }
   };
@@ -1550,6 +1755,11 @@
       if (nd.yes && !numMap[nd.yes]) queue.push(nd.yes);
       if (nd.no && !numMap[nd.no]) queue.push(nd.no);
       if (nd.next && !numMap[nd.next]) queue.push(nd.next);
+      if (nd.options && nd.options.length) {
+        nd.options.forEach(function(o) {
+          if (o.next && !numMap[o.next]) queue.push(o.next);
+        });
+      }
     }
 
     var tutOrder = [];
@@ -1580,7 +1790,11 @@
       if (nd.danger) out += '<span class="fg-p-urg">[URGENT]</span> ';
       if (action) out += escPrint(action);
       if (refs.length) out += ' <span class="fg-p-ref">(See ' + refs.join(', ') + ')</span>';
-      if (nd.q) {
+      if (nd.options && nd.options.length) {
+        var oParts = nd.options.filter(function(o) { return o.next && numMap[o.next]; })
+          .map(function(o) { return escPrint(o.label) + ' &rarr; ' + numMap[o.next]; });
+        out += '<div class="fg-p-q">' + escPrint(nd.q || 'What are you seeing right now?') + (oParts.length ? ' <span class="fg-p-branch">' + oParts.join(' | ') + '</span>' : '') + '</div>';
+      } else if (nd.q) {
         var bParts = [];
         if (nd.yes && numMap[nd.yes]) bParts.push('YES &rarr; ' + numMap[nd.yes]);
         if (nd.no && numMap[nd.no]) bParts.push('NO &rarr; ' + numMap[nd.no]);
