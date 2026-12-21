@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -120,7 +121,9 @@ func (s *Server) listLANShareBaseURLs() []string {
 }
 
 func sanitizeLANDropFilename(raw string) string {
-	base := filepath.Base(strings.TrimSpace(raw))
+	// Normalize Windows backslashes so Linux/macOS strip directory segments identically.
+	normalized := strings.ReplaceAll(strings.TrimSpace(raw), `\`, `/`)
+	base := path.Base(normalized)
 	if base == "" || base == "." || base == ".." {
 		return "upload.bin"
 	}
