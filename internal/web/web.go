@@ -362,7 +362,6 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 	pages := []string{
 		"home.html",
 		"library.html",
-		"kiwix.html",
 		"get_content.html",
 		"field_guide.html",
 		"ask.html",
@@ -553,7 +552,6 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	// Pages
 	mux.HandleFunc("/", s.handleHome)
 	mux.HandleFunc("/library", s.handleLibrary)
-	mux.HandleFunc("/kiwix", s.handleKiwixCatalogPage)
 	mux.HandleFunc("/get-content", s.handleGetContent)
 	mux.HandleFunc("/field-guide", s.handleFieldGuidePage)
 	mux.HandleFunc("/sites/", s.localOnly(s.handleSiteEditorPage))

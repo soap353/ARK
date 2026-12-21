@@ -1087,7 +1087,7 @@ func (s *Server) renderLocalZIMIndex(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	var itemsHTML strings.Builder
 	if len(stems) == 0 {
-		itemsHTML.WriteString(`<p>No local ZIM archives found yet. <a href="/get-content">Download content packs</a> or <a href="/kiwix">browse the Kiwix Catalog</a>.</p>`)
+		itemsHTML.WriteString(`<p>No local ZIM archives found yet. <a href="/get-content">Download content packs or ZIM archives</a>.</p>`)
 	} else {
 		itemsHTML.WriteString(`<ul style="list-style:none;padding:0;display:grid;gap:12px;">`)
 		for _, stem := range stems {

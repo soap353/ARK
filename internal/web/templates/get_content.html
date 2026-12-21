@@ -225,13 +225,12 @@
 </section>
 
 <!-- 5. Direct Kiwix Library Browser & Downloader -->
-<section class="card" aria-label="Kiwix Library Direct Download">
+<section id="kiwix-direct" class="card" aria-label="Kiwix Library Direct Download">
   <div class="card-header" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0.85rem;">
     <div>
       <h2 style="margin: 0;">Kiwix Library Direct Access</h2>
     </div>
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-      <a href="/kiwix" class="btn btn-primary" style="min-height: 36px; padding: 0.25rem 0.8rem; font-size: 14px;">Full Kiwix Catalog Browser &rarr;</a>
       <a href="/read/zim/" class="btn" style="min-height: 36px; padding: 0.25rem 0.8rem; font-size: 14px;">Local ZIM Reader &rarr;</a>
       <a href="https://library.kiwix.org/" target="_blank" rel="noopener" class="btn" style="min-height: 36px; padding: 0.25rem 0.8rem; font-size: 14px;">library.kiwix.org &#8599;</a>
     </div>
@@ -378,6 +377,9 @@ function searchKiwixCatalog() {
         var metaBadge = '<span class="secondary-text" style="font-size:13px;">' + metaParts.join(' &middot; ') + '</span>';
         var btnLabel = item.installed ? 'Downloaded' : 'Download ZIM';
         var btnClass = item.installed ? 'btn' : 'btn btn-primary';
+        var btnAttrs = item.installed
+          ? ' disabled data-installed="1" title="Already downloaded"'
+          : (!window.ARK_IS_LOCAL ? ' disabled title="Downloads are only available on the host computer"' : '');
         var installedTag = item.installed ? ' <span class="status-dot-label is-running" style="margin-left:0.35rem;">Installed</span>' : '';
         return '<tr>' +
           '<td><strong>' + escapeHTML(item.title) + '</strong>' + installedTag + '<div class="secondary-text" style="font-size:13px; margin-top:2px;">' + escapeHTML(item.summary) + '</div></td>' +
@@ -388,7 +390,7 @@ function searchKiwixCatalog() {
             '<input type="hidden" name="type" value="kiwix_zim">' +
             '<input type="hidden" name="target" value="' + escapeHTML(item.download_url) + '">' +
             '<input type="hidden" name="size_bytes" value="' + (item.size_bytes || 0) + '">' +
-            '<button type="submit" class="' + btnClass + '"' + (!window.ARK_IS_LOCAL ? ' disabled title="Downloads are only available on the host computer"' : '') + ' style="min-height:34px; padding:0.2rem 0.75rem; font-size:13px; white-space:nowrap;">' + btnLabel + '</button>' +
+            '<button type="submit" class="' + btnClass + '"' + btnAttrs + ' style="min-height:34px; padding:0.2rem 0.75rem; font-size:13px; white-space:nowrap;">' + btnLabel + '</button>' +
           '</form></td>' +
         '</tr>';
       }).join('');

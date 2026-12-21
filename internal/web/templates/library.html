@@ -5,7 +5,7 @@
   {{ end }}
   {{ if not .OfflineMode }}
   <button type="button" class="btn" onclick="checkZimUpdates()">Check ZIM Updates</button>
-  <a href="/kiwix" class="btn">Browse Kiwix Catalog</a>
+  <a href="/get-content#kiwix-direct" class="btn">Get Content</a>
   <a href="/get-content" class="btn btn-primary">+ Get Content</a>
   {{ end }}
 </div>
@@ -70,7 +70,7 @@
       {{ if not .OfflineMode }}
       <p class="secondary-text" style="margin-bottom: 1.5rem;">Browse the Kiwix Catalog or download curated Ark packs to populate your offline archive.</p>
       <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
-        <a href="/kiwix" class="btn btn-primary">Browse Kiwix Catalog &rarr;</a>
+        <a href="/get-content#kiwix-direct" class="btn btn-primary">Browse Get Content &rarr;</a>
         <a href="/get-content" class="btn">Curated Ark Packs &rarr;</a>
       </div>
       {{ else }}

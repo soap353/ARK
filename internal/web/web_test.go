@@ -73,7 +73,7 @@ func TestNewServerAndRoutes(t *testing.T) {
 		{"/healthz", http.StatusOK, `"status":"ok"`},
 		{"/", http.StatusOK, "ConvertX"},
 		{"/library", http.StatusOK, "Check ZIM Updates"},
-		{"/kiwix", http.StatusOK, "Search Kiwix Catalog"},
+		{"/kiwix", http.StatusNotFound, `id="nf-canvas"`},
 		{"/get-content", http.StatusOK, "Download Prepper Starter Pack"},
 		{"/field-guide", http.StatusOK, "Search Remedy"},
 		{"/apps", http.StatusNotFound, `id="nf-canvas"`},
@@ -3616,14 +3616,13 @@ func TestDownloadedListDeleteMapsAndCatalogCleanup(t *testing.T) {
 		return w.Body.String()
 	}
 
-	// 1. /get-content & /kiwix top action buttons removed
+	// 1. /get-content top action buttons removed & Kiwix direct-access buttons disable when installed
 	gcBody := getPage("/get-content")
-	if strings.Contains(gcBody, "Open Local ZIM Reader") {
-		t.Errorf("expected Open Local ZIM Reader button removed from /get-content")
+	if strings.Contains(gcBody, "Open Local ZIM Reader") || strings.Contains(gcBody, `href="/kiwix"`) {
+		t.Errorf("expected Open Local ZIM Reader and /kiwix buttons removed from /get-content")
 	}
-	kxBody := getPage("/kiwix")
-	if strings.Contains(kxBody, "Installed Library") || strings.Contains(kxBody, "Open Local ZIM Reader") {
-		t.Errorf("expected Installed Library / Open Local ZIM Reader buttons removed from /kiwix")
+	if !strings.Contains(gcBody, `disabled data-installed="1"`) {
+		t.Errorf("expected Kiwix Library Direct Access downloaded buttons to be disabled")
 	}
 
 	// 2. /maps download cards omit street-level labels and country/region pills

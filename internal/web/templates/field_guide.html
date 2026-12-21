@@ -395,15 +395,6 @@
       </select>
     </div>
     <div>
-      <label for="fg-cond" class="form-label">Condition Filter</label>
-      <select id="fg-cond" name="condition" class="form-control">
-        <option value="">All Conditions</option>
-        {{ range .GuideConditions }}
-        <option value="{{ .Slug }}" {{ if eq $.SelectedCondition .Slug }}selected{{ end }}>{{ .Label }} ({{ .Category }})</option>
-        {{ end }}
-      </select>
-    </div>
-    <div>
       <button type="submit" class="btn btn-primary" style="width: 100%;">Filter Reference</button>
     </div>
   </form>

@@ -424,13 +424,13 @@ func TestStressOfflineModeAndMergedStandaloneButtons(t *testing.T) {
 		}
 	}
 
-	// Online by default: /get-content and /kiwix visible in sidebar
+	// Online by default: /get-content visible in sidebar, /kiwix tab removed
 	rOn := httptest.NewRequest(http.MethodGet, "/", nil)
 	rOn.RemoteAddr = "127.0.0.1:54321"
 	wOn := httptest.NewRecorder()
 	mux.ServeHTTP(wOn, rOn)
-	if !strings.Contains(wOn.Body.String(), `href="/get-content"`) || !strings.Contains(wOn.Body.String(), `href="/kiwix"`) {
-		t.Fatalf("expected /get-content and /kiwix links in online mode")
+	if !strings.Contains(wOn.Body.String(), `href="/get-content"`) || strings.Contains(wOn.Body.String(), `href="/kiwix"`) {
+		t.Fatalf("expected /get-content link and no /kiwix tab in online mode")
 	}
 
 	// Flip to offline mode via netOnline=false

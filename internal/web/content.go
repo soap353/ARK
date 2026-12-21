@@ -132,18 +132,8 @@ type MapPinView struct {
 }
 
 // ---------------------------------------------------------------------------
-// Dedicated Kiwix Library Catalog Page (/kiwix) & Library Disk Manager (/library)
+// Library Disk Manager (/library)
 // ---------------------------------------------------------------------------
-
-func (s *Server) handleKiwixCatalogPage(w http.ResponseWriter, r *http.Request) {
-	data := PageData{
-		Title:        "Kiwix Library",
-		ActiveNav:    "kiwix",
-		CustomOPDS:   s.fetchSettings()["custom_opds_url"],
-		InitialQuery: strings.TrimSpace(r.URL.Query().Get("q")),
-	}
-	s.render(w, r, "kiwix.html", data)
-}
 
 func (s *Server) handleAPILibraryDelete(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {

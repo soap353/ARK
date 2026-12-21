@@ -380,7 +380,7 @@ func parseBlockedFeatures(csv string) map[string]bool {
 
 func featureKeyForPath(p string) string {
 	switch {
-	case p == "/library" || strings.HasPrefix(p, "/read/") || strings.HasPrefix(p, "/media/") || strings.HasPrefix(p, "/api/zim/") || p == "/kiwix" || p == "/get-content" || p == "/opds" || strings.HasPrefix(p, "/opds/") || strings.HasPrefix(p, "/api/library/") || strings.HasPrefix(p, "/api/kiwix/"):
+	case p == "/library" || strings.HasPrefix(p, "/read/") || strings.HasPrefix(p, "/media/") || strings.HasPrefix(p, "/api/zim/") || p == "/get-content" || p == "/opds" || strings.HasPrefix(p, "/opds/") || strings.HasPrefix(p, "/api/library/") || strings.HasPrefix(p, "/api/kiwix/"):
 		return "library"
 	case p == "/maps" || strings.HasPrefix(p, "/maps/tiles/") || strings.HasPrefix(p, "/maps/files/") || strings.HasPrefix(p, "/tiles/") || strings.HasPrefix(p, "/api/maps/"):
 		return "maps"
