@@ -242,16 +242,39 @@ func TestStressOPDSAndStandaloneAndPresets(t *testing.T) {
 		}
 	}
 
-	for _, p := range []string{"/standalone/offline.html", "/standalone/tools.html", "/standalone/field-guide.html", "/standalone/lora.html", "/standalone/network.html", "/standalone/library.html"} {
-		req := httptest.NewRequest(http.MethodGet, p, nil)
+	// Verify every standalone page renders cleanly with required offline helpers and current features.
+	for _, tc := range []struct {
+		path string
+		want []string
+		ban  []string
+	}{
+		{"/standalone/offline.html", []string{"Calculators, Celestial", "Remedy, Triage &amp; Survival", "Network Scanner", "LoRa Radio", "Offline ZIM"}, nil},
+		{"/standalone/tools.html?inline=1", []string{"ARK_STANDALONE", "arkEscapeHTML", "tab-sci", "sci-keypad", "arkMathEval", "gcZoomFit", "gcExportPNG", "sciToggleDMS"}, nil},
+		{"/standalone/field-guide.html?inline=1", []string{"ARK_STANDALONE", "arkEscapeHTML", "fg-remedy-panel", "fg-triage-panel", "fg-survival-panel", "fg-print-sheet", "dataset.conds"}, []string{"getElementById('fg-cond')"}},
+		{"/standalone/lora.html?inline=1", []string{"ARK_STANDALONE", "arkEscapeHTML", "ArkMesh", "stConnectUSB", "stConnectBLE"}, nil},
+		{"/standalone/network.html?inline=1", []string{"ARK_STANDALONE", "arkEscapeHTML"}, nil},
+		{"/standalone/library.html?inline=1", []string{"ARK_STANDALONE", "arkEscapeHTML", "st-file", "st-frame"}, []string{"<strong>' + entry.title + '</strong>"}},
+		{"/standalone/sw.js", []string{"ark-offline-v3", "/standalone/tools.html?inline=1", "/standalone/field-guide.html?inline=1", "/standalone/network.html?inline=1"}, nil},
+		{"/standalone/manifest.json", []string{`"start_url": "/standalone/offline.html"`}, nil},
+	} {
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
 		req.RemoteAddr = "127.0.0.1:12345"
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
-			t.Errorf("standalone %s returned %d", p, rec.Code)
+			t.Errorf("standalone %s returned %d", tc.path, rec.Code)
+			continue
 		}
-		if p == "/standalone/library.html" && strings.Contains(rec.Body.String(), "<strong>' + entry.title + '</strong>") {
-			t.Errorf("standalone library.html still interpolates unescaped entry.title")
+		b := rec.Body.String()
+		for _, w := range tc.want {
+			if !strings.Contains(b, w) {
+				t.Errorf("standalone %s missing %q", tc.path, w)
+			}
+		}
+		for _, bn := range tc.ban {
+			if strings.Contains(b, bn) {
+				t.Errorf("standalone %s still contains obsolete %q", tc.path, bn)
+			}
 		}
 	}
 

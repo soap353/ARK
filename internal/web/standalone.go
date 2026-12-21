@@ -66,7 +66,7 @@ func (s *Server) handleStandaloneDownload(w http.ResponseWriter, r *http.Request
 		bodyHTML = buf.String()
 
 	case "field-guide.html":
-		title = "Ark Remedy & Triage Flow Map (Standalone)"
+		title = "Ark Remedy, Triage & Survival Flow Map (Standalone)"
 		filename = "ark-remedy-triage.html"
 		guide, _ := fieldguide.LoadGuide()
 		if guide == nil {
@@ -82,25 +82,75 @@ func (s *Server) handleStandaloneDownload(w http.ResponseWriter, r *http.Request
 			})
 		}
 		bodyHTML = buf.String()
-		// Add pure client-side search filter so the search box works without a server.
+		// Pure client-side filtering for search, Remedy Type, and condition pills without a server.
 		extraScripts = `<script>
 (function(){
   var form = document.querySelector('#fg-remedy-panel form');
   var qIn = document.getElementById('fg-q');
-  var condSel = document.getElementById('fg-cond');
+  var kindSel = document.getElementById('fg-kind');
+  var activeCond = '';
+  var remedyCards = Array.prototype.slice.call(document.querySelectorAll('#fg-remedy-panel article.card'));
+  remedyCards.forEach(function(card){
+    var tags = [];
+    card.querySelectorAll('a[href*="condition="]').forEach(function(a){
+      try {
+        var u = new URL(a.getAttribute('href'), 'http://local');
+        var c = (u.searchParams.get('condition') || '').trim().toLowerCase();
+        if (c) tags.push(c);
+      } catch (e) {}
+    });
+    card.dataset.conds = ',' + tags.join(',') + ',';
+    card.dataset.search = (card.textContent || '').toLowerCase();
+  });
+  function updatePillStyles(){
+    document.querySelectorAll('#fg-remedy-panel section a[href^="/field-guide"]').forEach(function(a){
+      var href = a.getAttribute('href') || '';
+      var isReset = href === '/field-guide';
+      if (isReset) {
+        a.classList.toggle('badge-accent', !activeCond);
+        return;
+      }
+      try {
+        var u = new URL(href, 'http://local');
+        var c = (u.searchParams.get('condition') || '').trim().toLowerCase();
+        a.classList.toggle('badge-accent', !!activeCond && c === activeCond);
+      } catch (e) {}
+    });
+  }
   function filterLocal(ev){
     if(ev) ev.preventDefault();
     var q = (qIn && qIn.value || '').trim().toLowerCase();
-    var c = (condSel && condSel.value || '').trim().toLowerCase();
-    document.querySelectorAll('#fg-remedy-panel article.card').forEach(function(card){
-      var txt = card.textContent.toLowerCase();
-      var ok = (!q || txt.indexOf(q) !== -1) && (!c || txt.indexOf(c) !== -1);
-      card.style.display = ok ? 'flex' : 'none';
+    var k = (kindSel && kindSel.value || 'all').trim().toLowerCase();
+    remedyCards.forEach(function(card){
+      var txt = card.dataset.search || '';
+      var conds = card.dataset.conds || '';
+      var okQ = !q || txt.indexOf(q) !== -1;
+      var okK = (k === 'all' || !k) || txt.indexOf(k) !== -1;
+      var okC = !activeCond || conds.indexOf(',' + activeCond + ',') !== -1;
+      card.style.display = (okQ && okK && okC) ? 'flex' : 'none';
     });
+    updatePillStyles();
   }
   if(form) form.addEventListener('submit', filterLocal);
   if(qIn) qIn.addEventListener('input', filterLocal);
-  if(condSel) condSel.addEventListener('change', filterLocal);
+  if(kindSel) kindSel.addEventListener('change', filterLocal);
+  document.querySelectorAll('#fg-remedy-panel a[href^="/field-guide"]').forEach(function(a){
+    a.addEventListener('click', function(ev){
+      ev.preventDefault();
+      var href = a.getAttribute('href') || '';
+      if (href === '/field-guide') {
+        activeCond = '';
+        if (qIn) qIn.value = '';
+        if (kindSel) kindSel.value = 'all';
+      } else {
+        try {
+          var u = new URL(href, 'http://local');
+          activeCond = (u.searchParams.get('condition') || '').trim().toLowerCase();
+        } catch (e) { activeCond = ''; }
+      }
+      filterLocal();
+    });
+  });
 })();
 </script>`
 
@@ -145,6 +195,11 @@ window.arkEscapeHTML = function(s){ return String(s==null?'':s).replace(/[&<>"']
 	if inlineMode {
 		backLink = `<a href="/standalone/offline.html" class="btn" style="min-height:30px;padding:0.15rem 0.65rem;font-size:12.5px;">&larr; All Offline Apps</a>`
 	}
+	sharedHead := `<script>window.ARK_STANDALONE = true;
+if (!window.arkEscapeHTML) {
+  window.arkEscapeHTML = function(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); };
+}
+</script>` + extraHead
 	_, _ = fmt.Fprintf(w, `<!DOCTYPE html>
 <html lang="en" data-theme="%s">
 <head>
@@ -172,7 +227,7 @@ body{margin:0;padding:1.25rem;background:var(--color-bg);color:var(--color-text)
 </div>
 %s
 </body>
-</html>`, template.HTMLEscapeString(theme), template.HTMLEscapeString(title), string(cssBytes), extraHead, backLink, template.HTMLEscapeString(title), bodyHTML, extraScripts)
+</html>`, template.HTMLEscapeString(theme), template.HTMLEscapeString(title), string(cssBytes), sharedHead, backLink, template.HTMLEscapeString(title), bodyHTML, extraScripts)
 }
 
 const standaloneManifestJSON = `{
@@ -188,7 +243,7 @@ const standaloneManifestJSON = `{
   ]
 }`
 
-const standaloneSWJS = `const CACHE_NAME = 'ark-offline-v2';
+const standaloneSWJS = `const CACHE_NAME = 'ark-offline-v3';
 const ASSETS = [
   '/standalone/offline.html',
   '/standalone/manifest.json',
@@ -262,15 +317,15 @@ body{margin:0;padding:1.25rem;background:var(--color-bg);color:var(--color-text)
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0.85rem;">
     <div class="card" style="margin:0;">
       <h3 style="margin:0 0 0.25rem;">Calculators, Celestial &amp; Morse</h3>
-      <p class="secondary-text" style="font-size:13px;margin:0 0 0.75rem;">Graphing, dosage, solar/battery, RF antenna, coordinates, units, star tracker, and Morse/NATO trainer.</p>
+      <p class="secondary-text" style="font-size:13px;margin:0 0 0.75rem;">Graphing, scientific, dosage, solar/battery, RF antenna, coordinates, units, star tracker, and Morse/NATO trainer.</p>
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
         <a href="/standalone/tools.html?inline=1" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;">Open Offline</a>
         <a href="/standalone/tools.html" download="ark-calculators.html" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;">&#8595; .html</a>
       </div>
     </div>
     <div class="card" style="margin:0;">
-      <h3 style="margin:0 0 0.25rem;">Remedy &amp; Triage Flow Map</h3>
-      <p class="secondary-text" style="font-size:13px;margin:0 0 0.75rem;">Searchable home/natural remedies plus interactive MARCH bleeding, CPR, hypothermia, heatstroke, and burn flow maps.</p>
+      <h3 style="margin:0 0 0.25rem;">Remedy, Triage &amp; Survival Flow Map</h3>
+      <p class="secondary-text" style="font-size:13px;margin:0 0 0.75rem;">Searchable home/natural remedies plus interactive Triage, Trauma, and Survival flow maps with printable quick-sheets.</p>
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
         <a href="/standalone/field-guide.html?inline=1" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;">Open Offline</a>
         <a href="/standalone/field-guide.html" download="ark-remedy-triage.html" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;">&#8595; .html</a>
