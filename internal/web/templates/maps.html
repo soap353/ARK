@@ -129,22 +129,78 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
-    width: 34px;
-    padding: 0.6rem 0.25rem;
+    gap: 0.2rem;
+    width: 26px;
+    padding: 0.42rem 0.15rem;
     background: color-mix(in srgb, var(--color-surface) 92%, transparent);
     color: var(--color-text-primary);
     border: 1px solid var(--color-border);
     border-right: none;
-    border-radius: 8px 0 0 8px;
+    border-radius: 7px 0 0 7px;
     cursor: pointer;
     box-shadow: -2px 2px 10px rgba(0, 0, 0, 0.14);
     transition: background-color 0.2s ease;
-    font-size: 11.5px;
+    font-size: 10.5px;
     font-weight: 700;
   }
   .pins-drawer-tab:hover {
     background: var(--color-surface);
+  }
+  .pin-filter-drawer {
+    position: absolute;
+    top: 0;
+    right: 54px;
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+  .pin-filter-body {
+    pointer-events: auto;
+    display: none;
+    width: min(252px, calc(100vw - 88px));
+    background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+    border: 1px solid var(--color-border);
+    border-top: none;
+    border-radius: 0 0 8px 8px;
+    padding: 0.55rem 0.65rem;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .pin-filter-drawer.open .pin-filter-body {
+    display: flex;
+  }
+  .pin-filter-tab {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    height: 24px;
+    padding: 0 0.55rem;
+    background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border);
+    border-top: none;
+    border-radius: 0 0 7px 7px;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+  }
+  .pin-filter-tab:hover {
+    background: var(--color-surface);
+  }
+  .pin-filter-tab.has-filters {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
+  .pin-filter-drawer.open .pin-filter-tab {
+    border-top: 1px solid var(--color-border);
+    margin-top: -1px;
   }
   .pins-drawer-tab-label {
     writing-mode: vertical-rl;
@@ -423,18 +479,33 @@
       </div>
       {{ end }}
 
+      <div id="pin-filter-drawer" class="pin-filter-drawer" aria-label="Filter Map Pins">
+        <div id="pin-filter-body" class="pin-filter-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
+            <span id="pin-filter-summary" class="secondary-text tabular" style="font-size:11.5px;font-weight:600;">{{ len .MapPins }} pins</span>
+            <button type="button" id="pin-filter-clear" class="btn" style="min-height:22px;padding:0.05rem 0.45rem;font-size:11px;" disabled>Clear</button>
+          </div>
+          <input type="search" id="pin-filter-name" class="form-control" style="min-height:30px;padding:0.2rem 0.5rem;font-size:12.5px;" placeholder="Name..." aria-label="Filter pins by name">
+          <div id="pin-filter-colors" class="pin-swatch-row" role="group" aria-label="Filter by color"></div>
+          <div id="pin-filter-icons" class="pin-icon-row" role="group" aria-label="Filter by icon"></div>
+        </div>
+        <button type="button" id="pin-filter-tab" class="pin-filter-tab" onclick="togglePinFilterDrawer()" aria-expanded="false" aria-controls="pin-filter-body">
+          <span id="pin-filter-tab-label" class="tabular">Filter</span>
+          <span id="pin-filter-arrow" aria-hidden="true">&#9662;</span>
+        </button>
+      </div>
+
       <!-- Compact Right-Edge Saved Pins Drawer (expands leftward) -->
       <aside id="pins-drawer" class="pins-drawer" aria-label="Saved Map Pins">
-        <button type="button" id="pins-drawer-tab" class="pins-drawer-tab" onclick="togglePinsDrawer()" aria-expanded="false" title="Expand Saved Pins">
+        <button type="button" id="pins-drawer-tab" class="pins-drawer-tab" onclick="togglePinsDrawer()" aria-expanded="false" aria-controls="pins-drawer-body" title="Saved Pins">
           <span id="pins-drawer-arrow" aria-hidden="true">&#8249;</span>
-          <span class="pins-drawer-tab-label">Pins (<span id="pins-tab-count">{{ len .MapPins }}</span>)</span>
+          <span class="pins-drawer-tab-label">Pins (<span id="pins-tab-count" class="tabular">{{ len .MapPins }}</span>)</span>
         </button>
-        <div class="pins-drawer-body">
+        <div id="pins-drawer-body" class="pins-drawer-body">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.5rem;">
-            <strong style="font-size:15px;">Saved Pins (<span id="pins-count">{{ len .MapPins }}</span>)</strong>
+            <strong style="font-size:15px;">Saved Pins (<span id="pins-count" class="tabular">{{ len .MapPins }}</span>)</strong>
             <button type="button" class="btn" style="min-height:26px;padding:0.1rem 0.5rem;font-size:12px;" onclick="togglePinsDrawer(false)" aria-label="Collapse Saved Pins">&rsaquo;</button>
           </div>
-          <input type="search" id="pin-filter-input" class="form-control" style="min-height: 32px; padding: 0.25rem 0.55rem; font-size: 12.5px; margin-bottom: 0.45rem;" placeholder="Filter pins...">
           <div style="display:flex;gap:0.35rem;margin-bottom:0.5rem;">
             <select id="pin-export-select" class="form-control" style="flex:1;min-height:28px;padding:0.1rem 0.4rem;font-size:12px;" onchange="if(this.value){exportPins(this.value);this.value='';}">
               <option value="">Export...</option>
@@ -1001,12 +1072,64 @@
     }
   };
 
+  var pinFilterState = { name: '', colors: [], icons: [] };
+
+  function activePinFilterCount() {
+    return (pinFilterState.name.trim() ? 1 : 0) + pinFilterState.colors.length + pinFilterState.icons.length;
+  }
+
+  function pinMatchesFilter(pin) {
+    var q = pinFilterState.name.trim().toLowerCase();
+    if (q && String(pin.title || '').toLowerCase().indexOf(q) === -1) return false;
+    if (pinFilterState.colors.length > 0 && pinFilterState.colors.indexOf(pinColorFor(pin).toUpperCase()) === -1) return false;
+    if (pinFilterState.icons.length > 0 && pinFilterState.icons.indexOf(pinIconKeyFor(pin)) === -1) return false;
+    return true;
+  }
+
+  function getFilteredPins() {
+    return PINS.filter(pinMatchesFilter);
+  }
+
+  function renderPinFilterControls(visibleCount) {
+    var activeCount = activePinFilterCount();
+    var shown = (typeof visibleCount === 'number') ? visibleCount : getFilteredPins().length;
+    var tab = document.getElementById('pin-filter-tab');
+    var tabLbl = document.getElementById('pin-filter-tab-label');
+    var summary = document.getElementById('pin-filter-summary');
+    var clearBtn = document.getElementById('pin-filter-clear');
+    var colorsEl = document.getElementById('pin-filter-colors');
+    var iconsEl = document.getElementById('pin-filter-icons');
+
+    if (tab) tab.classList.toggle('has-filters', activeCount > 0);
+    if (tabLbl) tabLbl.textContent = activeCount > 0 ? ('Filter (' + activeCount + ')') : 'Filter';
+    if (summary) summary.textContent = activeCount > 0 ? (shown + ' / ' + PINS.length + ' shown') : (PINS.length + (PINS.length === 1 ? ' pin' : ' pins'));
+    if (clearBtn) clearBtn.disabled = activeCount === 0;
+
+    if (colorsEl) {
+      colorsEl.innerHTML = PIN_COLORS.map(function(col) {
+        var on = pinFilterState.colors.indexOf(col.toUpperCase()) !== -1;
+        return '<button type="button" class="pin-swatch' + (on ? ' active' : '') + '" style="background:' + col + ';" data-color="' + col + '" aria-label="Color ' + col + '" aria-pressed="' + (on ? 'true' : 'false') + '"></button>';
+      }).join('');
+    }
+    if (iconsEl) {
+      iconsEl.innerHTML = PIN_ICON_KEYS.map(function(k) {
+        var on = pinFilterState.icons.indexOf(k) !== -1;
+        return '<button type="button" class="pin-icon-btn' + (on ? ' active' : '') + '" data-icon="' + k + '" title="' + k + '" aria-label="Icon ' + k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + pinIconSVG(k, 14) + '</button>';
+      }).join('');
+    }
+  }
+
+  function applyPinFilters() {
+    renderMapMarkers();
+    renderPinsList();
+  }
+
   function renderMapMarkers() {
     markerInstances.forEach(function(m) { m.remove(); });
     markerInstances = [];
     if (!map || !window.maplibregl) return;
 
-    PINS.forEach(function(pin) {
+    getFilteredPins().forEach(function(pin) {
       if (isNaN(pin.lat) || isNaN(pin.lng)) return;
       var el = document.createElement('div');
       el.className = 'ark-map-marker';
@@ -1133,37 +1256,51 @@
       .catch(function() {});
   }
 
+  window.togglePinFilterDrawer = function(force) {
+    var d = document.getElementById('pin-filter-drawer');
+    var tab = document.getElementById('pin-filter-tab');
+    var arr = document.getElementById('pin-filter-arrow');
+    if (!d) return;
+    var open = (typeof force === 'boolean') ? force : !d.classList.contains('open');
+    if (open) window.togglePinsDrawer(false);
+    d.classList.toggle('open', open);
+    if (tab) tab.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (arr) arr.innerHTML = open ? '&#9652;' : '&#9662;';
+  };
+
   window.togglePinsDrawer = function(force) {
     var d = document.getElementById('pins-drawer');
     var tab = document.getElementById('pins-drawer-tab');
     var arr = document.getElementById('pins-drawer-arrow');
     if (!d) return;
     var open = (typeof force === 'boolean') ? force : !d.classList.contains('open');
+    if (open) window.togglePinFilterDrawer(false);
     d.classList.toggle('open', open);
     if (tab) tab.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (arr) arr.innerHTML = open ? '&#8250;' : '&#8249;';
   };
   document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') window.togglePinsDrawer(false);
+    if (e.key === 'Escape') {
+      window.togglePinsDrawer(false);
+      window.togglePinFilterDrawer(false);
+    }
   });
 
   function renderPinsList() {
     var listEl = document.getElementById('pins-list-container');
     var countEl = document.getElementById('pins-count');
     var tabCountEl = document.getElementById('pins-tab-count');
-    var filterVal = (document.getElementById('pin-filter-input').value || '').toLowerCase().trim();
-    if (countEl) countEl.textContent = String(PINS.length);
-    if (tabCountEl) tabCountEl.textContent = String(PINS.length);
+    var visible = getFilteredPins();
+    var filtered = activePinFilterCount() > 0;
+    var countText = filtered ? (visible.length + '/' + PINS.length) : String(PINS.length);
+    if (countEl) countEl.textContent = countText;
+    if (tabCountEl) tabCountEl.textContent = countText;
+    renderPinFilterControls(visible.length);
     if (!listEl) return;
-
-    var visible = PINS.filter(function(p) {
-      if (!filterVal) return true;
-      return (p.title + ' ' + p.category + ' ' + p.note).toLowerCase().indexOf(filterVal) !== -1;
-    });
 
     if (visible.length === 0) {
       listEl.innerHTML = '<p class="secondary-text" style="font-size:13px;margin:0.25rem 0;">' +
-        (PINS.length === 0 ? 'No saved pins yet. Click "+ Drop Pin" on the map to add one.' : 'No pins match that filter.') +
+        (PINS.length === 0 ? 'No saved pins yet.' : 'No pins match the active filters.') +
         '</p>';
       return;
     }
@@ -1420,9 +1557,48 @@
     });
   }
 
-  var pinFilter = document.getElementById('pin-filter-input');
-  if (pinFilter) {
-    pinFilter.addEventListener('input', renderPinsList);
+  var pinFilterName = document.getElementById('pin-filter-name');
+  if (pinFilterName) {
+    pinFilterName.addEventListener('input', function() {
+      pinFilterState.name = this.value || '';
+      applyPinFilters();
+    });
+  }
+  var pinFilterColors = document.getElementById('pin-filter-colors');
+  if (pinFilterColors) {
+    pinFilterColors.addEventListener('click', function(e) {
+      var btn = e.target.closest('.pin-swatch');
+      if (!btn) return;
+      var col = (btn.getAttribute('data-color') || '').toUpperCase();
+      if (!col) return;
+      var i = pinFilterState.colors.indexOf(col);
+      if (i === -1) pinFilterState.colors.push(col);
+      else pinFilterState.colors.splice(i, 1);
+      applyPinFilters();
+    });
+  }
+  var pinFilterIcons = document.getElementById('pin-filter-icons');
+  if (pinFilterIcons) {
+    pinFilterIcons.addEventListener('click', function(e) {
+      var btn = e.target.closest('.pin-icon-btn');
+      if (!btn) return;
+      var ic = btn.getAttribute('data-icon') || '';
+      if (!ic) return;
+      var i = pinFilterState.icons.indexOf(ic);
+      if (i === -1) pinFilterState.icons.push(ic);
+      else pinFilterState.icons.splice(i, 1);
+      applyPinFilters();
+    });
+  }
+  var pinFilterClear = document.getElementById('pin-filter-clear');
+  if (pinFilterClear) {
+    pinFilterClear.addEventListener('click', function() {
+      pinFilterState.name = '';
+      pinFilterState.colors = [];
+      pinFilterState.icons = [];
+      if (pinFilterName) pinFilterName.value = '';
+      applyPinFilters();
+    });
   }
 
   var activeRegionFilter = 'all';
