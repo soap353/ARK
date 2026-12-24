@@ -1308,11 +1308,11 @@
 
       if (primaryPhase.angleDeg === 0 && absLatDeg < 1.5) {
         const kind = absLatDeg < 0.9 ? 'Total/Annular Solar Eclipse' : 'Partial Solar Eclipse';
-        events.push({ shortLabel: 'Solar Eclipse', fullLabel: kind + ' (' + peakTime + ')', isEclipse: true });
+        events.push({ shortLabel: 'Solar Eclipse', fullLabel: kind + ' (' + peakTime + ')', isEclipse: true, exactUtcMs: primaryPhase.exactUtcMs });
       } else if (primaryPhase.angleDeg === 180) {
         if (absLatDeg < 1.0) {
           const kind = absLatDeg < 0.45 ? 'Total Lunar Eclipse' : (absLatDeg < 0.9 ? 'Partial Lunar Eclipse' : 'Penumbral Lunar Eclipse');
-          events.push({ shortLabel: 'Lunar Eclipse', fullLabel: kind + ' (' + peakTime + ')', isEclipse: true });
+          events.push({ shortLabel: 'Lunar Eclipse', fullLabel: kind + ' (' + peakTime + ')', isEclipse: true, exactUtcMs: primaryPhase.exactUtcMs });
         }
         if (moonAtPeak.distanceEarthRadii < SUPERMOON_MAX_EARTH_RADII) {
           const distKm = Math.round(moonAtPeak.distanceEarthRadii * EARTH_RADIUS_KM).toLocaleString();
@@ -1335,6 +1335,60 @@
       if (priorPhase && priorPhase.angleDeg === 180) return true;
     }
     return false;
+  }
+
+  // Compact offline continent outlines ([lng, lat] pairs) for the 360x180 equirectangular eclipse terminator map.
+  const MINI_WORLD_LAND = [
+    [[-168,66],[-140,70],[-120,69],[-95,68],[-80,62],[-65,59],[-55,52],[-66,44],[-75,35],[-81,25],[-83,30],[-97,26],[-96,19],[-87,21],[-83,10],[-78,8],[-92,15],[-106,20],[-117,32],[-124,42],[-125,49],[-138,59],[-152,60],[-165,60]],
+    [[-52,60],[-42,60],[-20,70],[-22,81],[-45,83],[-68,76],[-55,68]],
+    [[-80,9],[-62,10],[-50,1],[-35,-6],[-38,-14],[-41,-22],[-53,-34],[-65,-42],[-68,-55],[-74,-52],[-73,-40],[-71,-18],[-81,-5]],
+    [[-10,36],[-9,43],[-2,43],[2,51],[8,54],[12,58],[5,62],[18,70],[30,70],[42,67],[60,68],[60,52],[46,45],[36,46],[28,41],[22,37],[14,41],[5,43],[-4,36]],
+    [[-17,15],[-13,28],[-6,36],[10,37],[25,32],[33,31],[43,12],[51,11],[41,-2],[40,-15],[33,-26],[20,-35],[15,-26],[12,-15],[9,4],[-8,5]],
+    [[42,67],[68,73],[105,76],[140,73],[175,66],[162,56],[142,54],[135,43],[128,35],[121,31],[120,23],[108,20],[109,12],[103,1],[100,13],[90,22],[80,8],[72,21],[62,25],[50,30],[40,28],[35,36],[46,45],[60,52]],
+    [[114,-22],[122,-18],[131,-12],[142,-11],[153,-26],[150,-37],[138,-35],[128,-32],[115,-34]],
+    [[-180,-74],[-120,-74],[-62,-64],[-40,-76],[0,-70],[60,-68],[120,-67],[168,-72],[180,-74],[180,-90],[-180,-90]]
+  ];
+
+  function buildEclipseTerminatorSVG(exactUtcMs, pins) {
+    const jd = utcMsToJulianDate(exactUtcMs);
+    const sun = computeSunPosition(jd - SCHLYTER_EPOCH_JD);
+    const gmstDeg = computeGreenwichSiderealDeg(jd);
+    const subSolarLngDeg = wrapDegreesSigned(sun.rightAscensionDeg - gmstDeg);
+    const subSolarLatDeg = sun.declinationDeg;
+
+    // Guard near equinoxes (dec ~ 0) so tan(dec) never divides by zero.
+    const safeDecDeg = Math.abs(subSolarLatDeg) < 0.15 ? (subSolarLatDeg >= 0 ? 0.15 : -0.15) : subSolarLatDeg;
+    const tanDec = Math.tan(safeDecDeg * DEG_TO_RAD);
+
+    const curvePoints = [];
+    for (let lng = -180; lng <= 180; lng += 5) {
+      const hourAngleRad = (lng - subSolarLngDeg) * DEG_TO_RAD;
+      const termLatDeg = Math.atan(-Math.cos(hourAngleRad) / tanDec) * RAD_TO_DEG;
+      curvePoints.push((lng + 180).toFixed(1) + ',' + (90 - termLatDeg).toFixed(1));
+    }
+    const nightPoleY = subSolarLatDeg >= 0 ? 180 : 0;
+    const nightPolygon = curvePoints.join(' ') + ' 360,' + nightPoleY + ' 0,' + nightPoleY;
+
+    const landPaths = MINI_WORLD_LAND.map(function(poly) {
+      return '<polygon points="' + poly.map(function(pt) {
+        return (pt[0] + 180) + ',' + (90 - pt[1]);
+      }).join(' ') + '"/>';
+    }).join('');
+
+    const pinDots = (pins || []).filter(function(pin) {
+      return pin && !isNaN(pin.lat) && !isNaN(pin.lng);
+    }).map(function(pin) {
+      const cx = (Number(pin.lng) + 180).toFixed(1);
+      const cy = (90 - Number(pin.lat)).toFixed(1);
+      return '<circle cx="' + cx + '" cy="' + cy + '" r="4.2" fill="#F97316" stroke="#18181B" stroke-width="1.2"><title>' + escapeHTML(pin.title || 'Pin') + '</title></circle>';
+    }).join('');
+
+    return '<svg viewBox="0 0 360 180" width="120" height="60" role="img" aria-label="Day and night terminator on world map at eclipse peak" style="display:block;flex-shrink:0;border:1px solid var(--color-border);border-radius:4px;background:color-mix(in srgb, var(--color-accent) 10%, var(--color-bg));">' +
+      '<g fill="color-mix(in srgb, var(--color-text-primary) 26%, var(--color-bg))">' + landPaths + '</g>' +
+      '<polygon points="' + nightPolygon + '" fill="#0F172A" fill-opacity="0.46"/>' +
+      '<polyline points="' + curvePoints.join(' ') + '" fill="none" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.6"/>' +
+      pinDots +
+      '</svg>';
   }
 
   function buildMoonPhaseSVG(phaseAngleDeg, sizePx, latitudeDeg) {
@@ -1609,8 +1663,18 @@
     const evEl = document.getElementById('cal-sel-events');
     if (evEl) {
       if (selEvents.length > 0) {
-        evEl.style.display = 'block';
-        evEl.innerHTML = selEvents.map(function(ev) { return escapeHTML(ev.fullLabel); }).join('<br>');
+        evEl.style.display = 'flex';
+        evEl.style.flexDirection = 'column';
+        evEl.style.gap = '0.45rem';
+        evEl.innerHTML = selEvents.map(function(ev) {
+          if (ev.isEclipse && ev.exactUtcMs) {
+            return '<div style="display:flex;align-items:center;justify-content:space-between;gap:0.6rem;">' +
+              '<span>' + escapeHTML(ev.fullLabel) + '</span>' +
+              buildEclipseTerminatorSVG(ev.exactUtcMs, savedMapPins) +
+              '</div>';
+          }
+          return '<div>' + escapeHTML(ev.fullLabel) + '</div>';
+        }).join('');
       } else {
         evEl.style.display = 'none';
         evEl.innerHTML = '';
