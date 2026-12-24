@@ -122,7 +122,7 @@ func (s *Server) collectGlobalSearchCandidates(ctx context.Context, rawQuery str
 		{Category: "Calculator", Title: "Coordinates & Bearing", Subtitle: "Decimal degrees, DMS, UTM & great-circle bearing", Extra: "gps lat lng latitude longitude utm compass azimuth distance bearing navigation", URL: "/tools?calc=coords", Bonus: 12},
 		{Category: "Calculator", Title: "Unit Converter", Subtitle: "Temperature, weight, volume, distance, speed & pressure", Extra: "convert fahrenheit celsius miles kilometers pounds grams liters gallons psi bar", URL: "/tools?calc=units", Bonus: 12},
 		{Category: "Calculator", Title: "Celestial & Star Tracker", Subtitle: "Live sky dome, Sun, Moon phase, planets & compass", Extra: "sky stars constellations moon sun planets astronomy ephemeris night compass", URL: "/tools?calc=celestial", Bonus: 12},
-		{Category: "App", Title: "Calendar & Sky Almanac", Subtitle: "Offline calendar, moon phases, solar tilt & sky date/time recovery", Extra: "calendar date time sunrise sunset moon phase solar panel tilt shadow gnomon star clock recover", URL: "/calendar", Bonus: 12},
+		{Category: "App", Title: "Calendar & Sky Almanac", Subtitle: "Offline calendar, moon phases, solar tilt & sun/moon date/time recovery", Extra: "calendar date time sunrise sunset moon phase solar panel tilt shadow gnomon recover", URL: "/calendar", Bonus: 12},
 	} {
 		out = append(out, c)
 	}

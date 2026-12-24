@@ -35,9 +35,14 @@ func TestCalendarAppAndAPIs(t *testing.T) {
 		t.Fatalf("GET /calendar returned %d: %s", wCal.Code, wCal.Body.String())
 	}
 	body := wCal.Body.String()
-	for _, want := range []string{"cal-days-grid", "cal-sun-kv", "cal-moon-svg", "Recover Date", "rec-dipper-dial"} {
+	for _, want := range []string{"cal-days-grid", "cal-sun-kv", "cal-moon-svg", "Recover Date", "rec-moon-pos"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET /calendar missing %q", want)
+		}
+	}
+	for _, banned := range []string{"Big Dipper", "Jupiter", "Saturn", "constellation"} {
+		if strings.Contains(strings.ToLower(body), strings.ToLower(banned)) {
+			t.Errorf("GET /calendar should not reference %q (Sun and Moon only)", banned)
 		}
 	}
 

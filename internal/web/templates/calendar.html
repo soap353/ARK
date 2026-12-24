@@ -277,8 +277,6 @@
   .cal-note-del:hover {
     color: var(--color-error, #B91C1C);
   }
-
-  /* Sky Recovery View */
   .rec-wrap {
     display: none;
     flex-direction: column;
@@ -368,19 +366,11 @@
     border-radius: 6px;
     font-size: 13px;
   }
-  .rec-dipper-wrap {
+  .rec-arc-row {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem;
+    gap: 0.35rem;
     margin-bottom: 0.65rem;
-  }
-  .rec-dial {
-    width: 148px;
-    height: 148px;
-    cursor: pointer;
-    flex-shrink: 0;
-    user-select: none;
   }
   .rec-apply-bar {
     display: flex;
@@ -416,10 +406,10 @@
 
     <div class="cal-top-actions">
       <div role="tablist" aria-label="Calendar mode" style="display:inline-flex;gap:0.3rem;">
-        <button type="button" id="cal-tab-calendar" role="tab" aria-selected="true" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" onclick="setCalTab('calendar')">Calendar</button>
-        <button type="button" id="cal-tab-recover" role="tab" aria-selected="false" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" onclick="setCalTab('recover')">Recover Date &amp; Time</button>
+        <button type="button" id="cal-tab-calendar" role="tab" aria-selected="true" class="btn btn-primary" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" onclick="setCalendarTab('calendar')">Calendar</button>
+        <button type="button" id="cal-tab-recover" role="tab" aria-selected="false" class="btn" style="min-height:34px;padding:0.2rem 0.75rem;font-size:13px;" onclick="setCalendarTab('recover')">Recover Date &amp; Time</button>
       </div>
-      <button type="button" id="cal-loc-toggle" class="btn tabular" style="min-height:34px;padding:0.2rem 0.65rem;font-size:12.5px;" aria-expanded="false" aria-controls="cal-loc-panel" onclick="toggleLocPanel()">Location &#9662;</button>
+      <button type="button" id="cal-loc-toggle" class="btn tabular" style="min-height:34px;padding:0.2rem 0.65rem;font-size:12.5px;" aria-expanded="false" aria-controls="cal-loc-panel" onclick="toggleLocationPanel()">Location &#9662;</button>
     </div>
   </header>
 
@@ -445,7 +435,7 @@
     </div>
   </section>
 
-  <!-- View 1: Minimal Calendar + Sky Almanac + Notes -->
+  <!-- View 1: Month Calendar, Sun/Moon Almanac, and Day Notes -->
   <section id="cal-view-calendar" class="cal-main" aria-label="Month Calendar">
     <div>
       <div class="cal-grid-hdr">
@@ -504,12 +494,12 @@
     </aside>
   </section>
 
-  <!-- View 2: Sky-Based Date & Time Recovery -->
-  <section id="cal-view-recover" class="rec-wrap" aria-label="Recover Date and Time from the Sky">
-    <!-- Step 1: Day of Year -->
+  <!-- View 2: Sun & Moon Date/Time Recovery -->
+  <section id="cal-view-recover" class="rec-wrap" aria-label="Recover Date and Time from Sun and Moon">
+    <!-- Step 1: Day of Year (Sun) -->
     <div class="rec-section">
       <div class="rec-section-hdr">
-        <h2>1. Day of Year</h2>
+        <h2>1. Day of Year (Sun)</h2>
         <div class="rec-seg" role="group" aria-label="Day recovery method">
           <button type="button" class="btn btn-primary" data-day-method="shadow" style="min-height:30px;padding:0.12rem 0.6rem;font-size:12.5px;">Noon Shadow</button>
           <button type="button" class="btn" data-day-method="bearing" style="min-height:30px;padding:0.12rem 0.6rem;font-size:12.5px;">Sunrise / Sunset Bearing</button>
@@ -520,7 +510,7 @@
       <div id="rec-day-shadow" class="rec-inputs">
         <div class="cal-field">
           <label for="rec-sh-h">Vertical stick height</label>
-          <input type="number" id="rec-sh-h" class="form-control tabular" step="any" min="0.01" value="100" placeholder="e.g. 100">
+          <input type="number" id="rec-sh-h" class="form-control tabular" step="any" min="0.01" value="100">
         </div>
         <div class="cal-field">
           <label for="rec-sh-l">Shortest noon shadow (same unit)</label>
@@ -577,10 +567,10 @@
       <div id="rec-day-out" class="rec-result tabular">Enter an observation above to estimate Month &amp; Day.</div>
     </div>
 
-    <!-- Step 2: Year -->
+    <!-- Step 2: Year (Moon Phase) -->
     <div class="rec-section">
       <div class="rec-section-hdr">
-        <h2>2. Exact Year (Moon + Planets)</h2>
+        <h2>2. Year (Moon Phase)</h2>
         <div style="display:flex;gap:0.4rem;align-items:center;">
           <span class="secondary-text" style="font-size:12px;">Search years:</span>
           <input type="number" id="rec-yr-min" class="form-control tabular" style="width:74px;min-height:28px;padding:0.1rem 0.35rem;font-size:12.5px;" value="2020" min="1900" max="2150" aria-label="Start year">
@@ -598,27 +588,19 @@
           <label for="rec-yr-day">Day</label>
           <input type="number" id="rec-yr-day" class="form-control tabular" min="1" max="31" value="1">
         </div>
-        <div class="cal-field" style="min-width:185px;">
-          <label for="rec-yr-jup">Jupiter constellation (optional)</label>
-          <select id="rec-yr-jup" class="form-control"></select>
-        </div>
-        <div class="cal-field" style="min-width:185px;">
-          <label for="rec-yr-sat">Saturn constellation (optional)</label>
-          <select id="rec-yr-sat" class="form-control"></select>
-        </div>
       </div>
 
       <div id="rec-moon-picker" class="rec-moon-picker" role="group" aria-label="Observed moon phase"></div>
       <div id="rec-yr-out" class="rec-year-list tabular"></div>
     </div>
 
-    <!-- Step 3: Time of Day -->
+    <!-- Step 3: Time of Day (Sun or Moon) -->
     <div class="rec-section">
       <div class="rec-section-hdr">
-        <h2>3. Time of Day</h2>
+        <h2>3. Time of Day (Sun or Moon)</h2>
         <div class="rec-seg" role="group" aria-label="Time recovery method">
           <button type="button" class="btn btn-primary" data-time-method="sun" style="min-height:30px;padding:0.12rem 0.6rem;font-size:12.5px;">Sun Shadow (Day)</button>
-          <button type="button" class="btn" data-time-method="dipper" style="min-height:30px;padding:0.12rem 0.6rem;font-size:12.5px;">Big Dipper (Night)</button>
+          <button type="button" class="btn" data-time-method="moon" style="min-height:30px;padding:0.12rem 0.6rem;font-size:12.5px;">Moon Position (Night)</button>
         </div>
       </div>
 
@@ -640,23 +622,20 @@
         </div>
       </div>
 
-      <div id="rec-time-dipper" style="display:none;">
-        <div class="rec-dipper-wrap">
-          <svg id="rec-dipper-dial" class="rec-dial" viewBox="0 0 160 160" role="img" aria-label="Polaris and Big Dipper pointer direction"></svg>
-          <div style="display:flex;flex-direction:column;gap:0.45rem;flex:1;min-width:200px;">
-            <div class="cal-field">
-              <label for="rec-dip-clock">Pointer line around Polaris (12 = straight up, 9 = left, 6 = down, 3 = right)</label>
-              <input type="range" id="rec-dip-clock" min="0" max="12" step="0.25" value="12">
-            </div>
-            <div id="rec-dip-readout" class="secondary-text tabular" style="font-size:12.5px;">12:00 position (Northern Hemisphere)</div>
+      <div id="rec-time-moon" style="display:none;">
+        <div id="rec-moon-pos" class="rec-arc-row" role="group" aria-label="Moon position along its sky arc"></div>
+        <div class="rec-inputs">
+          <div class="cal-field" style="min-width:195px;">
+            <label for="rec-moon-az">Or exact Moon bearing (&deg;, optional)</label>
+            <input type="number" id="rec-moon-az" class="form-control tabular" step="1" min="0" max="360" placeholder="0=N, 90=E, 180=S, 270=W">
           </div>
         </div>
       </div>
 
-      <div id="rec-time-out" class="rec-result tabular">Enter a shadow length or Big Dipper position to estimate local time.</div>
+      <div id="rec-time-out" class="rec-result tabular">Enter a sun shadow or pick where the Moon is in the sky.</div>
     </div>
 
-    <!-- Step 4: Reinstate -->
+    <!-- Step 4: Reinstate Date & Time -->
     <div class="rec-apply-bar">
       <div class="cal-field" style="min-width:145px;">
         <label for="rec-apply-date">Date (YYYY-MM-DD)</label>
@@ -678,7 +657,7 @@
       <summary style="cursor:pointer;font-weight:600;color:var(--color-text-secondary);user-select:none;">OS clock command (optional)</summary>
       <div style="display:flex;gap:0.45rem;align-items:center;margin-top:0.45rem;flex-wrap:wrap;">
         <code id="rec-os-cmd" style="flex:1;padding:0.45rem 0.6rem;border:1px solid var(--color-border);border-radius:5px;font-size:12px;word-break:break-all;">--</code>
-        <button type="button" class="btn" style="min-height:30px;padding:0.12rem 0.6rem;font-size:12px;" onclick="copyOSCmd()">Copy</button>
+        <button type="button" class="btn" style="min-height:30px;padding:0.12rem 0.6rem;font-size:12px;" onclick="copyOSCommand()">Copy</button>
       </div>
     </details>
   </section>
@@ -686,994 +665,219 @@
 
 <script>
 (function() {
-  var RAD = Math.PI / 180;
-  var DEG = 180 / Math.PI;
-  var OBLIQ = 23.4393 * RAD;
-  var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-  var WEEKDAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  // ---------------- Constants & Registries ----------------
+  const DEG_TO_RAD = Math.PI / 180;
+  const RAD_TO_DEG = 180 / Math.PI;
+  const EARTH_OBLIQUITY_RAD = 23.4393 * DEG_TO_RAD;
+  const UNIX_EPOCH_JD = 2440587.5;
+  const J2000_JD = 2451545.0;
+  const SCHLYTER_EPOCH_JD = 2451543.5; // 1999 Dec 31.0 UT
+  const MS_PER_DAY = 86400000;
+  const MINUTES_PER_DAY = 1440;
+  const SYNODIC_MONTH_DAYS = 29.53058867;
+  const MOON_HOUR_ANGLE_DEG_PER_HOUR = 14.492052; // 360 deg / 24.8412 h lunar day
+  const SUNRISE_ZENITH_DEG = 90.833; // includes 0.67 deg refraction + 0.16 deg solar radius
+  const CIVIL_TWILIGHT_ZENITH_DEG = 96.0;
+  const NAUTICAL_TWILIGHT_ZENITH_DEG = 102.0;
+  const MOON_HORIZON_ALT_DEG = 0.125; // net refraction minus horizontal parallax
+  const MAX_SOLAR_DECLINATION_DEG = 23.6;
+  const MAX_MOON_PHASE_MATCH_ERROR_DEG = 28; // ~2.3 days around observed phase
+  const MIN_YEAR = 1900;
+  const MAX_YEAR = 2150;
+  const REFERENCE_NON_LEAP_YEAR = 2025;
 
-  var CLOCK = {{ .CalendarClockJSON }} || { offset_sec: 0, server_unix_ms: Date.now(), source: '', host_os: 'linux' };
-  var LOC = {{ .CalendarLocJSON }} || { lat: 39.8283, lng: -98.5795, tz_offset_min: -new Date().getTimezoneOffset(), label: 'Default', has_saved: false };
-  var NOTES = {{ .CalendarNotesJSON }} || {};
-  var MAP_PINS = {{ .MapPinsJSON }} || [];
-  var IS_LOCAL = {{ if .IsLocal }}true{{ else }}false{{ end }};
-  var esc = window.arkEscapeHTML || function(s) {
-    return String(s || '').replace(/[&<>"']/g, function(c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  };
-
-  // Fallback to last Maps viewport or client localStorage location if server has no saved location
-  var clientBootMS = Date.now();
-  var serverDeltaMS = (CLOCK.server_unix_ms || clientBootMS) - clientBootMS;
-  (function initLoc() {
-    try {
-      var saved = JSON.parse(localStorage.getItem('ark_calendar_loc') || 'null');
-      if (saved && typeof saved.lat === 'number' && typeof saved.lng === 'number') {
-        LOC.lat = saved.lat;
-        LOC.lng = saved.lng;
-        if (typeof saved.tz_offset_min === 'number') LOC.tz_offset_min = saved.tz_offset_min;
-        return;
-      }
-      if (!LOC.has_saved && MAP_PINS.length === 0) {
-        var mp = JSON.parse(localStorage.getItem('ark_maps_prefs') || 'null');
-        if (mp && typeof mp.lat === 'number' && typeof mp.lng === 'number') {
-          LOC.lat = mp.lat;
-          LOC.lng = mp.lng;
-        }
-      }
-    } catch (_) {}
-  })();
-
-  function arkNowMS() {
-    return Date.now() + serverDeltaMS + (Number(CLOCK.offset_sec) || 0) * 1000;
-  }
-  function arkLocalParts(ms) {
-    var shifted = new Date(ms + (LOC.tz_offset_min || 0) * 60000);
-    return {
-      y: shifted.getUTCFullYear(),
-      m: shifted.getUTCMonth(), // 0..11
-      d: shifted.getUTCDate(),
-      dow: shifted.getUTCDay(),
-      h: shifted.getUTCHours(),
-      min: shifted.getUTCMinutes(),
-      sec: shifted.getUTCSeconds()
-    };
-  }
-  function pad2(n) { return (n < 10 ? '0' : '') + n; }
-  function dateKeyOf(y, m0, d) { return y + '-' + pad2(m0 + 1) + '-' + pad2(d); }
-  function parseDateKey(k) {
-    var p = String(k || '').split('-').map(Number);
-    return { y: p[0], m: (p[1] || 1) - 1, d: p[2] || 1 };
-  }
-  function dayOfYear(y, m0, d) {
-    var t0 = Date.UTC(y, 0, 1);
-    var t1 = Date.UTC(y, m0, d);
-    return Math.floor((t1 - t0) / 86400000) + 1;
-  }
-  function daysInYear(y) {
-    return ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 366 : 365;
-  }
-
-  // ---------------- Astronomy Engine (Schlyter / Meeus / NOAA) ----------------
-  function normDeg(x) { return ((x % 360) + 360) % 360; }
-  function toJD(utcMS) { return utcMS / 86400000 + 2440587.5; }
-  function dFromUTC(utcMS) { return toJD(utcMS) - 2451543.5; }
-
-  function sunPos(d) {
-    var w = 282.9404 + 4.70935e-5 * d;
-    var e = 0.016709 - 1.151e-9 * d;
-    var M = normDeg(356.0470 + 0.9856002585 * d);
-    var Mr = M * RAD;
-    var E = Mr + e * Math.sin(Mr) * (1 + e * Math.cos(Mr));
-    var xv = Math.cos(E) - e;
-    var yv = Math.sqrt(1 - e * e) * Math.sin(E);
-    var v = Math.atan2(yv, xv) * DEG;
-    var r = Math.hypot(xv, yv);
-    var lonDeg = normDeg(v + w);
-    var lonRad = lonDeg * RAD;
-    var xs = r * Math.cos(lonRad), ys = r * Math.sin(lonRad);
-    var ye = ys * Math.cos(OBLIQ), ze = ys * Math.sin(OBLIQ);
-    var raDeg = normDeg(Math.atan2(ye, xs) * DEG);
-    var decDeg = Math.atan2(ze, Math.hypot(xs, ye)) * DEG;
-    var meanLon = normDeg(w + M);
-    var diff = ((meanLon - raDeg + 540) % 360) - 180;
-    var eotMin = diff * 4;
-    return { lon: lonDeg, ra: raDeg, dec: decDeg, eotMin: eotMin, M: M, meanLon: meanLon, xs: xs, ys: ys };
-  }
-
-  function moonPos(d, sun) {
-    if (!sun) sun = sunPos(d);
-    var N = normDeg(125.1228 - 0.0529538083 * d);
-    var i = 5.1454;
-    var w = normDeg(318.0634 + 0.1643573223 * d);
-    var a = 60.2666, e = 0.054900;
-    var Mm = normDeg(115.3654 + 13.0649929509 * d);
-    var Mr = Mm * RAD;
-    var E = Mr + e * Math.sin(Mr) * (1 + e * Math.cos(Mr));
-    E = E - (E - e * Math.sin(E) - Mr) / (1 - e * Math.cos(E));
-    var xv = a * (Math.cos(E) - e);
-    var yv = a * Math.sqrt(1 - e * e) * Math.sin(E);
-    var v = Math.atan2(yv, xv) * DEG;
-    var r = Math.hypot(xv, yv);
-    var vw = (v + w) * RAD, Nr = N * RAD, ir = i * RAD;
-    var xh = r * (Math.cos(Nr) * Math.cos(vw) - Math.sin(Nr) * Math.sin(vw) * Math.cos(ir));
-    var yh = r * (Math.sin(Nr) * Math.cos(vw) + Math.cos(Nr) * Math.sin(vw) * Math.cos(ir));
-    var zh = r * (Math.sin(vw) * Math.sin(ir));
-    var lon = normDeg(Math.atan2(yh, xh) * DEG);
-    var lat = Math.atan2(zh, Math.hypot(xh, yh)) * DEG;
-
-    // Schlyter main lunar longitude perturbations (~0.1 deg precision)
-    var Ls = sun.meanLon;
-    var Lm = normDeg(N + w + Mm);
-    var D = Lm - Ls;
-    var F = Lm - N;
-    var Ms = sun.M;
-    lon = normDeg(lon
-      - 1.274 * Math.sin((Mm - 2 * D) * RAD)
-      + 0.658 * Math.sin(2 * D * RAD)
-      - 0.186 * Math.sin(Ms * RAD)
-      - 0.059 * Math.sin((2 * Mm - 2 * D) * RAD)
-      - 0.057 * Math.sin((Mm - 2 * D + Ms) * RAD)
-      + 0.053 * Math.sin((Mm + 2 * D) * RAD)
-      + 0.046 * Math.sin((2 * D - Ms) * RAD)
-      + 0.041 * Math.sin((Mm - Ms) * RAD)
-      - 0.035 * Math.sin(D * RAD)
-      - 0.031 * Math.sin((Mm + Ms) * RAD)
-      - 0.015 * Math.sin((2 * F - 2 * D) * RAD)
-      + 0.011 * Math.sin((Mm - 4 * D) * RAD)
-    );
-    var lonR = lon * RAD, latR = lat * RAD;
-    var xe = Math.cos(lonR) * Math.cos(latR);
-    var ye = Math.sin(lonR) * Math.cos(latR) * Math.cos(OBLIQ) - Math.sin(latR) * Math.sin(OBLIQ);
-    var ze = Math.sin(lonR) * Math.cos(latR) * Math.sin(OBLIQ) + Math.sin(latR) * Math.cos(OBLIQ);
-    var raDeg = normDeg(Math.atan2(ye, xe) * DEG);
-    var decDeg = Math.atan2(ze, Math.hypot(xe, ye)) * DEG;
-
-    var phaseAngle = normDeg(lon - sun.lon);
-    var illum = (1 - Math.cos(phaseAngle * RAD)) / 2;
-    var synodic = 29.53058867;
-    var age = (phaseAngle / 360) * synodic;
-    var idx = Math.floor(((phaseAngle + 22.5) % 360) / 45);
-    var names = ['New Moon','Waxing Crescent','First Quarter','Waxing Gibbous','Full Moon','Waning Gibbous','Last Quarter','Waning Crescent'];
-    return { lon: lon, ra: raDeg, dec: decDeg, phaseAngle: phaseAngle, illum: illum, age: age, phaseIdx: idx, phaseName: names[idx] };
-  }
-
-  // Jupiter & Saturn perturbed geocentric ecliptic longitude (Schlyter)
-  var PLANET_EL = {
-    Jupiter: [100.4542, 2.76854e-5, 1.3030, -1.557e-7, 273.8777, 1.64505e-5, 5.20256, 0.048498, 4.469e-9, 19.8950, 0.0830853001],
-    Saturn:  [113.6634, 2.38980e-5, 2.4886, -1.081e-7, 339.3939, 2.97661e-5, 9.55475, 0.055546, -9.499e-9, 316.9670, 0.0334442282]
-  };
-  function planetEclipticLon(name, d, sun) {
-    if (!sun) sun = sunPos(d);
-    var el = PLANET_EL[name];
-    var N = normDeg(el[0] + el[1] * d) * RAD;
-    var i = (el[2] + el[3] * d) * RAD;
-    var w = normDeg(el[4] + el[5] * d) * RAD;
-    var a = el[6], e = el[7] + el[8] * d;
-    var M = normDeg(el[9] + el[10] * d) * RAD;
-    var E = M + e * Math.sin(M) * (1 + e * Math.cos(M));
-    E = E - (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
-    var xv = a * (Math.cos(E) - e);
-    var yv = a * Math.sqrt(1 - e * e) * Math.sin(E);
-    var v = Math.atan2(yv, xv);
-    var r = Math.hypot(xv, yv);
-    var xh = r * (Math.cos(N) * Math.cos(v + w) - Math.sin(N) * Math.sin(v + w) * Math.cos(i));
-    var yh = r * (Math.sin(N) * Math.cos(v + w) + Math.cos(N) * Math.sin(v + w) * Math.cos(i));
-    var zh = r * (Math.sin(v + w) * Math.sin(i));
-    var hLon = normDeg(Math.atan2(yh, xh) * DEG);
-    var hLat = Math.atan2(zh, Math.hypot(xh, yh)) * DEG;
-
-    var Mj = normDeg(PLANET_EL.Jupiter[9] + PLANET_EL.Jupiter[10] * d);
-    var Ms = normDeg(PLANET_EL.Saturn[9] + PLANET_EL.Saturn[10] * d);
-    if (name === 'Jupiter') {
-      hLon += -0.332 * Math.sin((2 * Mj - 5 * Ms - 67.6) * RAD)
-        - 0.056 * Math.sin((2 * Mj - 2 * Ms + 21) * RAD)
-        + 0.042 * Math.sin((3 * Mj - 5 * Ms + 21) * RAD)
-        - 0.036 * Math.sin((Mj - 2 * Ms) * RAD)
-        + 0.022 * Math.cos((Mj - Ms) * RAD)
-        + 0.023 * Math.sin((2 * Mj - 3 * Ms + 52) * RAD)
-        - 0.016 * Math.sin((Mj - 5 * Ms - 69) * RAD);
-    } else if (name === 'Saturn') {
-      hLon += 0.812 * Math.sin((2 * Mj - 5 * Ms - 67.6) * RAD)
-        - 0.229 * Math.cos((2 * Mj - 4 * Ms - 2) * RAD)
-        + 0.119 * Math.sin((Mj - 2 * Ms - 3) * RAD)
-        + 0.046 * Math.sin((2 * Mj - 6 * Ms - 69) * RAD)
-        + 0.014 * Math.sin((Mj - 3 * Ms + 32) * RAD);
-    }
-    var hLonR = hLon * RAD, hLatR = hLat * RAD;
-    var xg = r * Math.cos(hLonR) * Math.cos(hLatR) + sun.xs;
-    var yg = r * Math.sin(hLonR) * Math.cos(hLatR) + sun.ys;
-    return normDeg(Math.atan2(yg, xg) * DEG);
-  }
-
-  // Official IAU J2000 ecliptic constellation intervals
-  var IAU_ZODIAC = [
-    { name: 'Pisces',       hint: 'South of Pegasus',    start: 352.15, end: 28.69 },
-    { name: 'Aries',        hint: 'Near Hamal',          start: 28.69,  end: 53.42 },
-    { name: 'Taurus',       hint: 'Aldebaran / Pleiades',start: 53.42,  end: 90.14 },
-    { name: 'Gemini',       hint: 'Castor & Pollux',     start: 90.14,  end: 117.99 },
-    { name: 'Cancer',       hint: 'Beehive cluster',     start: 117.99, end: 138.04 },
-    { name: 'Leo',          hint: 'Near Regulus',        start: 138.04, end: 173.85 },
-    { name: 'Virgo',        hint: 'Near Spica',          start: 173.85, end: 217.81 },
-    { name: 'Libra',        hint: 'West of Scorpius',    start: 217.81, end: 241.05 },
-    { name: 'Scorpius',     hint: 'Near Antares',        start: 241.05, end: 247.64 },
-    { name: 'Ophiuchus',    hint: 'Above Scorpius',      start: 247.64, end: 266.24 },
-    { name: 'Sagittarius',  hint: 'Teapot asterism',     start: 266.24, end: 299.66 },
-    { name: 'Capricornus',  hint: 'V-shaped triangle',   start: 299.66, end: 327.49 },
-    { name: 'Aquarius',     hint: 'West of Pisces',      start: 327.49, end: 352.15 }
+  const MONTH_NAMES = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
   ];
-  function zodiacForLon(lonDeg) {
-    var l = normDeg(lonDeg);
-    for (var i = 0; i < IAU_ZODIAC.length; i++) {
-      var z = IAU_ZODIAC[i];
-      if (z.start > z.end) {
-        if (l >= z.start || l < z.end) return z.name;
-      } else if (l >= z.start && l < z.end) {
-        return z.name;
-      }
-    }
-    return 'Pisces';
-  }
-  function angularDistToZodiac(lonDeg, name) {
-    var z = IAU_ZODIAC.find(function(x) { return x.name === name; });
-    if (!z) return 180;
-    var l = normDeg(lonDeg);
-    if (z.start > z.end ? (l >= z.start || l < z.end) : (l >= z.start && l < z.end)) return 0;
-    var d1 = Math.abs(((l - z.start + 540) % 360) - 180);
-    var d2 = Math.abs(((l - z.end + 540) % 360) - 180);
-    return Math.min(d1, d2);
-  }
+  const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-  function gmstDegAtJD(jd) {
-    return normDeg(280.46061837 + 360.98564736629 * (jd - 2451545.0));
-  }
+  // Extension point: add or rename lunar phase presets here; phaseIndex matches 45-degree steps.
+  const MOON_PHASES = [
+    { index: 0, angleDeg: 0,   label: 'New Moon',        shortLabel: 'New Moon' },
+    { index: 1, angleDeg: 45,  label: 'Waxing Crescent', shortLabel: 'Waxing Cres.' },
+    { index: 2, angleDeg: 90,  label: 'First Quarter',   shortLabel: 'First Quarter' },
+    { index: 3, angleDeg: 135, label: 'Waxing Gibbous',  shortLabel: 'Waxing Gib.' },
+    { index: 4, angleDeg: 180, label: 'Full Moon',       shortLabel: 'Full Moon' },
+    { index: 5, angleDeg: 225, label: 'Waning Gibbous',  shortLabel: 'Waning Gib.' },
+    { index: 6, angleDeg: 270, label: 'Last Quarter',    shortLabel: 'Last Quarter' },
+    { index: 7, angleDeg: 315, label: 'Waning Crescent', shortLabel: 'Waning Cres.' }
+  ];
 
-  function formatLocalMin(min) {
-    if (min === null || isNaN(min)) return '--';
-    var m = Math.round(((min % 1440) + 1440) % 1440);
-    var hh = Math.floor(m / 60), mm = m % 60;
-    return pad2(hh) + ':' + pad2(mm);
-  }
+  // Extension point: add or adjust Moon sky-arc presets here (arcFraction 0=rise, 0.5=peak, 1=set).
+  const MOON_SKY_POSITIONS = [
+    { id: 'rise',    label: 'Rising East',    arcFraction: 0.00 },
+    { id: 'midEast', label: 'Mid-East',       arcFraction: 0.25 },
+    { id: 'peak',    label: 'Highest in Sky', arcFraction: 0.50 },
+    { id: 'midWest', label: 'Mid-West',       arcFraction: 0.75 },
+    { id: 'set',     label: 'Setting West',   arcFraction: 1.00 }
+  ];
 
-  function solarEventMinutes(y, m0, d, lat, lng, tzMin, zenithDeg) {
-    var baseUTC = Date.UTC(y, m0, d, 12, 0, 0) - tzMin * 60000;
-    var s0 = sunPos(dFromUTC(baseUTC));
-    var noonLocal = 720 - 4 * lng - s0.eotMin + tzMin;
+  const isLocalHost = {{ if .IsLocal }}true{{ else }}false{{ end }};
+  const savedMapPins = {{ .MapPinsJSON }} || [];
+  const escapeHTML = window.arkEscapeHTML || fallbackEscapeHTML;
 
-    function solve(isRise) {
-      var estMin = noonLocal + (isRise ? -360 : 360);
-      for (var iter = 0; iter < 2; iter++) {
-        var utc = Date.UTC(y, m0, d, 0, 0, 0) + (estMin - tzMin) * 60000;
-        var sp = sunPos(dFromUTC(utc));
-        var cosH = (Math.cos(zenithDeg * RAD) - Math.sin(lat * RAD) * Math.sin(sp.dec * RAD)) /
-                   (Math.cos(lat * RAD) * Math.cos(sp.dec * RAD) + 1e-12);
-        if (cosH > 1) return { state: 'below', min: null };
-        if (cosH < -1) return { state: 'above', min: null };
-        var haMin = Math.acos(cosH) * DEG * 4;
-        var noon = 720 - 4 * lng - sp.eotMin + tzMin;
-        estMin = isRise ? (noon - haMin) : (noon + haMin);
-      }
-      return { state: 'ok', min: estMin };
-    }
-
-    var rise = solve(true);
-    var set = solve(false);
-    var noonSp = sunPos(dFromUTC(Date.UTC(y, m0, d, 0, 0, 0) + (noonLocal - tzMin) * 60000));
-    var exactNoon = 720 - 4 * lng - noonSp.eotMin + tzMin;
-    return { rise: rise, set: set, noon: exactNoon, dec: noonSp.dec, eotMin: noonSp.eotMin };
-  }
-
-  function moonRiseSet(y, m0, d, lat, lng, tzMin) {
-    var dayStartUTC = Date.UTC(y, m0, d, 0, 0, 0) - tzMin * 60000;
-    var horizon = 0.125; // deg (refraction + parallax net)
-    var latR = lat * RAD;
-    function altAt(minOfDay) {
-      var utc = dayStartUTC + minOfDay * 60000;
-      var jd = toJD(utc);
-      var mp = moonPos(jd - 2451543.5);
-      var lst = normDeg(gmstDegAtJD(jd) + lng);
-      var ha = (lst - mp.ra) * RAD;
-      var decR = mp.dec * RAD;
-      var sinA = Math.sin(latR) * Math.sin(decR) + Math.cos(latR) * Math.cos(decR) * Math.cos(ha);
-      return Math.asin(Math.max(-1, Math.min(1, sinA))) * DEG - horizon;
-    }
-    var rise = null, set = null;
-    var prev = altAt(0);
-    for (var m = 30; m <= 1440; m += 30) {
-      var cur = altAt(m);
-      if (prev < 0 && cur >= 0 && rise === null) {
-        rise = (m - 30) + 30 * (-prev / (cur - prev));
-      } else if (prev >= 0 && cur < 0 && set === null) {
-        set = (m - 30) + 30 * (prev / (prev - cur));
-      }
-      prev = cur;
-    }
-    return { rise: rise, set: set };
-  }
-
-  // Crisp inline SVG moon disc (phaseAngle 0=New, 90=FirstQ, 180=Full, 270=LastQ)
-  function moonSVG(phaseAngle, size, latDeg) {
-    var s = size || 16;
-    var r = 8;
-    var p = normDeg(phaseAngle);
-    var lit = '#E6C66A';
-    var dark = '#242B30';
-    var flip = (latDeg < 0) ? ' transform="translate(20,0) scale(-1,1)"' : '';
-    var inner = '';
-    if (p < 4 || p > 356) {
-      inner = '<circle cx="10" cy="10" r="' + r + '" fill="' + dark + '"/>';
-    } else if (Math.abs(p - 180) < 4) {
-      inner = '<circle cx="10" cy="10" r="' + r + '" fill="' + lit + '"/>';
-    } else {
-      var rx = Math.max(0.01, Math.abs(Math.cos(p * RAD)) * r).toFixed(2);
-      var dPath;
-      if (p < 180) {
-        var sw = p < 90 ? 0 : 1;
-        dPath = 'M 10 2 A 8 8 0 0 1 10 18 A ' + rx + ' 8 0 0 ' + sw + ' 10 2 Z';
-      } else {
-        var sw2 = p < 270 ? 1 : 0;
-        dPath = 'M 10 2 A 8 8 0 0 0 10 18 A ' + rx + ' 8 0 0 ' + sw2 + ' 10 2 Z';
-      }
-      inner = '<circle cx="10" cy="10" r="' + r + '" fill="' + dark + '"/><path d="' + dPath + '" fill="' + lit + '"/>';
-    }
-    return '<svg viewBox="0 0 20 20" width="' + s + '" height="' + s + '" style="display:inline-block;vertical-align:middle;flex-shrink:0;" aria-hidden="true">' +
-      '<g' + flip + '>' + inner + '</g>' +
-      '<circle cx="10" cy="10" r="' + r + '" fill="none" stroke="currentColor" stroke-opacity="0.32" stroke-width="0.9"/>' +
-      '</svg>';
-  }
-
-  // Detect primary moon phase crossing (0, 90, 180, 270) within local calendar day
-  function primaryMoonPhaseOnDay(y, m0, d) {
-    var t0 = Date.UTC(y, m0, d, 0, 0, 0) - (LOC.tz_offset_min || 0) * 60000;
-    var t1 = t0 + 86400000;
-    var p0 = moonPos(dFromUTC(t0)).phaseAngle;
-    var p1 = moonPos(dFromUTC(t1)).phaseAngle;
-    if (p1 < p0) p1 += 360;
-    var targets = [
-      { ang: 0,   label: 'New Moon' },
-      { ang: 90,  label: 'First Quarter' },
-      { ang: 180, label: 'Full Moon' },
-      { ang: 270, label: 'Last Quarter' },
-      { ang: 360, label: 'New Moon' }
-    ];
-    for (var i = 0; i < targets.length; i++) {
-      if (p0 <= targets[i].ang && p1 > targets[i].ang) {
-        return { angle: targets[i].ang % 360, label: targets[i].label };
-      }
-    }
-    return null;
-  }
-
-  // ---------------- Calendar State & Rendering ----------------
-  var initNow = arkLocalParts(arkNowMS());
-  var viewYear = initNow.y;
-  var viewMonth = initNow.m;
-  var selectedDateKey = dateKeyOf(initNow.y, initNow.m, initNow.d);
-
-  function showToast(msg, isErr) {
-    var el = document.getElementById('cal-toast');
-    if (!el) return;
-    el.style.display = 'block';
-    el.style.borderColor = isErr ? 'var(--color-error, #B91C1C)' : 'var(--color-accent)';
-    el.textContent = msg;
-    clearTimeout(el._t);
-    el._t = setTimeout(function() { el.style.display = 'none'; }, 4000);
-  }
-
-  function updateTopClock() {
-    var p = arkLocalParts(arkNowMS());
-    var dateEl = document.getElementById('cal-live-date');
-    var timeEl = document.getElementById('cal-live-time');
-    if (dateEl) dateEl.textContent = WEEKDAYS[p.dow] + ', ' + MONTHS[p.m].slice(0, 3) + ' ' + p.d + ', ' + p.y;
-    if (timeEl) timeEl.textContent = pad2(p.h) + ':' + pad2(p.min) + ':' + pad2(p.sec);
-
-    var badge = document.getElementById('cal-offset-badge');
-    var resetTop = document.getElementById('cal-reset-clock-top');
-    var resetRec = document.getElementById('rec-reset-btn');
-    var hasOff = Number(CLOCK.offset_sec || 0) !== 0;
-    if (badge) {
-      badge.style.display = hasOff ? 'inline-flex' : 'none';
-      badge.textContent = hasOff ? (CLOCK.source || 'Custom clock') : '';
-    }
-    if (resetTop) resetTop.style.display = hasOff ? '' : 'none';
-    if (resetRec) resetRec.style.display = hasOff ? '' : 'none';
-  }
-
-  function updateLocButton() {
-    var btn = document.getElementById('cal-loc-toggle');
-    if (!btn) return;
-    var ns = LOC.lat >= 0 ? 'N' : 'S';
-    var ew = LOC.lng >= 0 ? 'E' : 'W';
-    var open = document.getElementById('cal-loc-panel').classList.contains('open');
-    btn.innerHTML = Math.abs(LOC.lat).toFixed(2) + '&deg;' + ns + ', ' + Math.abs(LOC.lng).toFixed(2) + '&deg;' + ew + ' ' + (open ? '&#9652;' : '&#9662;');
-  }
-
-  window.toggleLocPanel = function() {
-    var panel = document.getElementById('cal-loc-panel');
-    var btn = document.getElementById('cal-loc-toggle');
-    if (!panel) return;
-    var open = !panel.classList.contains('open');
-    panel.classList.toggle('open', open);
-    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    updateLocButton();
+  // Single mutable state object for the calendar page.
+  const calendarState = {
+    clock: {{ .CalendarClockJSON }} || { offset_sec: 0, server_unix_ms: Date.now(), source: '', host_os: 'linux' },
+    location: {{ .CalendarLocJSON }} || { lat: 39.8283, lng: -98.5795, tz_offset_min: -new Date().getTimezoneOffset(), label: 'Default', has_saved: false },
+    notesByDate: {{ .CalendarNotesJSON }} || {},
+    serverDeltaMs: 0,
+    viewYear: 2026,
+    viewMonthIndex: 0,
+    selectedDateKey: '',
+    activeDayMethod: 'shadow',
+    activeTimeMethod: 'sun',
+    selectedMoonPhaseIndex: -1,
+    selectedMoonPositionId: 'peak'
   };
 
-  function populateLocInputs() {
-    document.getElementById('cal-lat').value = Number(LOC.lat).toFixed(4);
-    document.getElementById('cal-lng').value = Number(LOC.lng).toFixed(4);
-    document.getElementById('cal-tz').value = ((LOC.tz_offset_min || 0) / 60);
-    var wrap = document.getElementById('cal-pin-pick-wrap');
-    var sel = document.getElementById('cal-pin-pick');
-    if (wrap && sel && MAP_PINS.length > 0) {
-      wrap.style.display = 'flex';
-      sel.innerHTML = '<option value="">Choose map pin...</option>' + MAP_PINS.map(function(p, idx) {
-        return '<option value="' + idx + '">' + esc(p.title || ('Pin ' + (idx + 1))) + '</option>';
-      }).join('');
-      sel.onchange = function() {
-        var idx = parseInt(sel.value, 10);
-        if (isNaN(idx) || !MAP_PINS[idx]) return;
-        document.getElementById('cal-lat').value = Number(MAP_PINS[idx].lat).toFixed(4);
-        document.getElementById('cal-lng').value = Number(MAP_PINS[idx].lng).toFixed(4);
-        applyLocationInput(MAP_PINS[idx].title);
-      };
-    }
-    updateLocButton();
-  }
+  // Extension point: add a new day-of-year recovery strategy here and a matching button with data-day-method.
+  const DAY_RECOVERY_SOLVERS = {
+    shadow: solveDayFromNoonShadow,
+    bearing: solveDayFromHorizonBearing,
+    daylight: solveDayFromDaylightLength
+  };
+
+  // Extension point: add a new time-of-day recovery strategy here and a matching button with data-time-method.
+  const TIME_RECOVERY_SOLVERS = {
+    sun: solveTimeFromSunShadow,
+    moon: solveTimeFromMoonSkyPosition
+  };
+
+  // ---------------- Public Entry Points (called by HTML handlers) ----------------
+  window.setCalendarTab = function(tabName) {
+    const isCalendarView = tabName === 'calendar';
+    document.getElementById('cal-view-calendar').style.display = isCalendarView ? 'grid' : 'none';
+    document.getElementById('cal-view-recover').classList.toggle('active', !isCalendarView);
+
+    const calBtn = document.getElementById('cal-tab-calendar');
+    const recBtn = document.getElementById('cal-tab-recover');
+    calBtn.className = 'btn ' + (isCalendarView ? 'btn-primary' : '');
+    recBtn.className = 'btn ' + (!isCalendarView ? 'btn-primary' : '');
+    calBtn.setAttribute('aria-selected', isCalendarView ? 'true' : 'false');
+    recBtn.setAttribute('aria-selected', !isCalendarView ? 'true' : 'false');
+
+    if (!isCalendarView) refreshAllRecoveryOutputs();
+  };
+
+  window.toggleLocationPanel = function() {
+    const panel = document.getElementById('cal-loc-panel');
+    const button = document.getElementById('cal-loc-toggle');
+    if (!panel) return;
+    const isOpen = !panel.classList.contains('open');
+    panel.classList.toggle('open', isOpen);
+    if (button) button.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    renderLocationButtonLabel();
+  };
 
   window.applyLocationInput = function(labelOverride) {
-    var lat = parseFloat(document.getElementById('cal-lat').value);
-    var lng = parseFloat(document.getElementById('cal-lng').value);
-    var tzH = parseFloat(document.getElementById('cal-tz').value);
-    if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    const latitudeDeg = parseFloat(document.getElementById('cal-lat').value);
+    const longitudeDeg = parseFloat(document.getElementById('cal-lng').value);
+    const timezoneHours = parseFloat(document.getElementById('cal-tz').value);
+
+    const hasInvalidCoords = isNaN(latitudeDeg) || isNaN(longitudeDeg) ||
+      latitudeDeg < -90 || latitudeDeg > 90 || longitudeDeg < -180 || longitudeDeg > 180;
+    if (hasInvalidCoords) {
       showToast('Latitude must be -90..90 and longitude -180..180.', true);
       return;
     }
-    if (isNaN(tzH) || tzH < -12 || tzH > 14) tzH = -(new Date().getTimezoneOffset() / 60);
-    LOC.lat = lat;
-    LOC.lng = lng;
-    LOC.tz_offset_min = Math.round(tzH * 60);
-    if (labelOverride) LOC.label = labelOverride;
-    try { localStorage.setItem('ark_calendar_loc', JSON.stringify({ lat: LOC.lat, lng: LOC.lng, tz_offset_min: LOC.tz_offset_min })); } catch (_) {}
-    updateLocButton();
+
+    const validTimezoneHours = (!isNaN(timezoneHours) && timezoneHours >= -12 && timezoneHours <= 14)
+      ? timezoneHours
+      : -(new Date().getTimezoneOffset() / 60);
+
+    calendarState.location.lat = latitudeDeg;
+    calendarState.location.lng = longitudeDeg;
+    calendarState.location.tz_offset_min = Math.round(validTimezoneHours * 60);
+    if (labelOverride) calendarState.location.label = labelOverride;
+
+    saveLocationToBrowser();
+    renderLocationButtonLabel();
     renderMonthGrid();
-    renderSelectedDay();
-    recalcAllRecovery();
-    if (IS_LOCAL) {
-      var body = new URLSearchParams();
-      body.set('lat', String(LOC.lat));
-      body.set('lng', String(LOC.lng));
-      body.set('tz_offset_min', String(LOC.tz_offset_min));
-      body.set('label', LOC.label || 'Saved Location');
-      fetch('/api/calendar/location', { method: 'POST', body: body }).catch(function() {});
-    }
+    renderSelectedDayPanel();
+    refreshAllRecoveryOutputs();
+
+    if (isLocalHost) persistLocationToServer();
     showToast('Location updated.');
   };
 
-  window.setCalTab = function(tab) {
-    var isCal = tab === 'calendar';
-    document.getElementById('cal-view-calendar').style.display = isCal ? 'grid' : 'none';
-    document.getElementById('cal-view-recover').classList.toggle('active', !isCal);
-    var bCal = document.getElementById('cal-tab-calendar');
-    var bRec = document.getElementById('cal-tab-recover');
-    bCal.className = 'btn ' + (isCal ? 'btn-primary' : '');
-    bRec.className = 'btn ' + (!isCal ? 'btn-primary' : '');
-    bCal.setAttribute('aria-selected', isCal ? 'true' : 'false');
-    bRec.setAttribute('aria-selected', !isCal ? 'true' : 'false');
-    if (!isCal) recalcAllRecovery();
-  };
-
-  window.shiftMonth = function(delta) {
-    viewMonth += delta;
-    if (viewMonth < 0) { viewMonth = 11; viewYear--; }
-    if (viewMonth > 11) { viewMonth = 0; viewYear++; }
-    viewYear = Math.max(1900, Math.min(2150, viewYear));
+  window.shiftMonth = function(monthDelta) {
+    calendarState.viewMonthIndex += monthDelta;
+    if (calendarState.viewMonthIndex < 0) {
+      calendarState.viewMonthIndex = 11;
+      calendarState.viewYear--;
+    } else if (calendarState.viewMonthIndex > 11) {
+      calendarState.viewMonthIndex = 0;
+      calendarState.viewYear++;
+    }
+    calendarState.viewYear = clampNumber(calendarState.viewYear, MIN_YEAR, MAX_YEAR);
     renderMonthGrid();
   };
 
   window.jumpToToday = function() {
-    var now = arkLocalParts(arkNowMS());
-    viewYear = now.y;
-    viewMonth = now.m;
-    selectedDateKey = dateKeyOf(now.y, now.m, now.d);
+    const today = getLocalDateParts(getCurrentArkTimeMs());
+    calendarState.viewYear = today.year;
+    calendarState.viewMonthIndex = today.monthIndex;
+    calendarState.selectedDateKey = formatDateKey(today.year, today.monthIndex, today.day);
     renderMonthGrid();
-    renderSelectedDay();
+    renderSelectedDayPanel();
   };
 
-  function renderMonthGrid() {
-    document.getElementById('cal-month-name').textContent = MONTHS[viewMonth];
-    document.getElementById('cal-year-input').value = viewYear;
-    var grid = document.getElementById('cal-days-grid');
-    if (!grid) return;
-
-    var nowP = arkLocalParts(arkNowMS());
-    var todayKey = dateKeyOf(nowP.y, nowP.m, nowP.d);
-    var firstDow = new Date(Date.UTC(viewYear, viewMonth, 1)).getUTCDay();
-    var daysCur = new Date(Date.UTC(viewYear, viewMonth + 1, 0)).getUTCDate();
-    var daysPrev = new Date(Date.UTC(viewYear, viewMonth, 0)).getUTCDate();
-    var totalCells = (firstDow + daysCur) > 35 ? 42 : 35;
-
-    var cells = [];
-    for (var i = 0; i < totalCells; i++) {
-      var y = viewYear, m = viewMonth, d;
-      var other = false;
-      if (i < firstDow) {
-        d = daysPrev - firstDow + i + 1;
-        m--;
-        if (m < 0) { m = 11; y--; }
-        other = true;
-      } else if (i >= firstDow + daysCur) {
-        d = i - firstDow - daysCur + 1;
-        m++;
-        if (m > 11) { m = 0; y++; }
-        other = true;
-      } else {
-        d = i - firstDow + 1;
-      }
-      var k = dateKeyOf(y, m, d);
-      var phase = primaryMoonPhaseOnDay(y, m, d);
-      var hasNotes = Array.isArray(NOTES[k]) && NOTES[k].length > 0;
-      var cls = 'cal-day' + (other ? ' other-month' : '') + (k === todayKey ? ' is-today' : '') + (k === selectedDateKey ? ' is-selected' : '');
-      cells.push(
-        '<button type="button" class="' + cls + '" data-date="' + k + '" aria-label="' + MONTHS[m] + ' ' + d + ', ' + y + (phase ? ', ' + phase.label : '') + '">' +
-          '<span class="cal-day-top">' +
-            '<span class="cal-day-num tabular">' + d + '</span>' +
-            (phase ? '<span title="' + phase.label + '">' + moonSVG(phase.angle, 14, LOC.lat) + '</span>' : '') +
-          '</span>' +
-          '<span class="cal-day-bottom">' +
-            (hasNotes ? '<span class="cal-note-dot" title="' + NOTES[k].length + ' note(s)"></span>' : '<span></span>') +
-          '</span>' +
-        '</button>'
-      );
-    }
-    grid.innerHTML = cells.join('');
-  }
-
-  function renderSelectedDay() {
-    var p = parseDateKey(selectedDateKey);
-    var dt = new Date(Date.UTC(p.y, p.m, p.d));
-    var nowP = arkLocalParts(arkNowMS());
-    var diffDays = Math.round((Date.UTC(p.y, p.m, p.d) - Date.UTC(nowP.y, nowP.m, nowP.d)) / 86400000);
-    var rel = diffDays === 0 ? 'Today' : (diffDays > 0 ? ('In ' + diffDays + 'd') : (Math.abs(diffDays) + 'd ago'));
-
-    document.getElementById('cal-sel-title').textContent = WEEKDAYS[dt.getUTCDay()] + ', ' + MONTHS[p.m] + ' ' + p.d + ', ' + p.y;
-    document.getElementById('cal-sel-sub').textContent = 'Day ' + dayOfYear(p.y, p.m, p.d) + ' / ' + daysInYear(p.y) + ' \u00B7 ' + rel;
-
-    // Sun & Solar Panel (#6)
-    var sunEv = solarEventMinutes(p.y, p.m, p.d, LOC.lat, LOC.lng, LOC.tz_offset_min, 90.833);
-    var civEv = solarEventMinutes(p.y, p.m, p.d, LOC.lat, LOC.lng, LOC.tz_offset_min, 96);
-    var nautEv = solarEventMinutes(p.y, p.m, p.d, LOC.lat, LOC.lng, LOC.tz_offset_min, 102);
-
-    var riseTxt = sunEv.rise.state === 'ok' ? formatLocalMin(sunEv.rise.min) : (sunEv.rise.state === 'above' ? '24h sun' : 'No sunrise');
-    var setTxt = sunEv.set.state === 'ok' ? formatLocalMin(sunEv.set.min) : (sunEv.set.state === 'above' ? '24h sun' : 'No sunset');
-    var dlTxt = '--';
-    if (sunEv.rise.state === 'ok' && sunEv.set.state === 'ok') {
-      var dlMin = Math.round(sunEv.set.min - sunEv.rise.min);
-      dlTxt = Math.floor(dlMin / 60) + 'h ' + pad2(dlMin % 60) + 'm';
-    } else if (sunEv.rise.state === 'above') {
-      dlTxt = '24h 00m';
-    } else if (sunEv.rise.state === 'below') {
-      dlTxt = '0h 00m';
-    }
-    var civTxt = (civEv.rise.state === 'ok' && civEv.set.state === 'ok') ? (formatLocalMin(civEv.rise.min) + ' / ' + formatLocalMin(civEv.set.min)) : '--';
-    var nautTxt = (nautEv.rise.state === 'ok' && nautEv.set.state === 'ok') ? (formatLocalMin(nautEv.rise.min) + ' / ' + formatLocalMin(nautEv.set.min)) : '--';
-
-    var rawTilt = LOC.lat - sunEv.dec;
-    var panelDir = rawTilt >= 0 ? 'South' : 'North';
-    var optTilt = Math.min(85, Math.max(0, Math.abs(rawTilt)));
-    var fixedTilt = Math.min(85, Math.abs(LOC.lat));
-
-    document.getElementById('cal-sun-kv').innerHTML =
-      kv('Sunrise', riseTxt) +
-      kv('Solar Noon', formatLocalMin(sunEv.noon)) +
-      kv('Sunset', setTxt) +
-      kv('Daylight', dlTxt) +
-      kv('Civil Twilight', civTxt) +
-      kv('Nautical Twilight', nautTxt) +
-      kv('Panel Tilt Today', optTilt.toFixed(1) + '\u00B0 ' + panelDir) +
-      kv('Fixed Year Tilt', fixedTilt.toFixed(1) + '\u00B0 ' + (LOC.lat >= 0 ? 'South' : 'North'));
-
-    // Moon
-    var noonUTC = Date.UTC(p.y, p.m, p.d, 12, 0, 0) - (LOC.tz_offset_min || 0) * 60000;
-    var mp = moonPos(dFromUTC(noonUTC));
-    var mrs = moonRiseSet(p.y, p.m, p.d, LOC.lat, LOC.lng, LOC.tz_offset_min);
-    document.getElementById('cal-moon-svg').innerHTML = moonSVG(mp.phaseAngle, 38, LOC.lat);
-    document.getElementById('cal-moon-name').textContent = mp.phaseName;
-    document.getElementById('cal-moon-meta').textContent = Math.round(mp.illum * 100) + '% lit \u00B7 Day ' + mp.age.toFixed(1) + ' / 29.5';
-    document.getElementById('cal-moon-kv').innerHTML =
-      kv('Moonrise', mrs.rise !== null ? formatLocalMin(mrs.rise) : '--') +
-      kv('Moonset', mrs.set !== null ? formatLocalMin(mrs.set) : '--');
-
-    // Notes
-    renderNotesForSelected();
-  }
-
-  function kv(k, v) {
-    return '<span class="cal-kv-k">' + k + '</span><span class="cal-kv-v">' + v + '</span>';
-  }
-
-  function renderNotesForSelected() {
-    var list = document.getElementById('cal-notes-list');
-    var items = NOTES[selectedDateKey] || [];
-    if (!items.length) {
-      list.innerHTML = '<div class="secondary-text" style="font-size:12.5px;">No notes for this date.</div>';
-      return;
-    }
-    list.innerHTML = items.map(function(n) {
-      return '<div class="cal-note-item">' +
-        '<span>' + esc(n.text) + '</span>' +
-        (IS_LOCAL ? '<button type="button" class="cal-note-del" onclick="deleteCalNote(\'' + esc(n.id) + '\')" aria-label="Delete note">&times;</button>' : '') +
-        '</div>';
-    }).join('');
-  }
-
-  window.deleteCalNote = function(id) {
-    var body = new URLSearchParams();
+  window.deleteCalendarNote = function(noteId) {
+    const body = new URLSearchParams();
     body.set('action', 'delete');
-    body.set('date', selectedDateKey);
-    body.set('id', id);
+    body.set('date', calendarState.selectedDateKey);
+    body.set('id', noteId);
+
     fetch('/api/calendar/notes', { method: 'POST', body: body })
-      .then(function(r) { return r.json(); })
-      .then(function(res) {
-        if (res.error) throw new Error(res.error);
-        NOTES = res.notes || {};
+      .then(function(response) { return response.json(); })
+      .then(function(payload) {
+        if (payload.error) throw new Error(payload.error);
+        calendarState.notesByDate = payload.notes || {};
         renderMonthGrid();
-        renderNotesForSelected();
+        renderNotesForSelectedDay();
       })
       .catch(function(err) { showToast(err.message, true); });
   };
 
-  // ---------------- Sky-Based Date & Time Recovery ----------------
-  var activeDayMethod = 'shadow';
-  var activeTimeMethod = 'sun';
-  var selectedRecoveryMoon = -1; // 0..7 or -1 (none)
-
-  // Precompute solar declination & daylight length for all 365 days of a non-leap reference year (2025)
-  function solveDateFromDeclination(targetDec, trend) {
-    if (isNaN(targetDec) || Math.abs(targetDec) > 23.6) return null;
-    var best = null;
-    for (var doy = 1; doy <= 365; doy++) {
-      var utc = Date.UTC(2025, 0, doy, 12, 0, 0);
-      var sp = sunPos(dFromUTC(utc));
-      var spNext = sunPos(dFromUTC(utc + 86400000));
-      var slope = spNext.dec - sp.dec; // >0 = Dec 21 -> Jun 21, <0 = Jun 21 -> Dec 21
-      var wantPositive = (LOC.lat >= 0) ? (trend === 'rising') : (trend === 'falling');
-      if (wantPositive && slope < -0.005) continue;
-      if (!wantPositive && slope > 0.005) continue;
-      var err = Math.abs(sp.dec - targetDec);
-      if (!best || err < best.err) {
-        var dt = new Date(utc);
-        best = { m: dt.getUTCMonth(), d: dt.getUTCDate(), doy: doy, dec: sp.dec, slope: Math.abs(slope), err: err };
-      }
-    }
-    return best;
-  }
-
-  function recalcDayRecovery() {
-    var out = document.getElementById('rec-day-out');
-    if (!out) return;
-    var est = null;
-    var detail = '';
-
-    if (activeDayMethod === 'shadow') {
-      var h = parseFloat(document.getElementById('rec-sh-h').value);
-      var l = parseFloat(document.getElementById('rec-sh-l').value);
-      var trend = document.getElementById('rec-sh-trend').value;
-      if (isNaN(h) || h <= 0 || isNaN(l) || l < 0) {
-        out.innerHTML = 'Enter stick height and shortest noon shadow length.';
-        return;
-      }
-      var alt = Math.atan2(h, l) * DEG;
-      var dec = LOC.lat >= 0 ? (alt + LOC.lat - 90) : (90 + LOC.lat - alt);
-      if (Math.abs(dec) > 23.6) {
-        out.innerHTML = 'Noon altitude ' + alt.toFixed(1) + '&deg; gives declination ' + dec.toFixed(1) + '&deg; (outside &plusmn;23.4&deg; for this latitude). Check units or location.';
-        return;
-      }
-      est = solveDateFromDeclination(dec, trend);
-      detail = 'Noon alt ' + alt.toFixed(1) + '&deg; &rarr; Dec ' + (dec >= 0 ? '+' : '') + dec.toFixed(1) + '&deg;';
-    } else if (activeDayMethod === 'bearing') {
-      var ev = document.getElementById('rec-br-ev').value;
-      var az = parseFloat(document.getElementById('rec-br-az').value);
-      var trendB = document.getElementById('rec-br-trend').value;
-      if (isNaN(az) || az < 0 || az > 360) {
-        out.innerHTML = 'Enter true compass bearing (0&ndash;360&deg;).';
-        return;
-      }
-      if (ev === 'sunrise' && az > 180) {
-        out.innerHTML = 'Sunrise bearing should be in the eastern half (0&ndash;180&deg;).';
-        return;
-      }
-      if (ev === 'sunset' && az < 180) {
-        out.innerHTML = 'Sunset bearing should be in the western half (180&ndash;360&deg;).';
-        return;
-      }
-      var sinDec = Math.cos(az * RAD) * Math.cos(LOC.lat * RAD);
-      if (Math.abs(sinDec) > 0.405) {
-        out.innerHTML = 'Bearing ' + az.toFixed(1) + '&deg; is outside solar rise/set range at this latitude.';
-        return;
-      }
-      var decB = Math.asin(Math.max(-1, Math.min(1, sinDec))) * DEG;
-      est = solveDateFromDeclination(decB, trendB);
-      detail = 'Bearing ' + az.toFixed(1) + '&deg; &rarr; Dec ' + (decB >= 0 ? '+' : '') + decB.toFixed(1) + '&deg;';
-    } else {
-      var dh = parseFloat(document.getElementById('rec-dl-h').value);
-      var dm = parseFloat(document.getElementById('rec-dl-m').value) || 0;
-      var trendD = document.getElementById('rec-dl-trend').value;
-      if (isNaN(dh) || dh < 0 || dh > 24) {
-        out.innerHTML = 'Enter measured daylight hours and minutes.';
-        return;
-      }
-      var targetMin = dh * 60 + dm;
-      var wantPositive = (LOC.lat >= 0) ? (trendD === 'rising') : (trendD === 'falling');
-      for (var doy = 1; doy <= 365; doy++) {
-        var dt = new Date(Date.UTC(2025, 0, doy));
-        var evD = solarEventMinutes(2025, dt.getUTCMonth(), dt.getUTCDate(), LOC.lat, LOC.lng, LOC.tz_offset_min, 90.833);
-        if (evD.rise.state !== 'ok' || evD.set.state !== 'ok') continue;
-        var spNext = sunPos(dFromUTC(Date.UTC(2025, 0, doy + 1, 12, 0, 0)));
-        var slope = spNext.dec - evD.dec;
-        if (wantPositive && slope < -0.005) continue;
-        if (!wantPositive && slope > 0.005) continue;
-        var dl = evD.set.min - evD.rise.min;
-        var err = Math.abs(dl - targetMin);
-        if (!est || err < est.err) {
-          est = { m: dt.getUTCMonth(), d: dt.getUTCDate(), doy: doy, dec: evD.dec, slope: Math.abs(slope), err: err };
-        }
-      }
-      detail = 'Measured ' + Math.floor(targetMin / 60) + 'h ' + pad2(Math.round(targetMin % 60)) + 'm';
-    }
-
-    if (!est) {
-      out.innerHTML = 'No date matched those values at ' + LOC.lat.toFixed(1) + '&deg; latitude.';
-      return;
-    }
-    var margin = est.slope < 0.08 ? '&plusmn;6&ndash;12 days (near solstice)' : (est.slope < 0.22 ? '&plusmn;3&ndash;5 days' : '&plusmn;1&ndash;2 days');
-    var label = MONTHS[est.m] + ' ' + est.d;
-    out.innerHTML =
-      '<span><strong>' + label + '</strong> &middot; ' + margin + ' <span class="secondary-text">(' + detail + ')</span></span>' +
-      '<button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="useRecoveredMonthDay(' + est.m + ',' + est.d + ')">Use ' + label + '</button>';
-  }
-
-  window.useRecoveredMonthDay = function(m0, d) {
-    document.getElementById('rec-yr-month').value = String(m0);
-    document.getElementById('rec-yr-day').value = String(d);
-    var cur = parseDateKey(document.getElementById('rec-apply-date').value || selectedDateKey);
-    document.getElementById('rec-apply-date').value = dateKeyOf(cur.y || viewYear, m0, d);
-    recalcYearRecovery();
-    recalcTimeRecovery();
-    updateOSCmd();
+  window.useRecoveredMonthDay = function(monthIndex, day) {
+    document.getElementById('rec-yr-month').value = String(monthIndex);
+    document.getElementById('rec-yr-day').value = String(day);
+    const currentApply = parseDateKey(document.getElementById('rec-apply-date').value || calendarState.selectedDateKey);
+    document.getElementById('rec-apply-date').value = formatDateKey(currentApply.year || calendarState.viewYear, monthIndex, day);
+    renderYearRecovery();
+    renderTimeRecovery();
+    renderOSClockCommand();
   };
 
-  function renderMoonPicker() {
-    var wrap = document.getElementById('rec-moon-picker');
-    if (!wrap) return;
-    var phases = [
-      { idx: 0, ang: 0,   name: 'New Moon' },
-      { idx: 1, ang: 45,  name: 'Waxing Cres.' },
-      { idx: 2, ang: 90,  name: 'First Quarter' },
-      { idx: 3, ang: 135, name: 'Waxing Gib.' },
-      { idx: 4, ang: 180, name: 'Full Moon' },
-      { idx: 5, ang: 225, name: 'Waning Gib.' },
-      { idx: 6, ang: 270, name: 'Last Quarter' },
-      { idx: 7, ang: 315, name: 'Waning Cres.' }
-    ];
-    wrap.innerHTML = phases.map(function(ph) {
-      var on = selectedRecoveryMoon === ph.idx;
-      return '<button type="button" class="rec-moon-opt' + (on ? ' active' : '') + '" data-moon-idx="' + ph.idx + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-        moonSVG(ph.ang, 18, LOC.lat) + '<span>' + ph.name + '</span></button>';
-    }).join('');
-  }
-
-  function recalcYearRecovery() {
-    var out = document.getElementById('rec-yr-out');
-    if (!out) return;
-    var m0 = parseInt(document.getElementById('rec-yr-month').value, 10) || 0;
-    var day = Math.max(1, Math.min(31, parseInt(document.getElementById('rec-yr-day').value, 10) || 1));
-    var yMin = Math.max(1900, Math.min(2150, parseInt(document.getElementById('rec-yr-min').value, 10) || 2020));
-    var yMax = Math.max(yMin, Math.min(2150, parseInt(document.getElementById('rec-yr-max').value, 10) || 2070));
-    var wantJup = document.getElementById('rec-yr-jup').value;
-    var wantSat = document.getElementById('rec-yr-sat').value;
-
-    if (selectedRecoveryMoon === -1 && !wantJup && !wantSat) {
-      out.innerHTML = '<div class="secondary-text" style="font-size:13px;">Pick the observed Moon phase (and optionally Jupiter or Saturn\'s constellation) to match candidate years.</div>';
-      return;
-    }
-
-    var targetPhaseDeg = selectedRecoveryMoon >= 0 ? selectedRecoveryMoon * 45 : null;
-    var matches = [];
-    for (var y = yMin; y <= yMax; y++) {
-      var maxD = new Date(Date.UTC(y, m0 + 1, 0)).getUTCDate();
-      var clampedD = Math.min(day, maxD);
-      var utc = Date.UTC(y, m0, clampedD, 21, 0, 0) - (LOC.tz_offset_min || 0) * 60000;
-      var dVal = dFromUTC(utc);
-      var sun = sunPos(dVal);
-      var moon = moonPos(dVal, sun);
-      var jLon = planetEclipticLon('Jupiter', dVal, sun);
-      var sLon = planetEclipticLon('Saturn', dVal, sun);
-      var jZod = zodiacForLon(jLon);
-      var sZod = zodiacForLon(sLon);
-
-      var score = 0;
-      var moonErrDeg = 0;
-      if (targetPhaseDeg !== null) {
-        moonErrDeg = Math.abs(((moon.phaseAngle - targetPhaseDeg + 540) % 360) - 180);
-        if (moonErrDeg > 28) continue; // > ~2.3 days off
-        score += moonErrDeg;
-      }
-      if (wantJup) {
-        var jDist = angularDistToZodiac(jLon, wantJup);
-        if (jDist > 6) continue;
-        score += jDist * 3;
-      }
-      if (wantSat) {
-        var sDist = angularDistToZodiac(sLon, wantSat);
-        if (sDist > 6) continue;
-        score += sDist * 3;
-      }
-      matches.push({ y: y, m: m0, d: clampedD, moon: moon, moonErrDays: moonErrDeg / 12.19, jZod: jZod, sZod: sZod, score: score });
-    }
-
-    matches.sort(function(a, b) { return a.score - b.score; });
-    if (!matches.length) {
-      out.innerHTML = '<div class="secondary-text" style="font-size:13px;">No years in ' + yMin + '&ndash;' + yMax + ' matched all selected sky clues. Try clearing one planet or widening the year range.</div>';
-      return;
-    }
-    out.innerHTML = matches.slice(0, 6).map(function(m) {
-      var dk = dateKeyOf(m.y, m.m, m.d);
-      var mInfo = m.moon.phaseName + ' (' + Math.round(m.moon.illum * 100) + '%)';
-      return '<div class="rec-year-row">' +
-        '<div><strong>' + m.y + '</strong> <span class="secondary-text">(' + MONTHS[m.m].slice(0, 3) + ' ' + m.d + ') &middot; ' + mInfo + ' &middot; Jup: ' + m.jZod + ' &middot; Sat: ' + m.sZod + '</span></div>' +
-        '<button type="button" class="btn" style="min-height:26px;padding:0.08rem 0.5rem;font-size:12px;" onclick="useRecoveredDate(\'' + dk + '\')">Use ' + m.y + '</button>' +
-      '</div>';
-    }).join('');
-  }
-
-  window.useRecoveredDate = function(dk) {
-    document.getElementById('rec-apply-date').value = dk;
-    recalcTimeRecovery();
-    updateOSCmd();
+  window.useRecoveredDate = function(dateKey) {
+    document.getElementById('rec-apply-date').value = dateKey;
+    renderTimeRecovery();
+    renderOSClockCommand();
   };
 
-  function drawDipperDial(clock12) {
-    var svg = document.getElementById('rec-dipper-dial');
-    if (!svg) return;
-    // Standard 12h clock angle where 12 = top (-90 deg), 3 = right (0 deg), 6 = bottom (+90 deg), 9 = left (180 deg)
-    var angRad = ((clock12 / 12) * 360 - 90) * RAD;
-    var cx = 80, cy = 80, r = 64;
-    var x2 = cx + Math.cos(angRad) * 50;
-    var y2 = cy + Math.sin(angRad) * 50;
-    var x1 = cx + Math.cos(angRad) * 30;
-    var y1 = cy + Math.sin(angRad) * 30;
-    var ticks = [
-      { n: '12', x: 80, y: 14 },
-      { n: '3',  x: 148, y: 84 },
-      { n: '6',  x: 80, y: 154 },
-      { n: '9',  x: 12, y: 84 }
-    ];
-    svg.innerHTML =
-      '<circle cx="80" cy="80" r="' + r + '" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.2"/>' +
-      '<line x1="80" y1="80" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="var(--color-accent)" stroke-width="2" stroke-dasharray="3 2"/>' +
-      '<circle cx="80" cy="80" r="3.5" fill="var(--color-text-primary)"/>' +
-      '<circle cx="' + x1.toFixed(1) + '" cy="' + y1.toFixed(1) + '" r="3.2" fill="var(--color-accent)"/>' +
-      '<circle cx="' + x2.toFixed(1) + '" cy="' + y2.toFixed(1) + '" r="3.2" fill="var(--color-accent)"/>' +
-      ticks.map(function(t) {
-        return '<text x="' + t.x + '" y="' + t.y + '" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.7" font-weight="600">' + t.n + '</text>';
-      }).join('');
-  }
-
-  function recalcTimeRecovery() {
-    var out = document.getElementById('rec-time-out');
-    if (!out) return;
-    var dk = document.getElementById('rec-apply-date').value || selectedDateKey;
-    var p = parseDateKey(dk);
-
-    if (activeTimeMethod === 'sun') {
-      var h = parseFloat(document.getElementById('rec-tm-h').value);
-      var l = parseFloat(document.getElementById('rec-tm-l').value);
-      var side = document.getElementById('rec-tm-side').value;
-      if (isNaN(h) || h <= 0 || isNaN(l) || l < 0) {
-        out.innerHTML = 'Enter stick height and current shadow length.';
-        return;
-      }
-      var altDeg = Math.atan2(h, l) * DEG;
-      var sunEv = solarEventMinutes(p.y, p.m, p.d, LOC.lat, LOC.lng, LOC.tz_offset_min, 90.833);
-      var cosHA = (Math.sin(altDeg * RAD) - Math.sin(LOC.lat * RAD) * Math.sin(sunEv.dec * RAD)) /
-                  (Math.cos(LOC.lat * RAD) * Math.cos(sunEv.dec * RAD) + 1e-12);
-      if (cosHA > 1 || cosHA < -1) {
-        var maxAlt = 90 - Math.abs(LOC.lat - sunEv.dec);
-        out.innerHTML = 'Measured sun altitude (' + altDeg.toFixed(1) + '&deg;) exceeds today\'s solar noon peak (' + maxAlt.toFixed(1) + '&deg;).';
-        return;
-      }
-      var haMin = Math.acos(cosHA) * DEG * 4;
-      var estMin = side === 'am' ? (sunEv.noon - haMin) : (sunEv.noon + haMin);
-      var hhmm = formatLocalMin(estMin);
-      out.innerHTML =
-        '<span><strong>' + hhmm + '</strong> <span class="secondary-text">(Sun alt ' + altDeg.toFixed(1) + '&deg; &middot; Solar noon ' + formatLocalMin(sunEv.noon) + ')</span></span>' +
-        '<button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="useRecoveredTime(\'' + hhmm + '\')">Use ' + hhmm + '</button>';
-    } else {
-      var c12 = parseFloat(document.getElementById('rec-dip-clock').value);
-      if (isNaN(c12)) c12 = 12;
-      drawDipperDial(c12);
-      var hDisp = Math.floor(c12) || 12;
-      var mDisp = Math.round((c12 - Math.floor(c12)) * 60);
-      document.getElementById('rec-dip-readout').textContent = pad2(hDisp) + ':' + pad2(mDisp) + ' dial position (Northern Hemisphere)';
-      if (LOC.lat < 0) {
-        out.innerHTML = 'Big Dipper / Polaris is not visible from the Southern Hemisphere. Use Sun Shadow during the day.';
-        return;
-      }
-      // Dubhe RA = 11.062h; stars rotate counter-clockwise around Polaris
-      var haHours = (((12 - c12) * 2) % 24 + 24) % 24;
-      var lstDeg = normDeg((11.062 + haHours) * 15);
-      var jd0 = toJD(Date.UTC(p.y, p.m, p.d, 0, 0, 0));
-      var gmst0 = gmstDegAtJD(jd0);
-      var utDeg = normDeg(lstDeg - LOC.lng - gmst0);
-      var utHours = utDeg / 15.04106864; // sidereal-to-solar rate
-      var localMin = utHours * 60 + (LOC.tz_offset_min || 0);
-      var hhmmN = formatLocalMin(localMin);
-      out.innerHTML =
-        '<span><strong>' + hhmmN + '</strong> <span class="secondary-text">(&plusmn;15 min &middot; LST ' + (lstDeg / 15).toFixed(1) + 'h)</span></span>' +
-        '<button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="useRecoveredTime(\'' + hhmmN + '\')">Use ' + hhmmN + '</button>';
-    }
-  }
-
-  window.useRecoveredTime = function(hhmm) {
-    document.getElementById('rec-apply-time').value = hhmm;
-    updateOSCmd();
+  window.useRecoveredTime = function(timeText) {
+    document.getElementById('rec-apply-time').value = timeText;
+    renderOSClockCommand();
   };
 
-  function buildTargetUTCMS() {
-    var dStr = document.getElementById('rec-apply-date').value;
-    var tStr = document.getElementById('rec-apply-time').value;
-    if (!dStr || !tStr) return null;
-    var dp = parseDateKey(dStr);
-    var tp = tStr.split(':').map(Number);
-    if (isNaN(dp.y) || isNaN(tp[0]) || isNaN(tp[1])) return null;
-    return Date.UTC(dp.y, dp.m, dp.d, tp[0], tp[1], 0) - (LOC.tz_offset_min || 0) * 60000;
-  }
-
-  function updateOSCmd() {
-    var el = document.getElementById('rec-os-cmd');
-    if (!el) return;
-    var dStr = document.getElementById('rec-apply-date').value || selectedDateKey;
-    var tStr = document.getElementById('rec-apply-time').value || '12:00';
-    if (CLOCK.host_os === 'windows') {
-      el.textContent = 'Set-Date -Date "' + dStr + ' ' + tStr + ':00"';
-    } else {
-      el.textContent = 'sudo date -s "' + dStr + ' ' + tStr + ':00"';
-    }
-  }
-
-  window.copyOSCmd = function() {
-    var txt = (document.getElementById('rec-os-cmd') || {}).textContent || '';
-    if (!txt || txt === '--') return;
-    var ta = document.createElement('textarea');
-    ta.value = txt;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); showToast('Command copied.'); } catch (_) {}
-    document.body.removeChild(ta);
-  };
-
-  window.applyRecoveredClock = function(source) {
-    var targetMS = buildTargetUTCMS();
-    if (targetMS === null) {
+  window.applyRecoveredClock = function(sourceLabel) {
+    const targetUtcMs = readApplyTargetUtcMs();
+    if (targetUtcMs === null) {
       showToast('Enter both Date and Local Time first.', true);
       return;
     }
-    var body = new URLSearchParams();
-    body.set('target_unix_ms', String(targetMS));
-    body.set('source', source || 'Sky recovery');
+
+    const body = new URLSearchParams();
+    body.set('target_unix_ms', String(targetUtcMs));
+    body.set('source', sourceLabel || 'Sky recovery');
+
     fetch('/api/calendar/clock', { method: 'POST', body: body })
-      .then(function(r) { return r.json(); })
-      .then(function(res) {
-        if (res.error) throw new Error(res.error);
-        CLOCK.offset_sec = res.offset_sec;
-        CLOCK.server_unix_ms = res.server_unix_ms;
-        CLOCK.source = res.source;
-        clientBootMS = Date.now();
-        serverDeltaMS = CLOCK.server_unix_ms - clientBootMS;
-        updateTopClock();
+      .then(function(response) { return response.json(); })
+      .then(function(payload) {
+        if (payload.error) throw new Error(payload.error);
+        syncClockFromServerPayload(payload);
         jumpToToday();
         showToast('ARK date and time reinstated.');
       })
@@ -1681,159 +885,1139 @@
   };
 
   window.resetArkClock = function() {
-    var body = new URLSearchParams();
+    const body = new URLSearchParams();
     body.set('reset', '1');
+
     fetch('/api/calendar/clock', { method: 'POST', body: body })
-      .then(function(r) { return r.json(); })
-      .then(function(res) {
-        if (res.error) throw new Error(res.error);
-        CLOCK.offset_sec = 0;
-        CLOCK.server_unix_ms = res.server_unix_ms;
-        CLOCK.source = '';
-        clientBootMS = Date.now();
-        serverDeltaMS = CLOCK.server_unix_ms - clientBootMS;
-        updateTopClock();
+      .then(function(response) { return response.json(); })
+      .then(function(payload) {
+        if (payload.error) throw new Error(payload.error);
+        syncClockFromServerPayload(payload);
         jumpToToday();
         showToast('Clock reset to host system time.');
       })
       .catch(function(err) { showToast(err.message, true); });
   };
 
-  function recalcAllRecovery() {
-    renderMoonPicker();
-    recalcDayRecovery();
-    recalcYearRecovery();
-    recalcTimeRecovery();
-    updateOSCmd();
+  window.copyOSCommand = function() {
+    const commandText = (document.getElementById('rec-os-cmd') || {}).textContent || '';
+    if (!commandText || commandText === '--') return;
+    // Plain-HTTP LAN pages cannot use navigator.clipboard; use an offscreen textarea copy fallback.
+    const textarea = document.createElement('textarea');
+    textarea.value = commandText;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    try {
+      document.execCommand('copy');
+      showToast('Command copied.');
+    } catch (_) {}
+    document.body.removeChild(textarea);
+  };
+
+  // ---------------- Startup Initialization ----------------
+  function initializeCalendarApp() {
+    calendarState.serverDeltaMs = (calendarState.clock.server_unix_ms || Date.now()) - Date.now();
+    restoreBrowserLocationIfNeeded();
+
+    const nowParts = getLocalDateParts(getCurrentArkTimeMs());
+    calendarState.viewYear = nowParts.year;
+    calendarState.viewMonthIndex = nowParts.monthIndex;
+    calendarState.selectedDateKey = formatDateKey(nowParts.year, nowParts.monthIndex, nowParts.day);
+
+    populateLocationControls();
+    populateRecoveryControls(nowParts);
+    bindEventListeners();
+
+    renderTopClock();
+    setInterval(renderTopClock, 1000);
+    renderMonthGrid();
+    renderSelectedDayPanel();
   }
 
-  // ---------------- Wire Events & Init ----------------
-  document.getElementById('cal-days-grid').addEventListener('click', function(e) {
-    var btn = e.target.closest('.cal-day');
-    if (!btn) return;
-    var k = btn.getAttribute('data-date');
-    if (!k) return;
-    selectedDateKey = k;
-    var p = parseDateKey(k);
-    viewYear = p.y;
-    viewMonth = p.m;
-    renderMonthGrid();
-    renderSelectedDay();
-  });
+  function restoreBrowserLocationIfNeeded() {
+    try {
+      const savedLocal = JSON.parse(localStorage.getItem('ark_calendar_loc') || 'null');
+      if (savedLocal && typeof savedLocal.lat === 'number' && typeof savedLocal.lng === 'number') {
+        calendarState.location.lat = savedLocal.lat;
+        calendarState.location.lng = savedLocal.lng;
+        if (typeof savedLocal.tz_offset_min === 'number') {
+          calendarState.location.tz_offset_min = savedLocal.tz_offset_min;
+        }
+        return;
+      }
+      if (!calendarState.location.has_saved && savedMapPins.length === 0) {
+        const lastMapView = JSON.parse(localStorage.getItem('ark_maps_prefs') || 'null');
+        if (lastMapView && typeof lastMapView.lat === 'number' && typeof lastMapView.lng === 'number') {
+          calendarState.location.lat = lastMapView.lat;
+          calendarState.location.lng = lastMapView.lng;
+        }
+      }
+    } catch (_) {}
+  }
 
-  document.getElementById('cal-year-input').addEventListener('change', function() {
-    var v = parseInt(this.value, 10);
-    if (!isNaN(v) && v >= 1900 && v <= 2150) {
-      viewYear = v;
-      renderMonthGrid();
+  function saveLocationToBrowser() {
+    try {
+      localStorage.setItem('ark_calendar_loc', JSON.stringify({
+        lat: calendarState.location.lat,
+        lng: calendarState.location.lng,
+        tz_offset_min: calendarState.location.tz_offset_min
+      }));
+    } catch (_) {}
+  }
+
+  function persistLocationToServer() {
+    const body = new URLSearchParams();
+    body.set('lat', String(calendarState.location.lat));
+    body.set('lng', String(calendarState.location.lng));
+    body.set('tz_offset_min', String(calendarState.location.tz_offset_min));
+    body.set('label', calendarState.location.label || 'Saved Location');
+    fetch('/api/calendar/location', { method: 'POST', body: body }).catch(function() {});
+  }
+
+  function syncClockFromServerPayload(payload) {
+    calendarState.clock.offset_sec = payload.offset_sec || 0;
+    calendarState.clock.server_unix_ms = payload.server_unix_ms || Date.now();
+    calendarState.clock.source = payload.source || '';
+    calendarState.serverDeltaMs = calendarState.clock.server_unix_ms - Date.now();
+    renderTopClock();
+  }
+
+  // ---------------- Sun & Moon Astronomy Helpers ----------------
+  function normalizeDegrees(angleDeg) {
+    return ((angleDeg % 360) + 360) % 360;
+  }
+
+  function wrapDegreesSigned(angleDeg) {
+    return ((angleDeg + 540) % 360) - 180;
+  }
+
+  function clampNumber(value, minValue, maxValue) {
+    return Math.max(minValue, Math.min(maxValue, value));
+  }
+
+  function utcMsToJulianDate(utcMs) {
+    return utcMs / MS_PER_DAY + UNIX_EPOCH_JD;
+  }
+
+  function utcMsToSchlyterDays(utcMs) {
+    return utcMsToJulianDate(utcMs) - SCHLYTER_EPOCH_JD;
+  }
+
+  function computeGreenwichSiderealDeg(julianDate) {
+    return normalizeDegrees(280.46061837 + 360.98564736629 * (julianDate - J2000_JD));
+  }
+
+  function computeSunPosition(schlyterDays) {
+    const perihelionLonDeg = 282.9404 + 4.70935e-5 * schlyterDays;
+    const eccentricity = 0.016709 - 1.151e-9 * schlyterDays;
+    const meanAnomalyDeg = normalizeDegrees(356.0470 + 0.9856002585 * schlyterDays);
+    const meanAnomalyRad = meanAnomalyDeg * DEG_TO_RAD;
+
+    const eccentricAnomalyRad = meanAnomalyRad + eccentricity * Math.sin(meanAnomalyRad) * (1 + eccentricity * Math.cos(meanAnomalyRad));
+    const xOrbit = Math.cos(eccentricAnomalyRad) - eccentricity;
+    const yOrbit = Math.sqrt(1 - eccentricity * eccentricity) * Math.sin(eccentricAnomalyRad);
+    const trueAnomalyDeg = Math.atan2(yOrbit, xOrbit) * RAD_TO_DEG;
+    const radiusAU = Math.hypot(xOrbit, yOrbit);
+
+    const eclipticLonDeg = normalizeDegrees(trueAnomalyDeg + perihelionLonDeg);
+    const eclipticLonRad = eclipticLonDeg * DEG_TO_RAD;
+    const xEcliptic = radiusAU * Math.cos(eclipticLonRad);
+    const yEcliptic = radiusAU * Math.sin(eclipticLonRad);
+    const yEquatorial = yEcliptic * Math.cos(EARTH_OBLIQUITY_RAD);
+    const zEquatorial = yEcliptic * Math.sin(EARTH_OBLIQUITY_RAD);
+
+    const rightAscensionDeg = normalizeDegrees(Math.atan2(yEquatorial, xEcliptic) * RAD_TO_DEG);
+    const declinationDeg = Math.atan2(zEquatorial, Math.hypot(xEcliptic, yEquatorial)) * RAD_TO_DEG;
+    const meanLongitudeDeg = normalizeDegrees(perihelionLonDeg + meanAnomalyDeg);
+    const equationOfTimeMinutes = wrapDegreesSigned(meanLongitudeDeg - rightAscensionDeg) * 4;
+
+    return {
+      eclipticLonDeg: eclipticLonDeg,
+      rightAscensionDeg: rightAscensionDeg,
+      declinationDeg: declinationDeg,
+      equationOfTimeMinutes: equationOfTimeMinutes,
+      meanAnomalyDeg: meanAnomalyDeg,
+      meanLongitudeDeg: meanLongitudeDeg
+    };
+  }
+
+  function computeMoonPosition(schlyterDays, sunPosition) {
+    const sun = sunPosition || computeSunPosition(schlyterDays);
+    const ascendingNodeDeg = normalizeDegrees(125.1228 - 0.0529538083 * schlyterDays);
+    const inclinationDeg = 5.1454;
+    const argPerigeeDeg = normalizeDegrees(318.0634 + 0.1643573223 * schlyterDays);
+    const semiMajorEarthRadii = 60.2666;
+    const eccentricity = 0.054900;
+    const meanAnomalyDeg = normalizeDegrees(115.3654 + 13.0649929509 * schlyterDays);
+    const meanAnomalyRad = meanAnomalyDeg * DEG_TO_RAD;
+
+    // One Newton-Raphson refinement keeps Kepler's equation well under 0.01 degrees.
+    let eccentricAnomalyRad = meanAnomalyRad + eccentricity * Math.sin(meanAnomalyRad) * (1 + eccentricity * Math.cos(meanAnomalyRad));
+    eccentricAnomalyRad -= (eccentricAnomalyRad - eccentricity * Math.sin(eccentricAnomalyRad) - meanAnomalyRad) /
+      (1 - eccentricity * Math.cos(eccentricAnomalyRad));
+
+    const xOrbit = semiMajorEarthRadii * (Math.cos(eccentricAnomalyRad) - eccentricity);
+    const yOrbit = semiMajorEarthRadii * Math.sqrt(1 - eccentricity * eccentricity) * Math.sin(eccentricAnomalyRad);
+    const trueAnomalyDeg = Math.atan2(yOrbit, xOrbit) * RAD_TO_DEG;
+    const distanceEarthRadii = Math.hypot(xOrbit, yOrbit);
+
+    const argLatRad = (trueAnomalyDeg + argPerigeeDeg) * DEG_TO_RAD;
+    const nodeRad = ascendingNodeDeg * DEG_TO_RAD;
+    const incRad = inclinationDeg * DEG_TO_RAD;
+    const xEcl = distanceEarthRadii * (Math.cos(nodeRad) * Math.cos(argLatRad) - Math.sin(nodeRad) * Math.sin(argLatRad) * Math.cos(incRad));
+    const yEcl = distanceEarthRadii * (Math.sin(nodeRad) * Math.cos(argLatRad) + Math.cos(nodeRad) * Math.sin(argLatRad) * Math.cos(incRad));
+    const zEcl = distanceEarthRadii * (Math.sin(argLatRad) * Math.sin(incRad));
+
+    const rawLonDeg = normalizeDegrees(Math.atan2(yEcl, xEcl) * RAD_TO_DEG);
+    const eclipticLatDeg = Math.atan2(zEcl, Math.hypot(xEcl, yEcl)) * RAD_TO_DEG;
+
+    // Major Schlyter lunar longitude perturbations (~0.1 deg phase precision across centuries).
+    const meanMoonLonDeg = normalizeDegrees(ascendingNodeDeg + argPerigeeDeg + meanAnomalyDeg);
+    const meanElongationDeg = meanMoonLonDeg - sun.meanLongitudeDeg;
+    const meanArgLatDeg = meanMoonLonDeg - ascendingNodeDeg;
+    const sunAnomalyDeg = sun.meanAnomalyDeg;
+
+    const perturbedLonDeg = normalizeDegrees(rawLonDeg
+      - 1.274 * Math.sin((meanAnomalyDeg - 2 * meanElongationDeg) * DEG_TO_RAD)
+      + 0.658 * Math.sin(2 * meanElongationDeg * DEG_TO_RAD)
+      - 0.186 * Math.sin(sunAnomalyDeg * DEG_TO_RAD)
+      - 0.059 * Math.sin((2 * meanAnomalyDeg - 2 * meanElongationDeg) * DEG_TO_RAD)
+      - 0.057 * Math.sin((meanAnomalyDeg - 2 * meanElongationDeg + sunAnomalyDeg) * DEG_TO_RAD)
+      + 0.053 * Math.sin((meanAnomalyDeg + 2 * meanElongationDeg) * DEG_TO_RAD)
+      + 0.046 * Math.sin((2 * meanElongationDeg - sunAnomalyDeg) * DEG_TO_RAD)
+      + 0.041 * Math.sin((meanAnomalyDeg - sunAnomalyDeg) * DEG_TO_RAD)
+      - 0.035 * Math.sin(meanElongationDeg * DEG_TO_RAD)
+      - 0.031 * Math.sin((meanAnomalyDeg + sunAnomalyDeg) * DEG_TO_RAD)
+      - 0.015 * Math.sin((2 * meanArgLatDeg - 2 * meanElongationDeg) * DEG_TO_RAD)
+      + 0.011 * Math.sin((meanAnomalyDeg - 4 * meanElongationDeg) * DEG_TO_RAD)
+    );
+
+    const lonRad = perturbedLonDeg * DEG_TO_RAD;
+    const latRad = eclipticLatDeg * DEG_TO_RAD;
+    const xEq = Math.cos(lonRad) * Math.cos(latRad);
+    const yEq = Math.sin(lonRad) * Math.cos(latRad) * Math.cos(EARTH_OBLIQUITY_RAD) - Math.sin(latRad) * Math.sin(EARTH_OBLIQUITY_RAD);
+    const zEq = Math.sin(lonRad) * Math.cos(latRad) * Math.sin(EARTH_OBLIQUITY_RAD) + Math.sin(latRad) * Math.cos(EARTH_OBLIQUITY_RAD);
+
+    const phaseAngleDeg = normalizeDegrees(perturbedLonDeg - sun.eclipticLonDeg);
+    const illuminatedFraction = (1 - Math.cos(phaseAngleDeg * DEG_TO_RAD)) / 2;
+    const ageDays = (phaseAngleDeg / 360) * SYNODIC_MONTH_DAYS;
+    const phaseIndex = Math.floor(((phaseAngleDeg + 22.5) % 360) / 45);
+
+    return {
+      rightAscensionDeg: normalizeDegrees(Math.atan2(yEq, xEq) * RAD_TO_DEG),
+      declinationDeg: Math.atan2(zEq, Math.hypot(xEq, yEq)) * RAD_TO_DEG,
+      phaseAngleDeg: phaseAngleDeg,
+      illuminatedFraction: illuminatedFraction,
+      ageDays: ageDays,
+      phaseIndex: phaseIndex,
+      phaseLabel: MOON_PHASES[phaseIndex].label
+    };
+  }
+
+  function computeBodyAltAz(rightAscensionDeg, declinationDeg, latitudeDeg, localSiderealDeg) {
+    const hourAngleRad = (localSiderealDeg - rightAscensionDeg) * DEG_TO_RAD;
+    const latRad = latitudeDeg * DEG_TO_RAD;
+    const decRad = declinationDeg * DEG_TO_RAD;
+
+    const sinAlt = clampNumber(
+      Math.sin(decRad) * Math.sin(latRad) + Math.cos(decRad) * Math.cos(latRad) * Math.cos(hourAngleRad),
+      -1, 1
+    );
+    const altRad = Math.asin(sinAlt);
+    const cosAz = clampNumber(
+      (Math.sin(decRad) - Math.sin(altRad) * Math.sin(latRad)) / (Math.cos(altRad) * Math.cos(latRad) + 1e-12),
+      -1, 1
+    );
+    let azDeg = Math.acos(cosAz) * RAD_TO_DEG;
+    if (Math.sin(hourAngleRad) > 0) azDeg = 360 - azDeg;
+
+    return { altitudeDeg: altRad * RAD_TO_DEG, azimuthDeg: azDeg };
+  }
+
+  function computeSolarDayEvents(params) {
+    const noonEstimateUtcMs = Date.UTC(params.year, params.monthIndex, params.day, 12, 0, 0) - params.tzOffsetMin * 60000;
+    const initialSun = computeSunPosition(utcMsToSchlyterDays(noonEstimateUtcMs));
+    const initialNoonLocalMin = 720 - 4 * params.longitudeDeg - initialSun.equationOfTimeMinutes + params.tzOffsetMin;
+
+    function solveHorizonCrossing(isSunrise) {
+      let estimateLocalMin = initialNoonLocalMin + (isSunrise ? -360 : 360);
+      for (let step = 0; step < 2; step++) {
+        const utcMs = Date.UTC(params.year, params.monthIndex, params.day, 0, 0, 0) + (estimateLocalMin - params.tzOffsetMin) * 60000;
+        const sun = computeSunPosition(utcMsToSchlyterDays(utcMs));
+        const cosHourAngle = (Math.cos(params.zenithDeg * DEG_TO_RAD) - Math.sin(params.latitudeDeg * DEG_TO_RAD) * Math.sin(sun.declinationDeg * DEG_TO_RAD)) /
+          (Math.cos(params.latitudeDeg * DEG_TO_RAD) * Math.cos(sun.declinationDeg * DEG_TO_RAD) + 1e-12);
+        if (cosHourAngle > 1) return { status: 'always_below', localMinutes: null };
+        if (cosHourAngle < -1) return { status: 'always_above', localMinutes: null };
+        const halfDayMinutes = Math.acos(cosHourAngle) * RAD_TO_DEG * 4;
+        const solarNoonMin = 720 - 4 * params.longitudeDeg - sun.equationOfTimeMinutes + params.tzOffsetMin;
+        estimateLocalMin = isSunrise ? (solarNoonMin - halfDayMinutes) : (solarNoonMin + halfDayMinutes);
+      }
+      return { status: 'ok', localMinutes: estimateLocalMin };
     }
-  });
 
-  document.getElementById('cal-note-form').addEventListener('submit', function(e) {
-    e.preventDefault();
-    var inp = document.getElementById('cal-note-input');
-    var txt = (inp.value || '').trim();
-    if (!txt) return;
-    var body = new URLSearchParams();
-    body.set('action', 'add');
-    body.set('date', selectedDateKey);
-    body.set('text', txt);
-    fetch('/api/calendar/notes', { method: 'POST', body: body })
-      .then(function(r) { return r.json(); })
-      .then(function(res) {
-        if (res.error) throw new Error(res.error);
-        NOTES = res.notes || {};
-        inp.value = '';
+    const noonUtcMs = Date.UTC(params.year, params.monthIndex, params.day, 0, 0, 0) + (initialNoonLocalMin - params.tzOffsetMin) * 60000;
+    const noonSun = computeSunPosition(utcMsToSchlyterDays(noonUtcMs));
+    const exactSolarNoonMin = 720 - 4 * params.longitudeDeg - noonSun.equationOfTimeMinutes + params.tzOffsetMin;
+
+    return {
+      sunrise: solveHorizonCrossing(true),
+      sunset: solveHorizonCrossing(false),
+      solarNoonMin: exactSolarNoonMin,
+      declinationDeg: noonSun.declinationDeg
+    };
+  }
+
+  function computeMoonRiseAndSet(year, monthIndex, day, location) {
+    const localMidnightUtcMs = Date.UTC(year, monthIndex, day, 0, 0, 0) - location.tz_offset_min * 60000;
+
+    function moonAltitudeAboveHorizon(minutesFromMidnight) {
+      const utcMs = localMidnightUtcMs + minutesFromMidnight * 60000;
+      const jd = utcMsToJulianDate(utcMs);
+      const moon = computeMoonPosition(jd - SCHLYTER_EPOCH_JD);
+      const localSiderealDeg = normalizeDegrees(computeGreenwichSiderealDeg(jd) + location.lng);
+      return computeBodyAltAz(moon.rightAscensionDeg, moon.declinationDeg, location.lat, localSiderealDeg).altitudeDeg - MOON_HORIZON_ALT_DEG;
+    }
+
+    let riseMinutes = null;
+    let setMinutes = null;
+    let previousAlt = moonAltitudeAboveHorizon(0);
+
+    for (let minute = 30; minute <= MINUTES_PER_DAY; minute += 30) {
+      const currentAlt = moonAltitudeAboveHorizon(minute);
+      if (previousAlt < 0 && currentAlt >= 0 && riseMinutes === null) {
+        riseMinutes = (minute - 30) + 30 * (-previousAlt / (currentAlt - previousAlt));
+      } else if (previousAlt >= 0 && currentAlt < 0 && setMinutes === null) {
+        setMinutes = (minute - 30) + 30 * (previousAlt / (previousAlt - currentAlt));
+      }
+      previousAlt = currentAlt;
+    }
+    return { riseMinutes: riseMinutes, setMinutes: setMinutes };
+  }
+
+  // Finds the Moon's upper transit (highest point in sky) and half-arc duration for a given local date.
+  function computeMoonArcForDate(year, monthIndex, day, location) {
+    const localNoonUtcMs = Date.UTC(year, monthIndex, day, 12, 0, 0) - location.tz_offset_min * 60000;
+    let transitUtcMs = localNoonUtcMs;
+
+    for (let step = 0; step < 4; step++) {
+      const jd = utcMsToJulianDate(transitUtcMs);
+      const moon = computeMoonPosition(jd - SCHLYTER_EPOCH_JD);
+      const localSiderealDeg = normalizeDegrees(computeGreenwichSiderealDeg(jd) + location.lng);
+      const hourAngleDeg = wrapDegreesSigned(localSiderealDeg - moon.rightAscensionDeg);
+      transitUtcMs -= (hourAngleDeg / MOON_HOUR_ANGLE_DEG_PER_HOUR) * 3600000;
+    }
+
+    const transitMoon = computeMoonPosition(utcMsToSchlyterDays(transitUtcMs));
+    const latRad = location.lat * DEG_TO_RAD;
+    const decRad = transitMoon.declinationDeg * DEG_TO_RAD;
+    const cosHalfArc = (Math.sin(MOON_HORIZON_ALT_DEG * DEG_TO_RAD) - Math.sin(latRad) * Math.sin(decRad)) /
+      (Math.cos(latRad) * Math.cos(decRad) + 1e-12);
+
+    const isAlwaysBelow = cosHalfArc > 1;
+    const isAlwaysAbove = cosHalfArc < -1;
+    const halfArcMinutes = isAlwaysBelow ? 0 : (isAlwaysAbove ? 720 : (Math.acos(cosHalfArc) * RAD_TO_DEG / MOON_HOUR_ANGLE_DEG_PER_HOUR) * 60);
+
+    return {
+      transitUtcMs: transitUtcMs,
+      halfArcMinutes: halfArcMinutes,
+      isAlwaysBelow: isAlwaysBelow,
+      isAlwaysAbove: isAlwaysAbove,
+      phaseLabel: transitMoon.phaseLabel
+    };
+  }
+
+  function findPrimaryMoonPhaseOnDay(year, monthIndex, day) {
+    const dayStartUtcMs = Date.UTC(year, monthIndex, day, 0, 0, 0) - calendarState.location.tz_offset_min * 60000;
+    const startAngle = computeMoonPosition(utcMsToSchlyterDays(dayStartUtcMs)).phaseAngleDeg;
+    let endAngle = computeMoonPosition(utcMsToSchlyterDays(dayStartUtcMs + MS_PER_DAY)).phaseAngleDeg;
+    if (endAngle < startAngle) endAngle += 360;
+
+    const primaryCrossings = [
+      { targetDeg: 0,   angleDeg: 0,   label: 'New Moon' },
+      { targetDeg: 90,  angleDeg: 90,  label: 'First Quarter' },
+      { targetDeg: 180, angleDeg: 180, label: 'Full Moon' },
+      { targetDeg: 270, angleDeg: 270, label: 'Last Quarter' },
+      { targetDeg: 360, angleDeg: 0,   label: 'New Moon' }
+    ];
+    for (const crossing of primaryCrossings) {
+      if (startAngle <= crossing.targetDeg && endAngle > crossing.targetDeg) {
+        return { angleDeg: crossing.angleDeg, label: crossing.label };
+      }
+    }
+    return null;
+  }
+
+  function buildMoonPhaseSVG(phaseAngleDeg, sizePx, latitudeDeg) {
+    const size = sizePx || 16;
+    const radius = 8;
+    const angle = normalizeDegrees(phaseAngleDeg);
+    const litColor = '#E6C66A';
+    const darkColor = '#242B30';
+    const hemisphereTransform = latitudeDeg < 0 ? ' transform="translate(20,0) scale(-1,1)"' : '';
+
+    let discMarkup = '';
+    if (angle < 4 || angle > 356) {
+      discMarkup = '<circle cx="10" cy="10" r="' + radius + '" fill="' + darkColor + '"/>';
+    } else if (Math.abs(angle - 180) < 4) {
+      discMarkup = '<circle cx="10" cy="10" r="' + radius + '" fill="' + litColor + '"/>';
+    } else {
+      const terminatorRx = Math.max(0.01, Math.abs(Math.cos(angle * DEG_TO_RAD)) * radius).toFixed(2);
+      const isWaxing = angle < 180;
+      const outerSweep = isWaxing ? 1 : 0;
+      const innerSweep = isWaxing ? (angle < 90 ? 0 : 1) : (angle < 270 ? 1 : 0);
+      const pathData = 'M 10 2 A 8 8 0 0 ' + outerSweep + ' 10 18 A ' + terminatorRx + ' 8 0 0 ' + innerSweep + ' 10 2 Z';
+      discMarkup = '<circle cx="10" cy="10" r="' + radius + '" fill="' + darkColor + '"/><path d="' + pathData + '" fill="' + litColor + '"/>';
+    }
+
+    return '<svg viewBox="0 0 20 20" width="' + size + '" height="' + size + '" style="display:inline-block;vertical-align:middle;flex-shrink:0;" aria-hidden="true">' +
+      '<g' + hemisphereTransform + '>' + discMarkup + '</g>' +
+      '<circle cx="10" cy="10" r="' + radius + '" fill="none" stroke="currentColor" stroke-opacity="0.32" stroke-width="0.9"/>' +
+      '</svg>';
+  }
+
+  // ---------------- Date & Formatting Helpers ----------------
+  function getCurrentArkTimeMs() {
+    return Date.now() + calendarState.serverDeltaMs + (Number(calendarState.clock.offset_sec) || 0) * 1000;
+  }
+
+  function getLocalDateParts(utcMs) {
+    const shifted = new Date(utcMs + (calendarState.location.tz_offset_min || 0) * 60000);
+    return {
+      year: shifted.getUTCFullYear(),
+      monthIndex: shifted.getUTCMonth(),
+      day: shifted.getUTCDate(),
+      weekdayIndex: shifted.getUTCDay(),
+      hour: shifted.getUTCHours(),
+      minute: shifted.getUTCMinutes(),
+      second: shifted.getUTCSeconds()
+    };
+  }
+
+  function padTwo(value) {
+    return (value < 10 ? '0' : '') + value;
+  }
+
+  function formatDateKey(year, monthIndex, day) {
+    return year + '-' + padTwo(monthIndex + 1) + '-' + padTwo(day);
+  }
+
+  function parseDateKey(dateKey) {
+    const parts = String(dateKey || '').split('-').map(Number);
+    return { year: parts[0], monthIndex: (parts[1] || 1) - 1, day: parts[2] || 1 };
+  }
+
+  function formatMinutesAsClock(totalMinutes) {
+    if (totalMinutes === null || isNaN(totalMinutes)) return '--';
+    const wrapped = Math.round(((totalMinutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY);
+    return padTwo(Math.floor(wrapped / 60)) + ':' + padTwo(wrapped % 60);
+  }
+
+  function formatUtcMsAsLocalClock(utcMs) {
+    const parts = getLocalDateParts(utcMs);
+    return padTwo(parts.hour) + ':' + padTwo(parts.minute);
+  }
+
+  function getDayOfYear(year, monthIndex, day) {
+    return Math.floor((Date.UTC(year, monthIndex, day) - Date.UTC(year, 0, 1)) / MS_PER_DAY) + 1;
+  }
+
+  function getDaysInYear(year) {
+    const isLeapYear = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    return isLeapYear ? 366 : 365;
+  }
+
+  function fallbackEscapeHTML(text) {
+    return String(text || '').replace(/[&<>"']/g, function(ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function buildKeyValueRow(label, value) {
+    return '<span class="cal-kv-k">' + label + '</span><span class="cal-kv-v">' + value + '</span>';
+  }
+
+  function showToast(message, isError) {
+    const toast = document.getElementById('cal-toast');
+    if (!toast) return;
+    toast.style.display = 'block';
+    toast.style.borderColor = isError ? 'var(--color-error, #B91C1C)' : 'var(--color-accent)';
+    toast.textContent = message;
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(function() { toast.style.display = 'none'; }, 4000);
+  }
+
+  // ---------------- Calendar View Rendering ----------------
+  function renderTopClock() {
+    const now = getLocalDateParts(getCurrentArkTimeMs());
+    const dateEl = document.getElementById('cal-live-date');
+    const timeEl = document.getElementById('cal-live-time');
+    if (dateEl) dateEl.textContent = WEEKDAY_NAMES[now.weekdayIndex] + ', ' + MONTH_NAMES[now.monthIndex].slice(0, 3) + ' ' + now.day + ', ' + now.year;
+    if (timeEl) timeEl.textContent = padTwo(now.hour) + ':' + padTwo(now.minute) + ':' + padTwo(now.second);
+
+    const hasCustomClockOffset = Number(calendarState.clock.offset_sec || 0) !== 0;
+    const offsetBadge = document.getElementById('cal-offset-badge');
+    const topResetBtn = document.getElementById('cal-reset-clock-top');
+    const recoverResetBtn = document.getElementById('rec-reset-btn');
+
+    if (offsetBadge) {
+      offsetBadge.style.display = hasCustomClockOffset ? 'inline-flex' : 'none';
+      offsetBadge.textContent = hasCustomClockOffset ? (calendarState.clock.source || 'Custom clock') : '';
+    }
+    if (topResetBtn) topResetBtn.style.display = hasCustomClockOffset ? '' : 'none';
+    if (recoverResetBtn) recoverResetBtn.style.display = hasCustomClockOffset ? '' : 'none';
+  }
+
+  function renderLocationButtonLabel() {
+    const button = document.getElementById('cal-loc-toggle');
+    if (!button) return;
+    const ns = calendarState.location.lat >= 0 ? 'N' : 'S';
+    const ew = calendarState.location.lng >= 0 ? 'E' : 'W';
+    const isOpen = document.getElementById('cal-loc-panel').classList.contains('open');
+    button.innerHTML = Math.abs(calendarState.location.lat).toFixed(2) + '&deg;' + ns + ', ' +
+      Math.abs(calendarState.location.lng).toFixed(2) + '&deg;' + ew + ' ' + (isOpen ? '&#9652;' : '&#9662;');
+  }
+
+  function populateLocationControls() {
+    document.getElementById('cal-lat').value = Number(calendarState.location.lat).toFixed(4);
+    document.getElementById('cal-lng').value = Number(calendarState.location.lng).toFixed(4);
+    document.getElementById('cal-tz').value = (calendarState.location.tz_offset_min || 0) / 60;
+
+    const pinWrap = document.getElementById('cal-pin-pick-wrap');
+    const pinSelect = document.getElementById('cal-pin-pick');
+    if (pinWrap && pinSelect && savedMapPins.length > 0) {
+      pinWrap.style.display = 'flex';
+      pinSelect.innerHTML = '<option value="">Choose map pin...</option>' + savedMapPins.map(function(pin, index) {
+        return '<option value="' + index + '">' + escapeHTML(pin.title || ('Pin ' + (index + 1))) + '</option>';
+      }).join('');
+      pinSelect.onchange = function() {
+        const chosenIndex = parseInt(pinSelect.value, 10);
+        if (isNaN(chosenIndex) || !savedMapPins[chosenIndex]) return;
+        document.getElementById('cal-lat').value = Number(savedMapPins[chosenIndex].lat).toFixed(4);
+        document.getElementById('cal-lng').value = Number(savedMapPins[chosenIndex].lng).toFixed(4);
+        applyLocationInput(savedMapPins[chosenIndex].title);
+      };
+    }
+    renderLocationButtonLabel();
+  }
+
+  function renderMonthGrid() {
+    document.getElementById('cal-month-name').textContent = MONTH_NAMES[calendarState.viewMonthIndex];
+    document.getElementById('cal-year-input').value = calendarState.viewYear;
+    const grid = document.getElementById('cal-days-grid');
+    if (!grid) return;
+
+    const today = getLocalDateParts(getCurrentArkTimeMs());
+    const todayKey = formatDateKey(today.year, today.monthIndex, today.day);
+    const firstWeekday = new Date(Date.UTC(calendarState.viewYear, calendarState.viewMonthIndex, 1)).getUTCDay();
+    const daysInCurrentMonth = new Date(Date.UTC(calendarState.viewYear, calendarState.viewMonthIndex + 1, 0)).getUTCDate();
+    const daysInPrevMonth = new Date(Date.UTC(calendarState.viewYear, calendarState.viewMonthIndex, 0)).getUTCDate();
+    const cellCount = (firstWeekday + daysInCurrentMonth) > 35 ? 42 : 35;
+
+    const cellsMarkup = [];
+    for (let cellIndex = 0; cellIndex < cellCount; cellIndex++) {
+      const cell = resolveCalendarCellDate(cellIndex, firstWeekday, daysInCurrentMonth, daysInPrevMonth);
+      const dateKey = formatDateKey(cell.year, cell.monthIndex, cell.day);
+      const primaryPhase = findPrimaryMoonPhaseOnDay(cell.year, cell.monthIndex, cell.day);
+      const dayNotes = calendarState.notesByDate[dateKey];
+      const hasNotes = Array.isArray(dayNotes) && dayNotes.length > 0;
+
+      const classList = 'cal-day' +
+        (cell.isOtherMonth ? ' other-month' : '') +
+        (dateKey === todayKey ? ' is-today' : '') +
+        (dateKey === calendarState.selectedDateKey ? ' is-selected' : '');
+
+      cellsMarkup.push(
+        '<button type="button" class="' + classList + '" data-date="' + dateKey + '" aria-label="' +
+          MONTH_NAMES[cell.monthIndex] + ' ' + cell.day + ', ' + cell.year + (primaryPhase ? ', ' + primaryPhase.label : '') + '">' +
+          '<span class="cal-day-top">' +
+            '<span class="cal-day-num tabular">' + cell.day + '</span>' +
+            (primaryPhase ? '<span title="' + primaryPhase.label + '">' + buildMoonPhaseSVG(primaryPhase.angleDeg, 14, calendarState.location.lat) + '</span>' : '') +
+          '</span>' +
+          '<span class="cal-day-bottom">' +
+            (hasNotes ? '<span class="cal-note-dot" title="' + dayNotes.length + ' note(s)"></span>' : '<span></span>') +
+          '</span>' +
+        '</button>'
+      );
+    }
+    grid.innerHTML = cellsMarkup.join('');
+  }
+
+  function resolveCalendarCellDate(cellIndex, firstWeekday, daysInCurrentMonth, daysInPrevMonth) {
+    let year = calendarState.viewYear;
+    let monthIndex = calendarState.viewMonthIndex;
+    let day = 1;
+    let isOtherMonth = false;
+
+    if (cellIndex < firstWeekday) {
+      day = daysInPrevMonth - firstWeekday + cellIndex + 1;
+      monthIndex--;
+      if (monthIndex < 0) { monthIndex = 11; year--; }
+      isOtherMonth = true;
+    } else if (cellIndex >= firstWeekday + daysInCurrentMonth) {
+      day = cellIndex - firstWeekday - daysInCurrentMonth + 1;
+      monthIndex++;
+      if (monthIndex > 11) { monthIndex = 0; year++; }
+      isOtherMonth = true;
+    } else {
+      day = cellIndex - firstWeekday + 1;
+    }
+    return { year: year, monthIndex: monthIndex, day: day, isOtherMonth: isOtherMonth };
+  }
+
+  function renderSelectedDayPanel() {
+    const selected = parseDateKey(calendarState.selectedDateKey);
+    const utcDate = new Date(Date.UTC(selected.year, selected.monthIndex, selected.day));
+    const today = getLocalDateParts(getCurrentArkTimeMs());
+    const dayDiff = Math.round((Date.UTC(selected.year, selected.monthIndex, selected.day) - Date.UTC(today.year, today.monthIndex, today.day)) / MS_PER_DAY);
+    const relativeLabel = dayDiff === 0 ? 'Today' : (dayDiff > 0 ? ('In ' + dayDiff + 'd') : (Math.abs(dayDiff) + 'd ago'));
+
+    document.getElementById('cal-sel-title').textContent =
+      WEEKDAY_NAMES[utcDate.getUTCDay()] + ', ' + MONTH_NAMES[selected.monthIndex] + ' ' + selected.day + ', ' + selected.year;
+    document.getElementById('cal-sel-sub').textContent =
+      'Day ' + getDayOfYear(selected.year, selected.monthIndex, selected.day) + ' / ' + getDaysInYear(selected.year) + ' \u00B7 ' + relativeLabel;
+
+    renderSunAlmanac(selected);
+    renderMoonAlmanac(selected);
+    renderNotesForSelectedDay();
+  }
+
+  function renderSunAlmanac(selected) {
+    const loc = calendarState.location;
+    const common = { year: selected.year, monthIndex: selected.monthIndex, day: selected.day, latitudeDeg: loc.lat, longitudeDeg: loc.lng, tzOffsetMin: loc.tz_offset_min };
+    const sun = computeSolarDayEvents(Object.assign({ zenithDeg: SUNRISE_ZENITH_DEG }, common));
+    const civil = computeSolarDayEvents(Object.assign({ zenithDeg: CIVIL_TWILIGHT_ZENITH_DEG }, common));
+    const nautical = computeSolarDayEvents(Object.assign({ zenithDeg: NAUTICAL_TWILIGHT_ZENITH_DEG }, common));
+
+    const sunriseText = formatSolarEventText(sun.sunrise, 'No sunrise');
+    const sunsetText = formatSolarEventText(sun.sunset, 'No sunset');
+    const daylightText = formatDaylightDuration(sun.sunrise, sun.sunset);
+    const civilText = formatTwilightPair(civil);
+    const nauticalText = formatTwilightPair(nautical);
+
+    const rawTiltDeg = loc.lat - sun.declinationDeg;
+    const tiltDirection = rawTiltDeg >= 0 ? 'South' : 'North';
+    const dailyTiltDeg = clampNumber(Math.abs(rawTiltDeg), 0, 85);
+    const annualTiltDeg = clampNumber(Math.abs(loc.lat), 0, 85);
+
+    document.getElementById('cal-sun-kv').innerHTML =
+      buildKeyValueRow('Sunrise', sunriseText) +
+      buildKeyValueRow('Solar Noon', formatMinutesAsClock(sun.solarNoonMin)) +
+      buildKeyValueRow('Sunset', sunsetText) +
+      buildKeyValueRow('Daylight', daylightText) +
+      buildKeyValueRow('Civil Twilight', civilText) +
+      buildKeyValueRow('Nautical Twilight', nauticalText) +
+      buildKeyValueRow('Panel Tilt Today', dailyTiltDeg.toFixed(1) + '\u00B0 ' + tiltDirection) +
+      buildKeyValueRow('Fixed Year Tilt', annualTiltDeg.toFixed(1) + '\u00B0 ' + (loc.lat >= 0 ? 'South' : 'North'));
+  }
+
+  function formatSolarEventText(crossing, polarNightLabel) {
+    if (crossing.status === 'ok') return formatMinutesAsClock(crossing.localMinutes);
+    return crossing.status === 'always_above' ? '24h sun' : polarNightLabel;
+  }
+
+  function formatDaylightDuration(sunrise, sunset) {
+    if (sunrise.status === 'ok' && sunset.status === 'ok') {
+      const totalMin = Math.round(sunset.localMinutes - sunrise.localMinutes);
+      return Math.floor(totalMin / 60) + 'h ' + padTwo(totalMin % 60) + 'm';
+    }
+    return sunrise.status === 'always_above' ? '24h 00m' : '0h 00m';
+  }
+
+  function formatTwilightPair(twilightEvents) {
+    if (twilightEvents.sunrise.status !== 'ok' || twilightEvents.sunset.status !== 'ok') return '--';
+    return formatMinutesAsClock(twilightEvents.sunrise.localMinutes) + ' / ' + formatMinutesAsClock(twilightEvents.sunset.localMinutes);
+  }
+
+  function renderMoonAlmanac(selected) {
+    const loc = calendarState.location;
+    const localNoonUtcMs = Date.UTC(selected.year, selected.monthIndex, selected.day, 12, 0, 0) - loc.tz_offset_min * 60000;
+    const moon = computeMoonPosition(utcMsToSchlyterDays(localNoonUtcMs));
+    const riseSet = computeMoonRiseAndSet(selected.year, selected.monthIndex, selected.day, loc);
+
+    document.getElementById('cal-moon-svg').innerHTML = buildMoonPhaseSVG(moon.phaseAngleDeg, 38, loc.lat);
+    document.getElementById('cal-moon-name').textContent = moon.phaseLabel;
+    document.getElementById('cal-moon-meta').textContent = Math.round(moon.illuminatedFraction * 100) + '% lit \u00B7 Day ' + moon.ageDays.toFixed(1) + ' / 29.5';
+    document.getElementById('cal-moon-kv').innerHTML =
+      buildKeyValueRow('Moonrise', riseSet.riseMinutes !== null ? formatMinutesAsClock(riseSet.riseMinutes) : '--') +
+      buildKeyValueRow('Moonset', riseSet.setMinutes !== null ? formatMinutesAsClock(riseSet.setMinutes) : '--');
+  }
+
+  function renderNotesForSelectedDay() {
+    const listEl = document.getElementById('cal-notes-list');
+    const items = calendarState.notesByDate[calendarState.selectedDateKey] || [];
+    if (items.length === 0) {
+      listEl.innerHTML = '<div class="secondary-text" style="font-size:12.5px;">No notes for this date.</div>';
+      return;
+    }
+    listEl.innerHTML = items.map(function(note) {
+      const deleteButton = isLocalHost
+        ? '<button type="button" class="cal-note-del" onclick="deleteCalendarNote(\'' + escapeHTML(note.id) + '\')" aria-label="Delete note">&times;</button>'
+        : '';
+      return '<div class="cal-note-item"><span>' + escapeHTML(note.text) + '</span>' + deleteButton + '</div>';
+    }).join('');
+  }
+
+  // ---------------- Step 1: Day of Year Recovery (Sun Only) ----------------
+  function findDateForSolarDeclination(targetDeclinationDeg, dayLengthTrend) {
+    if (isNaN(targetDeclinationDeg) || Math.abs(targetDeclinationDeg) > MAX_SOLAR_DECLINATION_DEG) return null;
+    const wantsRisingDeclination = calendarState.location.lat >= 0 ? (dayLengthTrend === 'rising') : (dayLengthTrend === 'falling');
+    let bestMatch = null;
+
+    for (let doy = 1; doy <= 365; doy++) {
+      const utcMs = Date.UTC(REFERENCE_NON_LEAP_YEAR, 0, doy, 12, 0, 0);
+      const sunToday = computeSunPosition(utcMsToSchlyterDays(utcMs));
+      const sunTomorrow = computeSunPosition(utcMsToSchlyterDays(utcMs + MS_PER_DAY));
+      const dailySlopeDeg = sunTomorrow.declinationDeg - sunToday.declinationDeg;
+
+      if (wantsRisingDeclination && dailySlopeDeg < -0.005) continue;
+      if (!wantsRisingDeclination && dailySlopeDeg > 0.005) continue;
+
+      const errorDeg = Math.abs(sunToday.declinationDeg - targetDeclinationDeg);
+      if (!bestMatch || errorDeg < bestMatch.error) {
+        const utcDate = new Date(utcMs);
+        bestMatch = { monthIndex: utcDate.getUTCMonth(), day: utcDate.getUTCDate(), slopeAbsDeg: Math.abs(dailySlopeDeg), error: errorDeg };
+      }
+    }
+    return bestMatch;
+  }
+
+  function solveDayFromNoonShadow() {
+    const stickHeight = parseFloat(document.getElementById('rec-sh-h').value);
+    const shadowLength = parseFloat(document.getElementById('rec-sh-l').value);
+    const trend = document.getElementById('rec-sh-trend').value;
+    if (isNaN(stickHeight) || stickHeight <= 0 || isNaN(shadowLength) || shadowLength < 0) {
+      return { status: 'prompt', message: 'Enter stick height and shortest noon shadow length.' };
+    }
+
+    const noonAltitudeDeg = Math.atan2(stickHeight, shadowLength) * RAD_TO_DEG;
+    const latDeg = calendarState.location.lat;
+    const declinationDeg = latDeg >= 0 ? (noonAltitudeDeg + latDeg - 90) : (90 + latDeg - noonAltitudeDeg);
+    if (Math.abs(declinationDeg) > MAX_SOLAR_DECLINATION_DEG) {
+      return { status: 'error', message: 'Noon altitude ' + noonAltitudeDeg.toFixed(1) + '&deg; gives declination ' + declinationDeg.toFixed(1) + '&deg; (outside &plusmn;23.4&deg; for this latitude).' };
+    }
+
+    const match = findDateForSolarDeclination(declinationDeg, trend);
+    if (!match) return { status: 'error', message: 'No date matched that shadow at this latitude.' };
+    return { status: 'ok', match: match, detail: 'Noon alt ' + noonAltitudeDeg.toFixed(1) + '&deg; &rarr; Dec ' + (declinationDeg >= 0 ? '+' : '') + declinationDeg.toFixed(1) + '&deg;' };
+  }
+
+  function solveDayFromHorizonBearing() {
+    const eventType = document.getElementById('rec-br-ev').value;
+    const bearingDeg = parseFloat(document.getElementById('rec-br-az').value);
+    const trend = document.getElementById('rec-br-trend').value;
+    if (isNaN(bearingDeg) || bearingDeg < 0 || bearingDeg > 360) {
+      return { status: 'prompt', message: 'Enter true compass bearing (0&ndash;360&deg;).' };
+    }
+    if (eventType === 'sunrise' && bearingDeg > 180) {
+      return { status: 'error', message: 'Sunrise bearing should be in the eastern half (0&ndash;180&deg;).' };
+    }
+    if (eventType === 'sunset' && bearingDeg < 180) {
+      return { status: 'error', message: 'Sunset bearing should be in the western half (180&ndash;360&deg;).' };
+    }
+
+    const sinDeclination = Math.cos(bearingDeg * DEG_TO_RAD) * Math.cos(calendarState.location.lat * DEG_TO_RAD);
+    if (Math.abs(sinDeclination) > 0.405) {
+      return { status: 'error', message: 'Bearing ' + bearingDeg.toFixed(1) + '&deg; is outside solar rise/set range at this latitude.' };
+    }
+    const declinationDeg = Math.asin(clampNumber(sinDeclination, -1, 1)) * RAD_TO_DEG;
+    const match = findDateForSolarDeclination(declinationDeg, trend);
+    if (!match) return { status: 'error', message: 'No date matched that bearing at this latitude.' };
+    return { status: 'ok', match: match, detail: 'Bearing ' + bearingDeg.toFixed(1) + '&deg; &rarr; Dec ' + (declinationDeg >= 0 ? '+' : '') + declinationDeg.toFixed(1) + '&deg;' };
+  }
+
+  function solveDayFromDaylightLength() {
+    const hours = parseFloat(document.getElementById('rec-dl-h').value);
+    const minutes = parseFloat(document.getElementById('rec-dl-m').value) || 0;
+    const trend = document.getElementById('rec-dl-trend').value;
+    if (isNaN(hours) || hours < 0 || hours > 24) {
+      return { status: 'prompt', message: 'Enter measured daylight hours and minutes.' };
+    }
+
+    const targetMinutes = hours * 60 + minutes;
+    const loc = calendarState.location;
+    const wantsRisingDeclination = loc.lat >= 0 ? (trend === 'rising') : (trend === 'falling');
+    let bestMatch = null;
+
+    for (let doy = 1; doy <= 365; doy++) {
+      const utcDate = new Date(Date.UTC(REFERENCE_NON_LEAP_YEAR, 0, doy));
+      const events = computeSolarDayEvents({
+        year: REFERENCE_NON_LEAP_YEAR,
+        monthIndex: utcDate.getUTCMonth(),
+        day: utcDate.getUTCDate(),
+        latitudeDeg: loc.lat,
+        longitudeDeg: loc.lng,
+        tzOffsetMin: loc.tz_offset_min,
+        zenithDeg: SUNRISE_ZENITH_DEG
+      });
+      if (events.sunrise.status !== 'ok' || events.sunset.status !== 'ok') continue;
+
+      const nextDaySun = computeSunPosition(utcMsToSchlyterDays(Date.UTC(REFERENCE_NON_LEAP_YEAR, 0, doy + 1, 12, 0, 0)));
+      const slopeDeg = nextDaySun.declinationDeg - events.declinationDeg;
+      if (wantsRisingDeclination && slopeDeg < -0.005) continue;
+      if (!wantsRisingDeclination && slopeDeg > 0.005) continue;
+
+      const errorMin = Math.abs((events.sunset.localMinutes - events.sunrise.localMinutes) - targetMinutes);
+      if (!bestMatch || errorMin < bestMatch.error) {
+        bestMatch = { monthIndex: utcDate.getUTCMonth(), day: utcDate.getUTCDate(), slopeAbsDeg: Math.abs(slopeDeg), error: errorMin };
+      }
+    }
+
+    if (!bestMatch) return { status: 'error', message: 'No date matched that daylight length at this latitude.' };
+    return { status: 'ok', match: bestMatch, detail: 'Measured ' + Math.floor(targetMinutes / 60) + 'h ' + padTwo(Math.round(targetMinutes % 60)) + 'm' };
+  }
+
+  function renderDayRecovery() {
+    const outputEl = document.getElementById('rec-day-out');
+    if (!outputEl) return;
+    const solver = DAY_RECOVERY_SOLVERS[calendarState.activeDayMethod];
+    const result = solver();
+
+    if (result.status !== 'ok') {
+      outputEl.innerHTML = result.message;
+      return;
+    }
+
+    const match = result.match;
+    const accuracyBand = match.slopeAbsDeg < 0.08
+      ? '&plusmn;6&ndash;12 days (near solstice)'
+      : (match.slopeAbsDeg < 0.22 ? '&plusmn;3&ndash;5 days' : '&plusmn;1&ndash;2 days');
+    const dateLabel = MONTH_NAMES[match.monthIndex] + ' ' + match.day;
+
+    outputEl.innerHTML =
+      '<span><strong>' + dateLabel + '</strong> &middot; ' + accuracyBand + ' <span class="secondary-text">(' + result.detail + ')</span></span>' +
+      '<button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="useRecoveredMonthDay(' + match.monthIndex + ',' + match.day + ')">Use ' + dateLabel + '</button>';
+  }
+
+  // ---------------- Step 2: Year Recovery (Moon Phase Only) ----------------
+  function renderMoonPhasePicker() {
+    const picker = document.getElementById('rec-moon-picker');
+    if (!picker) return;
+    picker.innerHTML = MOON_PHASES.map(function(phase) {
+      const isActive = calendarState.selectedMoonPhaseIndex === phase.index;
+      return '<button type="button" class="rec-moon-opt' + (isActive ? ' active' : '') + '" data-moon-idx="' + phase.index + '" aria-pressed="' + (isActive ? 'true' : 'false') + '">' +
+        buildMoonPhaseSVG(phase.angleDeg, 18, calendarState.location.lat) +
+        '<span>' + phase.shortLabel + '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function renderYearRecovery() {
+    const outputEl = document.getElementById('rec-yr-out');
+    if (!outputEl) return;
+
+    if (calendarState.selectedMoonPhaseIndex < 0) {
+      outputEl.innerHTML = '<div class="secondary-text" style="font-size:13px;">Pick the Moon phase you see on this date to list matching years (roughly 19 years apart).</div>';
+      return;
+    }
+
+    const monthIndex = parseInt(document.getElementById('rec-yr-month').value, 10) || 0;
+    const day = clampNumber(parseInt(document.getElementById('rec-yr-day').value, 10) || 1, 1, 31);
+    const startYear = clampNumber(parseInt(document.getElementById('rec-yr-min').value, 10) || 2020, MIN_YEAR, MAX_YEAR);
+    const endYear = clampNumber(parseInt(document.getElementById('rec-yr-max').value, 10) || 2070, startYear, MAX_YEAR);
+    const targetPhaseAngleDeg = MOON_PHASES[calendarState.selectedMoonPhaseIndex].angleDeg;
+
+    const candidates = [];
+    for (let year = startYear; year <= endYear; year++) {
+      const maxDayInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+      const clampedDay = Math.min(day, maxDayInMonth);
+      const eveningUtcMs = Date.UTC(year, monthIndex, clampedDay, 21, 0, 0) - calendarState.location.tz_offset_min * 60000;
+      const moon = computeMoonPosition(utcMsToSchlyterDays(eveningUtcMs));
+      const phaseErrorDeg = Math.abs(wrapDegreesSigned(moon.phaseAngleDeg - targetPhaseAngleDeg));
+
+      if (phaseErrorDeg <= MAX_MOON_PHASE_MATCH_ERROR_DEG) {
+        candidates.push({ year: year, monthIndex: monthIndex, day: clampedDay, moon: moon, phaseErrorDeg: phaseErrorDeg });
+      }
+    }
+
+    candidates.sort(function(a, b) { return a.phaseErrorDeg - b.phaseErrorDeg; });
+    if (candidates.length === 0) {
+      outputEl.innerHTML = '<div class="secondary-text" style="font-size:13px;">No years in ' + startYear + '&ndash;' + endYear + ' matched that Moon phase. Try widening the year range.</div>';
+      return;
+    }
+
+    outputEl.innerHTML = candidates.slice(0, 6).map(function(item) {
+      const dateKey = formatDateKey(item.year, item.monthIndex, item.day);
+      const litPercent = Math.round(item.moon.illuminatedFraction * 100);
+      return '<div class="rec-year-row">' +
+        '<div><strong>' + item.year + '</strong> <span class="secondary-text">(' + MONTH_NAMES[item.monthIndex].slice(0, 3) + ' ' + item.day + ') &middot; ' +
+          item.moon.phaseLabel + ' (' + litPercent + '% lit, Day ' + item.moon.ageDays.toFixed(1) + ')</span></div>' +
+        '<button type="button" class="btn" style="min-height:26px;padding:0.08rem 0.5rem;font-size:12px;" onclick="useRecoveredDate(\'' + dateKey + '\')">Use ' + item.year + '</button>' +
+      '</div>';
+    }).join('');
+  }
+
+  // ---------------- Step 3: Time of Day Recovery (Sun Shadow or Moon Arc) ----------------
+  function renderMoonPositionButtons() {
+    const container = document.getElementById('rec-moon-pos');
+    if (!container) return;
+    container.innerHTML = MOON_SKY_POSITIONS.map(function(pos) {
+      const isActive = calendarState.selectedMoonPositionId === pos.id;
+      return '<button type="button" class="btn' + (isActive ? ' btn-primary' : '') + '" data-moon-pos="' + pos.id + '" style="min-height:30px;padding:0.12rem 0.6rem;font-size:12.5px;" aria-pressed="' + (isActive ? 'true' : 'false') + '">' + pos.label + '</button>';
+    }).join('');
+  }
+
+  function solveTimeFromSunShadow(dateParts) {
+    const stickHeight = parseFloat(document.getElementById('rec-tm-h').value);
+    const shadowLength = parseFloat(document.getElementById('rec-tm-l').value);
+    const sideOfNoon = document.getElementById('rec-tm-side').value;
+    if (isNaN(stickHeight) || stickHeight <= 0 || isNaN(shadowLength) || shadowLength < 0) {
+      return { status: 'prompt', message: 'Enter stick height and current shadow length.' };
+    }
+
+    const loc = calendarState.location;
+    const sunAltitudeDeg = Math.atan2(stickHeight, shadowLength) * RAD_TO_DEG;
+    const sunEvents = computeSolarDayEvents({
+      year: dateParts.year,
+      monthIndex: dateParts.monthIndex,
+      day: dateParts.day,
+      latitudeDeg: loc.lat,
+      longitudeDeg: loc.lng,
+      tzOffsetMin: loc.tz_offset_min,
+      zenithDeg: SUNRISE_ZENITH_DEG
+    });
+
+    const cosHourAngle = (Math.sin(sunAltitudeDeg * DEG_TO_RAD) - Math.sin(loc.lat * DEG_TO_RAD) * Math.sin(sunEvents.declinationDeg * DEG_TO_RAD)) /
+      (Math.cos(loc.lat * DEG_TO_RAD) * Math.cos(sunEvents.declinationDeg * DEG_TO_RAD) + 1e-12);
+    if (cosHourAngle > 1 || cosHourAngle < -1) {
+      const peakAltDeg = 90 - Math.abs(loc.lat - sunEvents.declinationDeg);
+      return { status: 'error', message: 'Measured sun altitude (' + sunAltitudeDeg.toFixed(1) + '&deg;) exceeds today\'s solar noon peak (' + peakAltDeg.toFixed(1) + '&deg;).' };
+    }
+
+    const offsetFromNoonMin = Math.acos(cosHourAngle) * RAD_TO_DEG * 4;
+    const localMinutes = sideOfNoon === 'am' ? (sunEvents.solarNoonMin - offsetFromNoonMin) : (sunEvents.solarNoonMin + offsetFromNoonMin);
+    return {
+      status: 'ok',
+      timeText: formatMinutesAsClock(localMinutes),
+      detail: 'Sun alt ' + sunAltitudeDeg.toFixed(1) + '&deg; &middot; Solar noon ' + formatMinutesAsClock(sunEvents.solarNoonMin)
+    };
+  }
+
+  function solveTimeFromMoonSkyPosition(dateParts) {
+    const loc = calendarState.location;
+    const moonArc = computeMoonArcForDate(dateParts.year, dateParts.monthIndex, dateParts.day, loc);
+    if (moonArc.isAlwaysBelow) {
+      return { status: 'error', message: 'The Moon stays below the horizon at this latitude on this date.' };
+    }
+
+    const bearingInput = document.getElementById('rec-moon-az').value.trim();
+    if (bearingInput !== '') {
+      const targetBearingDeg = parseFloat(bearingInput);
+      if (isNaN(targetBearingDeg) || targetBearingDeg < 0 || targetBearingDeg > 360) {
+        return { status: 'error', message: 'Moon compass bearing must be 0&ndash;360&deg;.' };
+      }
+      return solveMoonTimeFromBearing(moonArc, targetBearingDeg, loc);
+    }
+
+    const preset = MOON_SKY_POSITIONS.find(function(item) { return item.id === calendarState.selectedMoonPositionId; }) || MOON_SKY_POSITIONS[2];
+    const offsetFromTransitMin = (preset.arcFraction - 0.5) * 2 * moonArc.halfArcMinutes;
+    const estimatedUtcMs = moonArc.transitUtcMs + offsetFromTransitMin * 60000;
+    const peakClock = formatUtcMsAsLocalClock(moonArc.transitUtcMs);
+
+    return {
+      status: 'ok',
+      timeText: formatUtcMsAsLocalClock(estimatedUtcMs),
+      detail: preset.label + ' &middot; Moon peak ' + peakClock + ' (' + moonArc.phaseLabel + ')'
+    };
+  }
+
+  function solveMoonTimeFromBearing(moonArc, targetBearingDeg, location) {
+    let bestUtcMs = null;
+    let smallestErrorDeg = 999;
+
+    for (let offsetMin = -moonArc.halfArcMinutes; offsetMin <= moonArc.halfArcMinutes; offsetMin += 5) {
+      const candidateUtcMs = moonArc.transitUtcMs + offsetMin * 60000;
+      const jd = utcMsToJulianDate(candidateUtcMs);
+      const moon = computeMoonPosition(jd - SCHLYTER_EPOCH_JD);
+      const localSiderealDeg = normalizeDegrees(computeGreenwichSiderealDeg(jd) + location.lng);
+      const altAz = computeBodyAltAz(moon.rightAscensionDeg, moon.declinationDeg, location.lat, localSiderealDeg);
+      if (altAz.altitudeDeg < -1) continue;
+
+      const errorDeg = Math.abs(wrapDegreesSigned(altAz.azimuthDeg - targetBearingDeg));
+      if (errorDeg < smallestErrorDeg) {
+        smallestErrorDeg = errorDeg;
+        bestUtcMs = candidateUtcMs;
+      }
+    }
+
+    if (bestUtcMs === null || smallestErrorDeg > 15) {
+      return { status: 'error', message: 'The Moon does not pass near ' + targetBearingDeg.toFixed(0) + '&deg; while above the horizon on this date.' };
+    }
+    return {
+      status: 'ok',
+      timeText: formatUtcMsAsLocalClock(bestUtcMs),
+      detail: 'Moon bearing ' + targetBearingDeg.toFixed(0) + '&deg; &middot; Moon peak ' + formatUtcMsAsLocalClock(moonArc.transitUtcMs)
+    };
+  }
+
+  function renderTimeRecovery() {
+    const outputEl = document.getElementById('rec-time-out');
+    if (!outputEl) return;
+    const dateKey = document.getElementById('rec-apply-date').value || calendarState.selectedDateKey;
+    const solver = TIME_RECOVERY_SOLVERS[calendarState.activeTimeMethod];
+    const result = solver(parseDateKey(dateKey));
+
+    if (result.status !== 'ok') {
+      outputEl.innerHTML = result.message;
+      return;
+    }
+
+    outputEl.innerHTML =
+      '<span><strong>' + result.timeText + '</strong> <span class="secondary-text">(' + result.detail + ')</span></span>' +
+      '<button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="useRecoveredTime(\'' + result.timeText + '\')">Use ' + result.timeText + '</button>';
+  }
+
+  function readApplyTargetUtcMs() {
+    const dateText = document.getElementById('rec-apply-date').value;
+    const timeText = document.getElementById('rec-apply-time').value;
+    if (!dateText || !timeText) return null;
+    const dateParts = parseDateKey(dateText);
+    const timeParts = timeText.split(':').map(Number);
+    if (isNaN(dateParts.year) || isNaN(timeParts[0]) || isNaN(timeParts[1])) return null;
+    return Date.UTC(dateParts.year, dateParts.monthIndex, dateParts.day, timeParts[0], timeParts[1], 0) -
+      (calendarState.location.tz_offset_min || 0) * 60000;
+  }
+
+  function renderOSClockCommand() {
+    const cmdEl = document.getElementById('rec-os-cmd');
+    if (!cmdEl) return;
+    const dateText = document.getElementById('rec-apply-date').value || calendarState.selectedDateKey;
+    const timeText = document.getElementById('rec-apply-time').value || '12:00';
+    cmdEl.textContent = calendarState.clock.host_os === 'windows'
+      ? ('Set-Date -Date "' + dateText + ' ' + timeText + ':00"')
+      : ('sudo date -s "' + dateText + ' ' + timeText + ':00"');
+  }
+
+  function refreshAllRecoveryOutputs() {
+    renderMoonPhasePicker();
+    renderMoonPositionButtons();
+    renderDayRecovery();
+    renderYearRecovery();
+    renderTimeRecovery();
+    renderOSClockCommand();
+  }
+
+  // ---------------- DOM Event Wiring ----------------
+  function populateRecoveryControls(nowParts) {
+    document.getElementById('rec-yr-month').innerHTML = MONTH_NAMES.map(function(name, index) {
+      return '<option value="' + index + '"' + (index === nowParts.monthIndex ? ' selected' : '') + '>' + name + '</option>';
+    }).join('');
+    document.getElementById('rec-yr-day').value = String(nowParts.day);
+    document.getElementById('rec-apply-date').value = calendarState.selectedDateKey;
+    document.getElementById('rec-apply-time').value = padTwo(nowParts.hour) + ':' + padTwo(nowParts.minute);
+    renderMoonPositionButtons();
+  }
+
+  function bindEventListeners() {
+    document.getElementById('cal-days-grid').addEventListener('click', function(event) {
+      const dayButton = event.target.closest('.cal-day');
+      if (!dayButton) return;
+      const dateKey = dayButton.getAttribute('data-date');
+      if (!dateKey) return;
+      const parsed = parseDateKey(dateKey);
+      calendarState.selectedDateKey = dateKey;
+      calendarState.viewYear = parsed.year;
+      calendarState.viewMonthIndex = parsed.monthIndex;
+      renderMonthGrid();
+      renderSelectedDayPanel();
+    });
+
+    document.getElementById('cal-year-input').addEventListener('change', function() {
+      const year = parseInt(this.value, 10);
+      if (!isNaN(year) && year >= MIN_YEAR && year <= MAX_YEAR) {
+        calendarState.viewYear = year;
         renderMonthGrid();
-        renderNotesForSelected();
-      })
-      .catch(function(err) { showToast(err.message, true); });
-  });
-
-  document.querySelectorAll('[data-day-method]').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      activeDayMethod = btn.getAttribute('data-day-method');
-      document.querySelectorAll('[data-day-method]').forEach(function(b) { b.className = 'btn ' + (b === btn ? 'btn-primary' : ''); });
-      document.getElementById('rec-day-shadow').style.display = activeDayMethod === 'shadow' ? 'flex' : 'none';
-      document.getElementById('rec-day-bearing').style.display = activeDayMethod === 'bearing' ? 'flex' : 'none';
-      document.getElementById('rec-day-daylight').style.display = activeDayMethod === 'daylight' ? 'flex' : 'none';
-      recalcDayRecovery();
+      }
     });
-  });
 
-  document.querySelectorAll('[data-time-method]').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      activeTimeMethod = btn.getAttribute('data-time-method');
-      document.querySelectorAll('[data-time-method]').forEach(function(b) { b.className = 'btn ' + (b === btn ? 'btn-primary' : ''); });
-      document.getElementById('rec-time-sun').style.display = activeTimeMethod === 'sun' ? 'flex' : 'none';
-      document.getElementById('rec-time-dipper').style.display = activeTimeMethod === 'dipper' ? 'block' : 'none';
-      recalcTimeRecovery();
+    document.getElementById('cal-note-form').addEventListener('submit', function(event) {
+      event.preventDefault();
+      const input = document.getElementById('cal-note-input');
+      const noteText = (input.value || '').trim();
+      if (!noteText) return;
+      const body = new URLSearchParams();
+      body.set('action', 'add');
+      body.set('date', calendarState.selectedDateKey);
+      body.set('text', noteText);
+
+      fetch('/api/calendar/notes', { method: 'POST', body: body })
+        .then(function(response) { return response.json(); })
+        .then(function(payload) {
+          if (payload.error) throw new Error(payload.error);
+          calendarState.notesByDate = payload.notes || {};
+          input.value = '';
+          renderMonthGrid();
+          renderNotesForSelectedDay();
+        })
+        .catch(function(err) { showToast(err.message, true); });
     });
-  });
 
-  ['rec-sh-h','rec-sh-l','rec-sh-trend','rec-br-ev','rec-br-az','rec-br-trend','rec-dl-h','rec-dl-m','rec-dl-trend'].forEach(function(id) {
-    var el = document.getElementById(id);
-    if (el) el.addEventListener('input', recalcDayRecovery);
-    if (el && el.tagName === 'SELECT') el.addEventListener('change', recalcDayRecovery);
-  });
+    document.querySelectorAll('[data-day-method]').forEach(function(button) {
+      button.addEventListener('click', function() {
+        calendarState.activeDayMethod = button.getAttribute('data-day-method');
+        document.querySelectorAll('[data-day-method]').forEach(function(b) {
+          b.className = 'btn ' + (b === button ? 'btn-primary' : '');
+        });
+        document.getElementById('rec-day-shadow').style.display = calendarState.activeDayMethod === 'shadow' ? 'flex' : 'none';
+        document.getElementById('rec-day-bearing').style.display = calendarState.activeDayMethod === 'bearing' ? 'flex' : 'none';
+        document.getElementById('rec-day-daylight').style.display = calendarState.activeDayMethod === 'daylight' ? 'flex' : 'none';
+        renderDayRecovery();
+      });
+    });
 
-  ['rec-yr-month','rec-yr-day','rec-yr-min','rec-yr-max','rec-yr-jup','rec-yr-sat'].forEach(function(id) {
-    var el = document.getElementById(id);
-    if (el) el.addEventListener('input', recalcYearRecovery);
-    if (el && el.tagName === 'SELECT') el.addEventListener('change', recalcYearRecovery);
-  });
+    document.querySelectorAll('[data-time-method]').forEach(function(button) {
+      button.addEventListener('click', function() {
+        calendarState.activeTimeMethod = button.getAttribute('data-time-method');
+        document.querySelectorAll('[data-time-method]').forEach(function(b) {
+          b.className = 'btn ' + (b === button ? 'btn-primary' : '');
+        });
+        document.getElementById('rec-time-sun').style.display = calendarState.activeTimeMethod === 'sun' ? 'flex' : 'none';
+        document.getElementById('rec-time-moon').style.display = calendarState.activeTimeMethod === 'moon' ? 'block' : 'none';
+        renderTimeRecovery();
+      });
+    });
 
-  document.getElementById('rec-moon-picker').addEventListener('click', function(e) {
-    var btn = e.target.closest('.rec-moon-opt');
-    if (!btn) return;
-    var idx = parseInt(btn.getAttribute('data-moon-idx'), 10);
-    selectedRecoveryMoon = (selectedRecoveryMoon === idx) ? -1 : idx;
-    renderMoonPicker();
-    recalcYearRecovery();
-  });
+    bindLiveInputs(['rec-sh-h', 'rec-sh-l', 'rec-sh-trend', 'rec-br-ev', 'rec-br-az', 'rec-br-trend', 'rec-dl-h', 'rec-dl-m', 'rec-dl-trend'], renderDayRecovery);
+    bindLiveInputs(['rec-yr-month', 'rec-yr-day', 'rec-yr-min', 'rec-yr-max'], renderYearRecovery);
+    bindLiveInputs(['rec-tm-h', 'rec-tm-l', 'rec-tm-side', 'rec-moon-az'], renderTimeRecovery);
 
-  ['rec-tm-h','rec-tm-l','rec-tm-side','rec-dip-clock'].forEach(function(id) {
-    var el = document.getElementById(id);
-    if (el) el.addEventListener('input', recalcTimeRecovery);
-    if (el && el.tagName === 'SELECT') el.addEventListener('change', recalcTimeRecovery);
-  });
+    document.getElementById('rec-moon-picker').addEventListener('click', function(event) {
+      const button = event.target.closest('.rec-moon-opt');
+      if (!button) return;
+      const phaseIndex = parseInt(button.getAttribute('data-moon-idx'), 10);
+      calendarState.selectedMoonPhaseIndex = (calendarState.selectedMoonPhaseIndex === phaseIndex) ? -1 : phaseIndex;
+      renderMoonPhasePicker();
+      renderYearRecovery();
+    });
 
-  // Clickable Big Dipper dial
-  document.getElementById('rec-dipper-dial').addEventListener('click', function(e) {
-    var rect = this.getBoundingClientRect();
-    var dx = e.clientX - (rect.left + rect.width / 2);
-    var dy = e.clientY - (rect.top + rect.height / 2);
-    var deg = normDeg(Math.atan2(dy, dx) * DEG + 90);
-    var c12 = Math.round((deg / 30) * 4) / 4;
-    if (c12 === 0) c12 = 12;
-    document.getElementById('rec-dip-clock').value = String(c12);
-    recalcTimeRecovery();
-  });
+    document.getElementById('rec-moon-pos').addEventListener('click', function(event) {
+      const button = event.target.closest('[data-moon-pos]');
+      if (!button) return;
+      calendarState.selectedMoonPositionId = button.getAttribute('data-moon-pos');
+      document.getElementById('rec-moon-az').value = '';
+      renderMoonPositionButtons();
+      renderTimeRecovery();
+    });
 
-  ['rec-apply-date','rec-apply-time'].forEach(function(id) {
-    var el = document.getElementById(id);
-    if (el) el.addEventListener('change', function() { recalcTimeRecovery(); updateOSCmd(); });
-  });
+    bindLiveInputs(['rec-apply-date', 'rec-apply-time'], function() {
+      renderTimeRecovery();
+      renderOSClockCommand();
+    });
+  }
 
-  // Populate Recovery selects
-  document.getElementById('rec-yr-month').innerHTML = MONTHS.map(function(m, i) {
-    return '<option value="' + i + '"' + (i === initNow.m ? ' selected' : '') + '>' + m + '</option>';
-  }).join('');
-  document.getElementById('rec-yr-day').value = String(initNow.d);
-  var zodOpts = '<option value="">Unknown</option>' + IAU_ZODIAC.map(function(z) {
-    return '<option value="' + z.name + '">' + z.name + ' (' + z.hint + ')</option>';
-  }).join('');
-  document.getElementById('rec-yr-jup').innerHTML = zodOpts;
-  document.getElementById('rec-yr-sat').innerHTML = zodOpts;
-  document.getElementById('rec-apply-date').value = selectedDateKey;
-  document.getElementById('rec-apply-time').value = pad2(initNow.h) + ':' + pad2(initNow.min);
+  function bindLiveInputs(elementIds, handler) {
+    elementIds.forEach(function(id) {
+      const element = document.getElementById(id);
+      if (!element) return;
+      element.addEventListener('input', handler);
+      if (element.tagName === 'SELECT' || element.type === 'date' || element.type === 'time') {
+        element.addEventListener('change', handler);
+      }
+    });
+  }
 
-  populateLocInputs();
-  updateTopClock();
-  setInterval(updateTopClock, 1000);
-  renderMonthGrid();
-  renderSelectedDay();
-  drawDipperDial(12);
+  initializeCalendarApp();
 })();
 </script>
 {{ end }}
