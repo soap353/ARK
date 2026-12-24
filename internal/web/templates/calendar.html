@@ -250,6 +250,11 @@
     font-weight: 600;
     text-align: right;
   }
+  .cal-tip {
+    text-decoration: underline dotted color-mix(in srgb, var(--color-text-secondary) 55%, transparent);
+    text-underline-offset: 2px;
+    cursor: help;
+  }
   .cal-divider {
     border: 0;
     border-top: 1px solid var(--color-border);
@@ -411,7 +416,7 @@
     <div class="cal-clock-block">
       <span id="cal-live-date" class="cal-clock-date tabular">--</span>
       <span id="cal-live-time" class="cal-clock-time tabular">--:--:--</span>
-      <span id="cal-offset-badge" class="cal-offset-dot" style="display:none;"></span>
+      <span id="cal-offset-badge" class="cal-offset-dot cal-tip" style="display:none;" title="ARK is using a reinstated clock offset instead of the computer's system clock."></span>
       {{ if .IsLocal }}
       <button type="button" id="cal-reset-clock-top" class="btn" style="display:none;min-height:26px;padding:0.08rem 0.5rem;font-size:12px;" onclick="resetArkClock()">Reset Clock</button>
       {{ end }}
@@ -489,7 +494,7 @@
           <span id="cal-moon-svg" aria-hidden="true"></span>
           <div>
             <div id="cal-moon-name" style="font-weight:700;font-size:14.5px;">--</div>
-            <div id="cal-moon-meta" class="secondary-text tabular" style="font-size:12.5px;">--</div>
+            <div id="cal-moon-meta" class="secondary-text tabular cal-tip" style="font-size:12.5px;" title="Percentage of the Moon's face lit by the Sun and days elapsed since the last New Moon (29.5-day lunar cycle).">--</div>
           </div>
         </div>
         <div id="cal-moon-kv" class="cal-kv tabular"></div>
@@ -1290,6 +1295,13 @@
     return null;
   }
 
+  const PHASE_TOOLTIPS = {
+    'New Moon': 'New Moon: Moon sits between Earth and Sun with its dark side facing Earth.',
+    'First Quarter': 'First Quarter: Half of the Moon is lit and waxing toward Full Moon.',
+    'Full Moon': 'Full Moon: Moon sits opposite the Sun with its face fully lit.',
+    'Last Quarter': 'Last Quarter: Half of the Moon is lit and waning toward New Moon.'
+  };
+
   function findSunMoonEventsOnDay(year, monthIndex, day, primaryPhase, isSecondFullMoonInMonth) {
     const events = [];
     const dayStartUtcMs = Date.UTC(year, monthIndex, day, 0, 0, 0) - calendarState.location.tz_offset_min * 60000;
@@ -1301,17 +1313,17 @@
     if (endSunLon < startSunLon) endSunLon += 360;
 
     const seasons = [
-      { targetDeg: 0,   shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Autumn Equinox' : 'Spring Equinox' },
-      { targetDeg: 90,  shortLabel: 'Solstice', fullLabel: isSouthern ? 'Winter Solstice' : 'Summer Solstice' },
-      { targetDeg: 180, shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Spring Equinox' : 'Autumn Equinox' },
-      { targetDeg: 270, shortLabel: 'Solstice', fullLabel: isSouthern ? 'Summer Solstice' : 'Winter Solstice' },
-      { targetDeg: 360, shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Autumn Equinox' : 'Spring Equinox' }
+      { targetDeg: 0,   shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Autumn Equinox' : 'Spring Equinox',   tip: isSouthern ? 'Equal day and night as the Sun crosses the equator heading toward winter.' : 'Equal day and night as the Sun crosses the equator heading toward summer.' },
+      { targetDeg: 90,  shortLabel: 'Solstice', fullLabel: isSouthern ? 'Winter Solstice' : 'Summer Solstice', tip: isSouthern ? 'Shortest day of the year; the Sun reaches its lowest noon height.' : 'Longest day of the year; the Sun reaches its highest noon height.' },
+      { targetDeg: 180, shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Spring Equinox' : 'Autumn Equinox',   tip: isSouthern ? 'Equal day and night as the Sun crosses the equator heading toward summer.' : 'Equal day and night as the Sun crosses the equator heading toward winter.' },
+      { targetDeg: 270, shortLabel: 'Solstice', fullLabel: isSouthern ? 'Summer Solstice' : 'Winter Solstice', tip: isSouthern ? 'Longest day of the year; the Sun reaches its highest noon height.' : 'Shortest day of the year; the Sun reaches its lowest noon height.' },
+      { targetDeg: 360, shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Autumn Equinox' : 'Spring Equinox',   tip: isSouthern ? 'Equal day and night as the Sun crosses the equator heading toward winter.' : 'Equal day and night as the Sun crosses the equator heading toward summer.' }
     ];
     for (const season of seasons) {
       if (startSunLon <= season.targetDeg && endSunLon > season.targetDeg) {
         const frac = (season.targetDeg - startSunLon) / Math.max(0.001, endSunLon - startSunLon);
         const exactTime = formatUtcMsAsLocalClock(dayStartUtcMs + frac * MS_PER_DAY);
-        events.push({ shortLabel: season.shortLabel, fullLabel: season.fullLabel + ' (' + exactTime + ')', isEclipse: false });
+        events.push({ shortLabel: season.shortLabel, fullLabel: season.fullLabel + ' (' + exactTime + ')', tooltip: season.tip, isEclipse: false });
         break;
       }
     }
@@ -1323,22 +1335,31 @@
       const peakTime = formatUtcMsAsLocalClock(primaryPhase.exactUtcMs);
 
       if (primaryPhase.angleDeg === 0 && absLatDeg < 1.5) {
-        const kind = absLatDeg < 0.9 ? 'Total/Annular Solar Eclipse' : 'Partial Solar Eclipse';
-        events.push({ shortLabel: 'Solar Eclipse', fullLabel: kind + ' (' + peakTime + ')', isEclipse: true, eclipseKind: 'solar', exactUtcMs: primaryPhase.exactUtcMs });
+        const isCentral = computeSolarEclipseShadowPath(primaryPhase.exactUtcMs).segments.length > 0;
+        const kind = isCentral ? 'Total/Annular Solar Eclipse' : 'Partial Solar Eclipse';
+        const tip = isCentral
+          ? 'The Moon passes directly in front of the Sun, casting a central shadow track across Earth.'
+          : 'The Moon partially covers the Sun; its central shadow passes just above or below Earth.';
+        events.push({ shortLabel: 'Solar Eclipse', fullLabel: kind + ' (' + peakTime + ')', tooltip: tip, isEclipse: true, eclipseKind: 'solar', exactUtcMs: primaryPhase.exactUtcMs });
       } else if (primaryPhase.angleDeg === 180) {
         if (absLatDeg < 1.0) {
           const kind = absLatDeg < 0.45 ? 'Total Lunar Eclipse' : (absLatDeg < 0.9 ? 'Partial Lunar Eclipse' : 'Penumbral Lunar Eclipse');
-          events.push({ shortLabel: 'Lunar Eclipse', fullLabel: kind + ' (' + peakTime + ')', isEclipse: true, eclipseKind: 'lunar', exactUtcMs: primaryPhase.exactUtcMs });
+          const tip = absLatDeg < 0.45
+            ? 'Earth passes directly between the Sun and Full Moon, casting its full shadow across the Moon.'
+            : (absLatDeg < 0.9
+              ? 'Part of the Full Moon passes through Earth\'s dark inner shadow.'
+              : 'The Full Moon passes through Earth\'s faint outer shadow, causing subtle dimming.');
+          events.push({ shortLabel: 'Lunar Eclipse', fullLabel: kind + ' (' + peakTime + ')', tooltip: tip, isEclipse: true, eclipseKind: 'lunar', exactUtcMs: primaryPhase.exactUtcMs });
         }
         if (moonAtPeak.distanceEarthRadii < SUPERMOON_MAX_EARTH_RADII) {
           const distKm = Math.round(moonAtPeak.distanceEarthRadii * EARTH_RADIUS_KM).toLocaleString();
-          events.push({ shortLabel: 'Supermoon', fullLabel: 'Supermoon (' + distKm + ' km)', isEclipse: false });
+          events.push({ shortLabel: 'Supermoon', fullLabel: 'Supermoon (' + distKm + ' km)', tooltip: 'A Full Moon near its closest orbital point to Earth (perigee), appearing slightly larger and brighter.', isEclipse: false });
         } else if (moonAtPeak.distanceEarthRadii > MICROMOON_MIN_EARTH_RADII) {
           const distKm = Math.round(moonAtPeak.distanceEarthRadii * EARTH_RADIUS_KM).toLocaleString();
-          events.push({ shortLabel: 'Micromoon', fullLabel: 'Micromoon (' + distKm + ' km)', isEclipse: false });
+          events.push({ shortLabel: 'Micromoon', fullLabel: 'Micromoon (' + distKm + ' km)', tooltip: 'A Full Moon near its farthest orbital point from Earth (apogee), appearing slightly smaller.', isEclipse: false });
         }
         if (isSecondFullMoonInMonth) {
-          events.push({ shortLabel: 'Blue Moon', fullLabel: 'Blue Moon (2nd full moon this month)', isEclipse: false });
+          events.push({ shortLabel: 'Blue Moon', fullLabel: 'Blue Moon (2nd full moon this month)', tooltip: 'The second Full Moon occurring within the same calendar month.', isEclipse: false });
         }
       }
     }
@@ -1629,7 +1650,11 @@
     });
   }
 
-  function buildKeyValueRow(label, value) {
+  function buildKeyValueRow(label, value, tooltip) {
+    if (tooltip) {
+      const safeTip = escapeHTML(tooltip);
+      return '<span class="cal-kv-k cal-tip" title="' + safeTip + '">' + label + '</span><span class="cal-kv-v" title="' + safeTip + '">' + value + '</span>';
+    }
     return '<span class="cal-kv-k">' + label + '</span><span class="cal-kv-v">' + value + '</span>';
   }
 
@@ -1738,11 +1763,11 @@
           MONTH_NAMES[cell.monthIndex] + ' ' + cell.day + ', ' + cell.year + ariaExtra + '">' +
           '<span class="cal-day-top">' +
             '<span class="cal-day-num tabular">' + cell.day + '</span>' +
-            (primaryPhase ? '<span title="' + primaryPhase.label + '">' + buildMoonPhaseSVG(primaryPhase.angleDeg, 14, calendarState.location.lat) + '</span>' : '') +
+            (primaryPhase ? '<span title="' + escapeHTML(PHASE_TOOLTIPS[primaryPhase.label] || primaryPhase.label) + '">' + buildMoonPhaseSVG(primaryPhase.angleDeg, 14, calendarState.location.lat) + '</span>' : '') +
           '</span>' +
           '<span class="cal-day-bottom">' +
             (topEvent
-              ? '<span class="cal-day-event' + (topEvent.isEclipse ? ' is-eclipse' : '') + '" title="' + escapeHTML(topEvent.fullLabel) + '">' + escapeHTML(topEvent.shortLabel) + '</span>'
+              ? '<span class="cal-day-event' + (topEvent.isEclipse ? ' is-eclipse' : '') + '" title="' + escapeHTML(topEvent.fullLabel + (topEvent.tooltip ? ' — ' + topEvent.tooltip : '')) + '">' + escapeHTML(topEvent.shortLabel) + '</span>'
               : '<span></span>') +
             (hasNotes ? '<span class="cal-note-dot" title="' + dayNotes.length + ' note(s)"></span>' : '') +
           '</span>' +
@@ -1797,15 +1822,16 @@
         evEl.style.flexDirection = 'column';
         evEl.style.gap = '0.45rem';
         evEl.innerHTML = selEvents.map(function(ev, idx) {
+          const tipAttr = ev.tooltip ? ' class="cal-tip" title="' + escapeHTML(ev.tooltip) + '"' : '';
           if (ev.isEclipse && ev.exactUtcMs) {
             return '<div style="display:flex;align-items:center;justify-content:space-between;gap:0.6rem;">' +
-              '<span>' + escapeHTML(ev.fullLabel) + '</span>' +
+              '<span' + tipAttr + '>' + escapeHTML(ev.fullLabel) + '</span>' +
               '<button type="button" onclick="openEclipsePreview(' + idx + ')" title="Click to enlarge eclipse map" aria-label="Enlarge eclipse map" style="border:none;background:none;padding:0;cursor:pointer;flex-shrink:0;">' +
                 buildEclipseTerminatorSVG(ev, savedMapPins, false) +
               '</button>' +
               '</div>';
           }
-          return '<div>' + escapeHTML(ev.fullLabel) + '</div>';
+          return '<div><span' + tipAttr + '>' + escapeHTML(ev.fullLabel) + '</span></div>';
         }).join('');
       } else {
         evEl.style.display = 'none';
@@ -1834,20 +1860,30 @@
     const nauticalText = formatTwilightPair(nautical);
 
     const rawTiltDeg = loc.lat - sun.declinationDeg;
-    const tiltDirection = rawTiltDeg >= 0 ? 'South' : 'North';
-    const dailyTiltDeg = clampNumber(Math.abs(rawTiltDeg), 0, 85);
-    const annualTiltDeg = clampNumber(Math.abs(loc.lat), 0, 85);
+    let dailyTiltText;
+    if (sun.sunrise.status === 'always_below') {
+      dailyTiltText = '-- (no sun)';
+    } else if (Math.abs(rawTiltDeg) < 0.5) {
+      dailyTiltText = '0\u00B0 (Flat)';
+    } else {
+      const tiltDirection = rawTiltDeg >= 0 ? 'South' : 'North';
+      dailyTiltText = clampNumber(Math.abs(rawTiltDeg), 0, 85).toFixed(1) + '\u00B0 ' + tiltDirection;
+    }
+
+    const fixedTiltText = Math.abs(loc.lat) < 0.5
+      ? '0\u00B0 (Flat)'
+      : (clampNumber(Math.abs(loc.lat), 0, 85).toFixed(1) + '\u00B0 ' + (loc.lat >= 0 ? 'South' : 'North'));
 
     document.getElementById('cal-sun-kv').innerHTML =
-      buildKeyValueRow('Sunrise', sunriseText) +
-      buildKeyValueRow('Solar Noon', formatMinutesAsClock(sun.solarNoonMin)) +
-      buildKeyValueRow('Sunset', sunsetText) +
-      buildKeyValueRow('Daylight', daylightText) +
-      buildKeyValueRow('Golden Hour', goldenText) +
-      buildKeyValueRow('Civil Twilight', civilText) +
-      buildKeyValueRow('Nautical Twilight', nauticalText) +
-      buildKeyValueRow('Panel Tilt Today', dailyTiltDeg.toFixed(1) + '\u00B0 ' + tiltDirection) +
-      buildKeyValueRow('Fixed Year Tilt', annualTiltDeg.toFixed(1) + '\u00B0 ' + (loc.lat >= 0 ? 'South' : 'North'));
+      buildKeyValueRow('Sunrise', sunriseText, 'When the top edge of the Sun crosses the eastern horizon.') +
+      buildKeyValueRow('Solar Noon', formatMinutesAsClock(sun.solarNoonMin), 'When the Sun reaches its highest point in the sky today.') +
+      buildKeyValueRow('Sunset', sunsetText, 'When the top edge of the Sun drops below the western horizon.') +
+      buildKeyValueRow('Daylight', daylightText, 'Total time between sunrise and sunset.') +
+      buildKeyValueRow('Golden Hour', goldenText, 'Morning ends / evening begins when the Sun is 6\u00B0 above the horizon.') +
+      buildKeyValueRow('Civil Twilight', civilText, 'Sun 0\u00B0\u20136\u00B0 below the horizon; bright enough to see outdoors without a light.') +
+      buildKeyValueRow('Nautical Twilight', nauticalText, 'Sun 6\u00B0\u201312\u00B0 below the horizon; horizon fades and bright stars appear.') +
+      buildKeyValueRow('Panel Tilt Today', dailyTiltText, 'Optimal tilt from flat for peak noon sun today (|Latitude \u2212 Solar Declination|), facing the shown direction.') +
+      buildKeyValueRow('Fixed Year Tilt', fixedTiltText, 'Best single year-round tilt angle for a fixed solar panel (roughly equal to your latitude).');
   }
 
   function formatSolarEventText(crossing, polarNightLabel) {
@@ -1878,8 +1914,8 @@
     document.getElementById('cal-moon-name').textContent = moon.phaseLabel;
     document.getElementById('cal-moon-meta').textContent = Math.round(moon.illuminatedFraction * 100) + '% lit \u00B7 Day ' + moon.ageDays.toFixed(1) + ' / 29.5';
     document.getElementById('cal-moon-kv').innerHTML =
-      buildKeyValueRow('Moonrise', riseSet.riseMinutes !== null ? formatMinutesAsClock(riseSet.riseMinutes) : '--') +
-      buildKeyValueRow('Moonset', riseSet.setMinutes !== null ? formatMinutesAsClock(riseSet.setMinutes) : '--');
+      buildKeyValueRow('Moonrise', riseSet.riseMinutes !== null ? formatMinutesAsClock(riseSet.riseMinutes) : '--', 'When the Moon rises above the eastern horizon on this date.') +
+      buildKeyValueRow('Moonset', riseSet.setMinutes !== null ? formatMinutesAsClock(riseSet.setMinutes) : '--', 'When the Moon drops below the western horizon on this date.');
   }
 
   function renderNotesForSelectedDay() {
