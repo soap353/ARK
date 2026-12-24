@@ -4538,10 +4538,13 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     else if (sunAA.alt >= -12) twilight = 'Nautical Twilight';
     else if (sunAA.alt >= -18) twilight = 'Astronomical Twilight';
 
+    var localTimeStr = (typeof window.arkFormatTime === 'function')
+      ? window.arkFormatTime(now, true)
+      : now.toLocaleTimeString([], { hour12: true });
     var strip = document.getElementById('cel-meta-strip');
     if (strip) {
       strip.innerHTML =
-        statBox('Local Time', now.toLocaleTimeString(), now.toLocaleDateString(), 'Observer local civil time and date') +
+        statBox('Local Time', localTimeStr, now.toLocaleDateString(), 'Observer local civil time and date') +
         statBox('UTC', now.toISOString().slice(11, 19) + 'Z', 'JD ' + jd.toFixed(3), 'Universal Coordinated Time and Julian Date') +
         statBox('Local Sidereal Time', lstStr, lstDeg.toFixed(1) + '\u00B0', 'Local Sidereal Time (right ascension on meridian)') +
         statBox('Sky Condition', twilight, 'Sun Alt ' + sunAA.alt.toFixed(1) + '\u00B0', 'Sky condition based on solar altitude');

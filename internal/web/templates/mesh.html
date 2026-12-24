@@ -378,6 +378,10 @@
     if (min < 1440) return Math.floor(min / 60) + 'h ago';
     return Math.floor(min / 1440) + 'd ago';
   }
+  function fmtMeshTs(ts) {
+    if (!ts) return '';
+    return (typeof window.arkFormatTimestampStr === 'function') ? window.arkFormatTimestampStr(ts) : String(ts);
+  }
 
   function renderThreads(allMsgs) {
     var bar = document.getElementById('mesh-thread-bar');
@@ -435,7 +439,7 @@
             '<span class="secondary-text" style="font-size:11.5px;">&rarr; ' + esc(m.to_id || '^all') + ' (ch ' + esc(m.channel) + ')</span>' +
             statusBadge +
           '</div>' +
-          '<span class="secondary-text tabular" style="font-size:11px;">' + esc(m.created_at) + '</span>' +
+          '<span class="secondary-text tabular" style="font-size:11px;">' + esc(fmtMeshTs(m.created_at)) + '</span>' +
         '</div>' +
         '<div style="white-space:pre-wrap;word-break:break-word;font-size:14px;">' + esc(m.body) + '</div>' +
         (sig ? '<div style="margin-top:0.2rem;">' + sig + '</div>' : '') +
@@ -646,7 +650,7 @@
       return '<div style="padding:0.85rem 1rem;border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg);">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.6rem;">' +
           '<strong>' + esc(n.long_name || n.short_name || n.node_id) + (item.isSelf ? ' <span class="badge badge-success" style="font-size:10px;">Connected</span>' : '') + '</strong>' +
-          '<span class="secondary-text tabular" style="font-size:11.5px;">' + esc(n.last_heard || '') + '</span>' +
+          '<span class="secondary-text tabular" style="font-size:11.5px;">' + esc(fmtMeshTs(n.last_heard || '')) + '</span>' +
         '</div>' +
         '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:0.45rem;">' + chips.join('') + '</div>' +
       '</div>';
@@ -772,7 +776,7 @@
     var dlg = document.getElementById('mesh-node-modal');
     if (!dlg || !node) return;
     document.getElementById('mesh-modal-title').textContent = node.long_name || node.short_name || node.node_id;
-    document.getElementById('mesh-modal-sub').textContent = node.node_id + ' · ' + node.protocol + (node.role ? ' · ' + node.role : '') + (node.hardware ? ' · ' + node.hardware : '') + ' · Last heard ' + (fmtAge(parseAgeMin(node.last_heard)) || node.last_heard);
+    document.getElementById('mesh-modal-sub').textContent = node.node_id + ' · ' + node.protocol + (node.role ? ' · ' + node.role : '') + (node.hardware ? ' · ' + node.hardware : '') + ' · Last heard ' + (fmtAge(parseAgeMin(node.last_heard)) || fmtMeshTs(node.last_heard));
     var actions = document.getElementById('mesh-modal-actions');
     actions.innerHTML = '<button type="button" class="btn btn-primary" title="Switch to a direct message conversation with this node" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" data-thread="dm:' + esc(node.node_id) + '" onclick="meshSelectThread(this.dataset.thread);document.getElementById(\'mesh-node-modal\').close();">Direct Message</button>' +
       (window.ARK_IS_LOCAL ? '<button type="button" class="btn" title="Send a live traceroute probe to this node" style="min-height:32px;padding:0.2rem 0.7rem;font-size:13px;" data-node-id="' + esc(node.node_id) + '" onclick="meshQuickTrace(this.dataset.nodeId)">Run Traceroute</button>' : '') +
@@ -990,7 +994,7 @@
       return '<div style="padding:0.55rem 0.65rem;border:1px solid var(--color-border);border-radius:7px;background:var(--color-surface);">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.25rem;">' +
           '<span class="badge" style="font-size:10px;">' + esc(tr.protocol) + '</span>' +
-          '<span class="secondary-text tabular" style="font-size:11px;">' + (tr.rtt_ms > 0 ? (tr.rtt_ms + ' ms &bull; ') : '') + esc(tr.created_at) + '</span>' +
+          '<span class="secondary-text tabular" style="font-size:11px;">' + (tr.rtt_ms > 0 ? (tr.rtt_ms + ' ms &bull; ') : '') + esc(fmtMeshTs(tr.created_at)) + '</span>' +
         '</div>' +
         '<div style="font-size:12.5px;"><span class="secondary-text">Out:</span> ' + fwd + '</div>' +
         back +

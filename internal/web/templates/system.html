@@ -378,7 +378,7 @@
         {{ end }}
       </div>
       <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
-        <span class="secondary-text tabular" style="font-size: 12px;">Last seen: {{ .LastSeen }}</span>
+        <span class="secondary-text tabular" style="font-size: 12px;">Last seen: <span data-ark-ts="{{ .LastSeen }}">{{ .LastSeen }}</span></span>
         {{ if and $.IsHost (not .IsHostIP) }}
           <button type="button" class="btn" style="min-height: 28px; padding: 0.15rem 0.6rem; font-size: 12px;" data-ip="{{ .IP }}" data-name="{{ .AssignedName }}" data-blocked="{{ .BlockedFeatures }}" onclick="openClientPermsModal(this)">Permissions{{ if gt .BlockedCount 0 }} ({{ .BlockedCount }} blocked){{ end }}</button>
           {{ if .IsAdmin }}
@@ -474,7 +474,9 @@ function openGrantAdminModal(btn) {
   function renderClock() {
     const d = new Date(Date.now() + offsetMs);
     const dateStr = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-    const timeStr = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    const timeStr = (typeof window.arkFormatTime === 'function')
+      ? window.arkFormatTime(d, true)
+      : (pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()));
     clockEl.textContent = dateStr + ' ' + timeStr + ' (' + source + ')';
   }
   renderClock();

@@ -1242,7 +1242,7 @@
           el.style.backgroundColor = '#1E7E6C';
           el.style.borderColor = '#FDFBF7';
           el.title = 'LoRa Node: ' + (p.name || p.node_id);
-          var ageTxt = p.age_min >= 0 ? (p.age_min < 2 ? 'just now' : (p.age_min < 60 ? p.age_min + 'm ago' : Math.floor(p.age_min / 60) + 'h ago')) : (p.last_heard || '');
+          var ageTxt = p.age_min >= 0 ? (p.age_min < 2 ? 'just now' : (p.age_min < 60 ? p.age_min + 'm ago' : Math.floor(p.age_min / 60) + 'h ago')) : ((typeof window.arkFormatTimestampStr === 'function') ? window.arkFormatTimestampStr(p.last_heard || '') : (p.last_heard || ''));
           var meta = [];
           if (p.battery >= 0) meta.push('Batt ' + p.battery + '%');
           if (p.snr) meta.push('SNR ' + Number(p.snr).toFixed(1) + ' dB');

@@ -209,6 +209,7 @@ type PageData struct {
 	RestartRequired            bool
 	UpdateSigningKeyConfigured bool
 	UITheme                    string
+	TimeFormat                 string
 	LANClients                 []LANClientView
 	BlockedFeatures            map[string]bool
 	StandaloneAllowed          bool
@@ -2152,6 +2153,13 @@ func validUITheme(raw string) string {
 	}
 }
 
+func validTimeFormat(raw string) string {
+	if strings.ToLower(strings.TrimSpace(raw)) == "24h" {
+		return "24h"
+	}
+	return "12h"
+}
+
 func (s *Server) render(w http.ResponseWriter, r *http.Request, pageTemplate string, data PageData) {
 	s.renderWithStatus(w, r, http.StatusOK, pageTemplate, data)
 }
@@ -2161,6 +2169,7 @@ func (s *Server) renderWithStatus(w http.ResponseWriter, r *http.Request, status
 	data.IsLocal = s.isAdminRequest(r)
 	cfg := s.fetchSettings()
 	data.UITheme = validUITheme(cfg["ui_theme"])
+	data.TimeFormat = validTimeFormat(cfg["time_format"])
 	data.BGSeed = s.bgSeed.Load()
 	remoteHost := strings.TrimSpace(r.RemoteAddr)
 	if h, _, err := net.SplitHostPort(remoteHost); err == nil {

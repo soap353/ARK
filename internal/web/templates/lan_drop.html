@@ -104,7 +104,7 @@
               {{ if .DeviceName }}<span class="secondary-text">&middot; {{ .DeviceName }}</span>{{ end }}
             </span>
             <span class="secondary-text" style="font-size:11.5px;">
-              {{ if .Online }}Active now{{ else }}Seen {{ .LastSeen }}{{ end }}{{ if gt .PostCount 0 }} &middot; {{ .PostCount }} posts{{ end }}
+              {{ if .Online }}Active now{{ else }}Seen <span class="ld-last-seen" data-ld-time="{{ .LastSeen }}">{{ .LastSeen }}</span>{{ end }}{{ if gt .PostCount 0 }} &middot; {{ .PostCount }} posts{{ end }}
             </span>
           </button>
           {{ end }}
@@ -163,7 +163,7 @@
             {{ if .RemoteAddr }}<span class="secondary-text" style="font-size:12px;">{{ .RemoteAddr }}</span>{{ end }}
           </div>
           <div style="display:flex;align-items:center;gap:0.45rem;">
-            <span class="secondary-text tabular ld-post-time" data-ts="{{ .CreatedAtUnix }}" style="font-size:12px;">{{ .CreatedAt }} &bull; <span class="ld-post-age">{{ .AgeLabel }}</span></span>
+            <span class="secondary-text tabular ld-post-time" data-ts="{{ .CreatedAtUnix }}" style="font-size:12px;"><span data-ark-ts="{{ .CreatedAt }}">{{ .CreatedAt }}</span> &bull; <span class="ld-post-age">{{ .AgeLabel }}</span></span>
             {{ if $.IsLocal }}<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" onclick="toggleLANDropPin('{{ .ID }}')">{{ if .Pinned }}Unpin{{ else }}Pin{{ end }}</button>{{ end }}
             {{ if $.IsLocal }}<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" onclick="deleteLANDropPost('{{ .ID }}')">Delete</button>{{ end }}
           </div>
@@ -437,6 +437,22 @@
     return days + 'd ago';
   }
 
+  function fmtLANDropTime(s) {
+    if (!s) return '';
+    var m = String(s).trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (m && typeof window.arkFormatTime === 'function') {
+      var d = new Date();
+      d.setHours(Number(m[1]), Number(m[2]), m[3] ? Number(m[3]) : 0, 0);
+      return window.arkFormatTime(d, !!m[3]);
+    }
+    return (typeof window.arkFormatTimestampStr === 'function') ? window.arkFormatTimestampStr(s) : String(s);
+  }
+
+  document.querySelectorAll('.ld-last-seen').forEach(function(el) {
+    var raw = el.getAttribute('data-ld-time') || '';
+    if (raw) el.textContent = fmtLANDropTime(raw);
+  });
+
   function updateAllPostAges() {
     document.querySelectorAll('.ld-post-time').forEach(function(el) {
       var ts = Number(el.getAttribute('data-ts') || 0);
@@ -508,7 +524,7 @@
       var dot = '<span style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (d.online ? 'var(--color-success)' : 'var(--color-text-secondary)') + ';display:inline-block;"></span>';
       var name = d.chosen_name || 'Guest';
       var devName = d.device_name || d.device_kind || '';
-      var meta = d.online ? 'Active now' : (d.last_seen ? 'Seen ' + d.last_seen : 'Offline');
+      var meta = d.online ? 'Active now' : (d.last_seen ? 'Seen ' + fmtLANDropTime(d.last_seen) : 'Offline');
       if (d.post_count > 0) meta += ' \u00b7 ' + d.post_count + ' posts';
       rowsHtml += '<button type="button" class="' + cls + '" data-dev="' + escHtml(d.addr) + '" data-online="' + (d.online ? '1' : '0') + '" onclick="setLANDropDevice(this.dataset.dev)" style="width:100%;min-height:34px;padding:0.35rem 0.65rem;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;gap:0.6rem;text-align:left;flex-wrap:wrap;">' +
         '<span style="display:inline-flex;align-items:center;gap:0.45rem;min-width:0;">' +
@@ -617,7 +633,7 @@
                 (p.remote_addr ? '<span class="secondary-text" style="font-size:12px;">' + escHtml(p.remote_addr) + '</span>' : '') +
               '</div>' +
               '<div style="display:flex;align-items:center;gap:0.45rem;">' +
-                '<span class="secondary-text tabular ld-post-time" data-ts="' + escHtml(p.created_at_unix || 0) + '" style="font-size:12px;">' + escHtml(p.created_at) + ' &bull; <span class="ld-post-age">' + escHtml(age) + '</span></span>' +
+                '<span class="secondary-text tabular ld-post-time" data-ts="' + escHtml(p.created_at_unix || 0) + '" style="font-size:12px;">' + escHtml((typeof window.arkFormatTimestampStr === 'function') ? window.arkFormatTimestampStr(p.created_at) : p.created_at) + ' &bull; <span class="ld-post-age">' + escHtml(age) + '</span></span>' +
                 (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" data-pin-id="' + escHtml(p.id) + '" onclick="toggleLANDropPin(this.dataset.pinId)">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' : '') +
                 (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" data-del-id="' + escHtml(p.id) + '" onclick="deleteLANDropPost(this.dataset.delId)">Delete</button>' : '') +
               '</div>' +

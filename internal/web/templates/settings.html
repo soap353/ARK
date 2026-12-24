@@ -54,6 +54,14 @@
       </select>
     </div>
     <div class="form-group">
+      <label for="time_format" class="form-label">Time Format</label>
+      {{ $timeFmt := index .Settings "time_format" }}
+      <select id="time_format" name="time_format" class="form-control">
+        <option value="12h" {{ if ne $timeFmt "24h" }}selected{{ end }}>12-hour (AM/PM)</option>
+        <option value="24h" {{ if eq $timeFmt "24h" }}selected{{ end }}>24-hour</option>
+      </select>
+    </div>
+    <div class="form-group">
       <label class="form-label">LAN Access &amp; Security</label>
       <div style="display: flex; gap: 0.5rem; align-items: center; min-height: 40px;">
         <input type="checkbox" id="lan_enabled" name="lan_enabled" {{ if ne (index .Settings "lan_enabled") "false" }}checked{{ end }} style="width: 24px; height: 24px;">
@@ -139,7 +147,7 @@
         <div>
           <strong class="tabular">{{ .IP }}</strong>
           {{ if .Label }}<span class="badge" style="margin-left: 0.35rem; font-size: 11px;">{{ .Label }}</span>{{ end }}
-          <span class="secondary-text tabular" style="font-size: 12px; margin-left: 0.35rem;">{{ .CreatedAt }}</span>
+          <span class="secondary-text tabular" style="font-size: 12px; margin-left: 0.35rem;" data-ark-ts="{{ .CreatedAt }}">{{ .CreatedAt }}</span>
         </div>
         <form action="/settings/lan-allowlist/remove" method="POST" style="margin: 0;">
           <input type="hidden" name="ip" value="{{ .IP }}">

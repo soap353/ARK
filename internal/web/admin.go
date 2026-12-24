@@ -67,6 +67,7 @@ func (s *Server) fetchSettings() map[string]string {
 		"device_name":                "Ark",
 		"port":                       "8080",
 		"ui_theme":                   "almanac",
+		"time_format":                "12h",
 		"lan_enabled":                "true",
 		"lan_drop_enabled":           "true",
 		"opds_enabled":               "true",
@@ -169,6 +170,9 @@ func (s *Server) handleSettingsGeneral(w http.ResponseWriter, r *http.Request) {
 	}
 	if theme := strings.TrimSpace(r.FormValue("ui_theme")); theme != "" {
 		pairs["ui_theme"] = validUITheme(theme)
+	}
+	if tf := strings.TrimSpace(r.FormValue("time_format")); tf != "" {
+		pairs["time_format"] = validTimeFormat(tf)
 	}
 	_ = s.saveSettings(pairs)
 	if pin != "" {

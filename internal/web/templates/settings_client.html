@@ -25,6 +25,15 @@
   </div>
 
   <div class="form-group">
+    <label class="form-label" for="cs-time-format">Time Format (This Device Only)</label>
+    <select id="cs-time-format" class="form-control" onchange="csSaveTimeFormat(this.value)">
+      <option value="">Use Host Default</option>
+      <option value="12h">12-hour (AM/PM)</option>
+      <option value="24h">24-hour</option>
+    </select>
+  </div>
+
+  <div class="form-group">
     <label class="form-label" for="cs-name">Display Name (LAN Feed)</label>
     {{ if .ClientNameLocked }}
     <input type="text" id="cs-name" class="form-control" value="{{ .ClientName }}" disabled>
@@ -88,12 +97,14 @@
   }
 
   var themeSel = document.getElementById('cs-theme');
+  var timeFmtSel = document.getElementById('cs-time-format');
   var nameIn = document.getElementById('cs-name');
   var tempSel = document.getElementById('cs-temp-unit');
   var calcSel = document.getElementById('cs-calc-tab');
 
   try {
     if (themeSel) themeSel.value = localStorage.getItem('ark_client_theme') || '';
+    if (timeFmtSel) timeFmtSel.value = localStorage.getItem('ark_client_time_format') || '';
     if (nameIn && !nameIn.disabled && !nameIn.value) nameIn.value = localStorage.getItem('ark_lan_drop_author') || '';
     if (tempSel) tempSel.value = localStorage.getItem('ark_mesh_temp_f') === '1' ? '1' : '0';
     if (calcSel) calcSel.value = localStorage.getItem('ark_tools_active_tab') || 'graph';
@@ -107,6 +118,15 @@
     var fallback = document.documentElement.getAttribute('data-server-theme') || 'almanac';
     document.documentElement.setAttribute('data-theme', val || fallback);
     flashSaved('Theme updated for this device');
+  };
+  window.csSaveTimeFormat = function(val) {
+    try {
+      if (val === '12h' || val === '24h') localStorage.setItem('ark_client_time_format', val);
+      else localStorage.removeItem('ark_client_time_format');
+    } catch (_) {}
+    var fallback = document.documentElement.getAttribute('data-server-time-format') || '12h';
+    document.documentElement.setAttribute('data-time-format', (val === '12h' || val === '24h') ? val : fallback);
+    flashSaved('Time format updated for this device');
   };
   window.csSaveName = function() {
     if (!nameIn || nameIn.disabled) return;
@@ -132,12 +152,15 @@
   };
   window.csResetAll = function() {
     if (!confirm('Reset all local browser preferences for Ark on this device?')) return;
-    ['ark_client_theme', 'ark_lan_drop_author', 'ark_mesh_temp_f', 'ark_tools_active_tab', 'ark_maps_prefs'].forEach(function(k) {
+    ['ark_client_theme', 'ark_client_time_format', 'ark_lan_drop_author', 'ark_mesh_temp_f', 'ark_tools_active_tab', 'ark_maps_prefs'].forEach(function(k) {
       try { localStorage.removeItem(k); } catch (_) {}
     });
     var fallback = document.documentElement.getAttribute('data-server-theme') || 'almanac';
     document.documentElement.setAttribute('data-theme', fallback);
+    var tfFallback = document.documentElement.getAttribute('data-server-time-format') || '12h';
+    document.documentElement.setAttribute('data-time-format', tfFallback);
     if (themeSel) themeSel.value = '';
+    if (timeFmtSel) timeFmtSel.value = '';
     if (nameIn && !nameIn.disabled) nameIn.value = '';
     if (tempSel) tempSel.value = '0';
     if (calcSel) calcSel.value = 'graph';

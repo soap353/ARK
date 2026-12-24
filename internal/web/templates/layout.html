@@ -1,6 +1,6 @@
 {{ define "layout" }}
 <!DOCTYPE html>
-<html lang="en" data-theme="{{ if .UITheme }}{{ .UITheme }}{{ else }}almanac{{ end }}" data-server-theme="{{ if .UITheme }}{{ .UITheme }}{{ else }}almanac{{ end }}" data-bg-seed="{{ .BGSeed }}">
+<html lang="en" data-theme="{{ if .UITheme }}{{ .UITheme }}{{ else }}almanac{{ end }}" data-server-theme="{{ if .UITheme }}{{ .UITheme }}{{ else }}almanac{{ end }}" data-time-format="{{ if .TimeFormat }}{{ .TimeFormat }}{{ else }}12h{{ end }}" data-server-time-format="{{ if .TimeFormat }}{{ .TimeFormat }}{{ else }}12h{{ end }}" data-bg-seed="{{ .BGSeed }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,6 +10,10 @@
         var t = localStorage.getItem('ark_client_theme');
         if (['almanac', 'topo', 'nightwatch', 'redlight', 'oled', 'bunker', 'daylight', 'desert'].indexOf(t) !== -1) {
           document.documentElement.setAttribute('data-theme', t);
+        }
+        var tf = localStorage.getItem('ark_client_time_format');
+        if (tf === '12h' || tf === '24h') {
+          document.documentElement.setAttribute('data-time-format', tf);
         }
       } catch(_) {}
     })();
@@ -27,6 +31,66 @@
         return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
       });
     };
+    window.arkIs24Hour = function() {
+      var tf = '';
+      try { tf = document.documentElement.getAttribute('data-time-format') || ''; } catch(_) {}
+      if (tf !== '12h' && tf !== '24h') {
+        try { tf = localStorage.getItem('ark_client_time_format') || ''; } catch(_) {}
+      }
+      if (tf !== '12h' && tf !== '24h') {
+        try { tf = document.documentElement.getAttribute('data-server-time-format') || ''; } catch(_) {}
+      }
+      return tf === '24h';
+    };
+    window.arkFormatTime = function(dateOrMs, showSeconds) {
+      var d = (dateOrMs instanceof Date) ? dateOrMs : new Date(dateOrMs);
+      if (isNaN(d.getTime())) return '';
+      var h = d.getHours();
+      var m = String(d.getMinutes()).padStart(2, '0');
+      var sec = showSeconds ? (':' + String(d.getSeconds()).padStart(2, '0')) : '';
+      if (window.arkIs24Hour()) {
+        return String(h).padStart(2, '0') + ':' + m + sec;
+      }
+      var ap = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      return h + ':' + m + sec + ' ' + ap;
+    };
+    window.arkFormatTimeFromMinutes = function(totalMinutes) {
+      if (totalMinutes == null || isNaN(totalMinutes)) return '';
+      var mins = ((Math.round(Number(totalMinutes)) % 1440) + 1440) % 1440;
+      var h = Math.floor(mins / 60);
+      var m = String(mins % 60).padStart(2, '0');
+      if (window.arkIs24Hour()) {
+        return String(h).padStart(2, '0') + ':' + m;
+      }
+      var ap = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      return h + ':' + m + ' ' + ap;
+    };
+    window.arkFormatDateTime = function(dateOrMs) {
+      var d = (dateOrMs instanceof Date) ? dateOrMs : new Date(dateOrMs);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleDateString() + ' ' + window.arkFormatTime(d, false);
+    };
+    window.arkFormatTimestampStr = function(str) {
+      if (str == null) return '';
+      var raw = String(str).trim();
+      if (!raw) return '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+      var iso = raw.replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2})?)$/, '$1T$2');
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso)) return raw;
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return raw;
+      return window.arkFormatDateTime(d);
+    };
+    document.addEventListener('DOMContentLoaded', function() {
+      document.querySelectorAll('[data-ark-ts]').forEach(function(el) {
+        var raw = el.getAttribute('data-ark-ts');
+        if (raw && raw.trim()) {
+          el.textContent = window.arkFormatTimestampStr(raw);
+        }
+      });
+    });
   </script>
 </head>
 <body>

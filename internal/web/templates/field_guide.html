@@ -1230,7 +1230,9 @@
       return;
     }
     tqStart = Date.now();
-    var stamped = new Date(tqStart).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    var stamped = (typeof window.arkFormatTime === 'function')
+      ? window.arkFormatTime(tqStart, false)
+      : new Date(tqStart).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
     if (b) b.className = 'btn btn-danger';
     function tick() {
       var s = Math.floor((Date.now() - tqStart) / 1000);

@@ -1308,15 +1308,39 @@
     return { year: parts[0], monthIndex: (parts[1] || 1) - 1, day: parts[2] || 1 };
   }
 
-  function formatMinutesAsClock(totalMinutes) {
+  function formatClockHMS(hour, minute, second, showSeconds) {
+    const is24 = typeof window.arkIs24Hour === 'function' ? window.arkIs24Hour() : false;
+    if (is24) {
+      return padTwo(hour) + ':' + padTwo(minute) + (showSeconds ? ':' + padTwo(second) : '');
+    }
+    const period = hour >= 12 ? 'PM' : 'AM';
+    const hour12 = hour % 12 || 12;
+    return hour12 + ':' + padTwo(minute) + (showSeconds ? ':' + padTwo(second) : '') + ' ' + period;
+  }
+
+  function formatMinutesAsClock24(totalMinutes) {
     if (totalMinutes === null || isNaN(totalMinutes)) return '--';
     const wrapped = Math.round(((totalMinutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY);
     return padTwo(Math.floor(wrapped / 60)) + ':' + padTwo(wrapped % 60);
   }
 
-  function formatUtcMsAsLocalClock(utcMs) {
+  function formatMinutesAsClock(totalMinutes) {
+    if (totalMinutes === null || isNaN(totalMinutes)) return '--';
+    const wrapped = Math.round(((totalMinutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY);
+    if (typeof window.arkFormatTimeFromMinutes === 'function') {
+      return window.arkFormatTimeFromMinutes(wrapped);
+    }
+    return formatClockHMS(Math.floor(wrapped / 60), wrapped % 60, 0, false);
+  }
+
+  function formatUtcMsAsClock24(utcMs) {
     const parts = getLocalDateParts(utcMs);
     return padTwo(parts.hour) + ':' + padTwo(parts.minute);
+  }
+
+  function formatUtcMsAsLocalClock(utcMs) {
+    const parts = getLocalDateParts(utcMs);
+    return formatMinutesAsClock(parts.hour * 60 + parts.minute);
   }
 
   function getDayOfYear(year, monthIndex, day) {
@@ -1354,7 +1378,7 @@
     const dateEl = document.getElementById('cal-live-date');
     const timeEl = document.getElementById('cal-live-time');
     if (dateEl) dateEl.textContent = WEEKDAY_NAMES[now.weekdayIndex] + ', ' + MONTH_NAMES[now.monthIndex].slice(0, 3) + ' ' + now.day + ', ' + now.year;
-    if (timeEl) timeEl.textContent = padTwo(now.hour) + ':' + padTwo(now.minute) + ':' + padTwo(now.second);
+    if (timeEl) timeEl.textContent = formatClockHMS(now.hour, now.minute, now.second, true);
 
     const hasCustomClockOffset = Number(calendarState.clock.offset_sec || 0) !== 0;
     const offsetBadge = document.getElementById('cal-offset-badge');
@@ -1789,6 +1813,7 @@
     const localMinutes = sideOfNoon === 'am' ? (sunEvents.solarNoonMin - offsetFromNoonMin) : (sunEvents.solarNoonMin + offsetFromNoonMin);
     return {
       status: 'ok',
+      timeValue: formatMinutesAsClock24(localMinutes),
       timeText: formatMinutesAsClock(localMinutes),
       detail: 'Sun alt ' + sunAltitudeDeg.toFixed(1) + '&deg; &middot; Solar noon ' + formatMinutesAsClock(sunEvents.solarNoonMin)
     };
@@ -1817,6 +1842,7 @@
 
     return {
       status: 'ok',
+      timeValue: formatUtcMsAsClock24(estimatedUtcMs),
       timeText: formatUtcMsAsLocalClock(estimatedUtcMs),
       detail: preset.label + ' &middot; Moon peak ' + peakClock + ' (' + moonArc.phaseLabel + ')'
     };
@@ -1846,6 +1872,7 @@
     }
     return {
       status: 'ok',
+      timeValue: formatUtcMsAsClock24(bestUtcMs),
       timeText: formatUtcMsAsLocalClock(bestUtcMs),
       detail: 'Moon bearing ' + targetBearingDeg.toFixed(0) + '&deg; &middot; Moon peak ' + formatUtcMsAsLocalClock(moonArc.transitUtcMs)
     };
@@ -1865,7 +1892,7 @@
 
     outputEl.innerHTML =
       '<span><strong>' + result.timeText + '</strong> <span class="secondary-text">(' + result.detail + ')</span></span>' +
-      '<button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="useRecoveredTime(\'' + result.timeText + '\')">Use ' + result.timeText + '</button>';
+      '<button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="useRecoveredTime(\'' + result.timeValue + '\')">Use ' + result.timeText + '</button>';
   }
 
   function readApplyTargetUtcMs() {
