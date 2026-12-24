@@ -140,13 +140,13 @@
   .cal-days {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
-    gap: 2px;
+    gap: 4px;
   }
   .cal-day {
     position: relative;
-    min-height: 62px;
-    padding: 0.32rem 0.38rem;
-    border: 1px solid transparent;
+    min-height: 76px;
+    padding: 0.38rem 0.44rem;
+    border: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
     border-radius: 6px;
     background: transparent;
     color: var(--color-text-primary);
@@ -161,6 +161,19 @@
   }
   .cal-day:hover {
     background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
+    border-color: var(--color-border);
+  }
+  .cal-day-event {
+    font-size: 10px;
+    line-height: 1.2;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cal-day-event.is-eclipse {
+    color: var(--color-accent);
+    font-weight: 600;
   }
   .cal-day.other-month {
     opacity: 0.36;
@@ -458,6 +471,7 @@
       <div>
         <div id="cal-sel-title" style="font-size:18px;font-weight:700;">--</div>
         <div id="cal-sel-sub" class="secondary-text tabular" style="font-size:12.5px;margin-top:0.15rem;">--</div>
+        <div id="cal-sel-events" style="display:none;margin-top:0.45rem;font-size:12.5px;color:var(--color-accent);font-weight:600;line-height:1.45;"></div>
       </div>
 
       <hr class="cal-divider">
@@ -677,8 +691,12 @@
   const SYNODIC_MONTH_DAYS = 29.53058867;
   const MOON_HOUR_ANGLE_DEG_PER_HOUR = 14.492052; // 360 deg / 24.8412 h lunar day
   const SUNRISE_ZENITH_DEG = 90.833; // includes 0.67 deg refraction + 0.16 deg solar radius
+  const GOLDEN_HOUR_ZENITH_DEG = 84.0; // sun at +6 deg altitude
   const CIVIL_TWILIGHT_ZENITH_DEG = 96.0;
   const NAUTICAL_TWILIGHT_ZENITH_DEG = 102.0;
+  const EARTH_RADIUS_KM = 6371.0;
+  const SUPERMOON_MAX_EARTH_RADII = 56.8; // ~362,000 km
+  const MICROMOON_MIN_EARTH_RADII = 63.4; // ~404,000 km
   const MOON_HORIZON_ALT_DEG = 0.125; // net refraction minus horizontal parallax
   const MAX_SOLAR_DECLINATION_DEG = 23.6;
   const MAX_MOON_PHASE_MATCH_ERROR_DEG = 28; // ~2.3 days around observed phase
@@ -1108,6 +1126,8 @@
     return {
       rightAscensionDeg: normalizeDegrees(Math.atan2(yEq, xEq) * RAD_TO_DEG),
       declinationDeg: Math.atan2(zEq, Math.hypot(xEq, yEq)) * RAD_TO_DEG,
+      eclipticLatDeg: eclipticLatDeg,
+      distanceEarthRadii: distanceEarthRadii,
       phaseAngleDeg: phaseAngleDeg,
       illuminatedFraction: illuminatedFraction,
       ageDays: ageDays,
@@ -1243,10 +1263,78 @@
     ];
     for (const crossing of primaryCrossings) {
       if (startAngle <= crossing.targetDeg && endAngle > crossing.targetDeg) {
-        return { angleDeg: crossing.angleDeg, label: crossing.label };
+        const fractionOfDay = (crossing.targetDeg - startAngle) / Math.max(0.001, endAngle - startAngle);
+        return {
+          angleDeg: crossing.angleDeg,
+          label: crossing.label,
+          exactUtcMs: dayStartUtcMs + fractionOfDay * MS_PER_DAY
+        };
       }
     }
     return null;
+  }
+
+  function findSunMoonEventsOnDay(year, monthIndex, day, primaryPhase, isSecondFullMoonInMonth) {
+    const events = [];
+    const dayStartUtcMs = Date.UTC(year, monthIndex, day, 0, 0, 0) - calendarState.location.tz_offset_min * 60000;
+    const isSouthern = calendarState.location.lat < 0;
+
+    // 1. Solstices & Equinoxes (Sun ecliptic longitude crossing 0, 90, 180, 270 deg)
+    const startSunLon = computeSunPosition(utcMsToSchlyterDays(dayStartUtcMs)).eclipticLonDeg;
+    let endSunLon = computeSunPosition(utcMsToSchlyterDays(dayStartUtcMs + MS_PER_DAY)).eclipticLonDeg;
+    if (endSunLon < startSunLon) endSunLon += 360;
+
+    const seasons = [
+      { targetDeg: 0,   shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Autumn Equinox' : 'Spring Equinox' },
+      { targetDeg: 90,  shortLabel: 'Solstice', fullLabel: isSouthern ? 'Winter Solstice' : 'Summer Solstice' },
+      { targetDeg: 180, shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Spring Equinox' : 'Autumn Equinox' },
+      { targetDeg: 270, shortLabel: 'Solstice', fullLabel: isSouthern ? 'Summer Solstice' : 'Winter Solstice' },
+      { targetDeg: 360, shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Autumn Equinox' : 'Spring Equinox' }
+    ];
+    for (const season of seasons) {
+      if (startSunLon <= season.targetDeg && endSunLon > season.targetDeg) {
+        const frac = (season.targetDeg - startSunLon) / Math.max(0.001, endSunLon - startSunLon);
+        const exactTime = formatUtcMsAsLocalClock(dayStartUtcMs + frac * MS_PER_DAY);
+        events.push({ shortLabel: season.shortLabel, fullLabel: season.fullLabel + ' (' + exactTime + ')', isEclipse: false });
+        break;
+      }
+    }
+
+    // 2. Solar/Lunar Eclipses, Supermoon/Micromoon, and Blue Moon at syzygy
+    if (primaryPhase && (primaryPhase.angleDeg === 0 || primaryPhase.angleDeg === 180)) {
+      const moonAtPeak = computeMoonPosition(utcMsToSchlyterDays(primaryPhase.exactUtcMs));
+      const absLatDeg = Math.abs(moonAtPeak.eclipticLatDeg);
+      const peakTime = formatUtcMsAsLocalClock(primaryPhase.exactUtcMs);
+
+      if (primaryPhase.angleDeg === 0 && absLatDeg < 1.5) {
+        const kind = absLatDeg < 0.9 ? 'Total/Annular Solar Eclipse' : 'Partial Solar Eclipse';
+        events.push({ shortLabel: 'Solar Eclipse', fullLabel: kind + ' (' + peakTime + ')', isEclipse: true });
+      } else if (primaryPhase.angleDeg === 180) {
+        if (absLatDeg < 1.0) {
+          const kind = absLatDeg < 0.45 ? 'Total Lunar Eclipse' : (absLatDeg < 0.9 ? 'Partial Lunar Eclipse' : 'Penumbral Lunar Eclipse');
+          events.push({ shortLabel: 'Lunar Eclipse', fullLabel: kind + ' (' + peakTime + ')', isEclipse: true });
+        }
+        if (moonAtPeak.distanceEarthRadii < SUPERMOON_MAX_EARTH_RADII) {
+          const distKm = Math.round(moonAtPeak.distanceEarthRadii * EARTH_RADIUS_KM).toLocaleString();
+          events.push({ shortLabel: 'Supermoon', fullLabel: 'Supermoon (' + distKm + ' km)', isEclipse: false });
+        } else if (moonAtPeak.distanceEarthRadii > MICROMOON_MIN_EARTH_RADII) {
+          const distKm = Math.round(moonAtPeak.distanceEarthRadii * EARTH_RADIUS_KM).toLocaleString();
+          events.push({ shortLabel: 'Micromoon', fullLabel: 'Micromoon (' + distKm + ' km)', isEclipse: false });
+        }
+        if (isSecondFullMoonInMonth) {
+          events.push({ shortLabel: 'Blue Moon', fullLabel: 'Blue Moon (2nd full moon this month)', isEclipse: false });
+        }
+      }
+    }
+    return events;
+  }
+
+  function hasEarlierFullMoonInMonth(year, monthIndex, day) {
+    for (let priorDay = 1; priorDay < day; priorDay++) {
+      const priorPhase = findPrimaryMoonPhaseOnDay(year, monthIndex, priorDay);
+      if (priorPhase && priorPhase.angleDeg === 180) return true;
+    }
+    return false;
   }
 
   function buildMoonPhaseSVG(phaseAngleDeg, sizePx, latitudeDeg) {
@@ -1440,10 +1528,19 @@
     const cellCount = (firstWeekday + daysInCurrentMonth) > 35 ? 42 : 35;
 
     const cellsMarkup = [];
+    const fullMoonsSeenByMonth = {};
     for (let cellIndex = 0; cellIndex < cellCount; cellIndex++) {
       const cell = resolveCalendarCellDate(cellIndex, firstWeekday, daysInCurrentMonth, daysInPrevMonth);
       const dateKey = formatDateKey(cell.year, cell.monthIndex, cell.day);
       const primaryPhase = findPrimaryMoonPhaseOnDay(cell.year, cell.monthIndex, cell.day);
+      const monthKey = cell.year + '-' + cell.monthIndex;
+      let isBlueMoon = false;
+      if (primaryPhase && primaryPhase.angleDeg === 180) {
+        fullMoonsSeenByMonth[monthKey] = (fullMoonsSeenByMonth[monthKey] || 0) + 1;
+        isBlueMoon = fullMoonsSeenByMonth[monthKey] >= 2;
+      }
+      const dayEvents = findSunMoonEventsOnDay(cell.year, cell.monthIndex, cell.day, primaryPhase, isBlueMoon);
+      const topEvent = dayEvents[0] || null;
       const dayNotes = calendarState.notesByDate[dateKey];
       const hasNotes = Array.isArray(dayNotes) && dayNotes.length > 0;
 
@@ -1452,15 +1549,19 @@
         (dateKey === todayKey ? ' is-today' : '') +
         (dateKey === calendarState.selectedDateKey ? ' is-selected' : '');
 
+      const ariaExtra = (primaryPhase ? ', ' + primaryPhase.label : '') + (topEvent ? ', ' + topEvent.shortLabel : '');
       cellsMarkup.push(
         '<button type="button" class="' + classList + '" data-date="' + dateKey + '" aria-label="' +
-          MONTH_NAMES[cell.monthIndex] + ' ' + cell.day + ', ' + cell.year + (primaryPhase ? ', ' + primaryPhase.label : '') + '">' +
+          MONTH_NAMES[cell.monthIndex] + ' ' + cell.day + ', ' + cell.year + ariaExtra + '">' +
           '<span class="cal-day-top">' +
             '<span class="cal-day-num tabular">' + cell.day + '</span>' +
             (primaryPhase ? '<span title="' + primaryPhase.label + '">' + buildMoonPhaseSVG(primaryPhase.angleDeg, 14, calendarState.location.lat) + '</span>' : '') +
           '</span>' +
           '<span class="cal-day-bottom">' +
-            (hasNotes ? '<span class="cal-note-dot" title="' + dayNotes.length + ' note(s)"></span>' : '<span></span>') +
+            (topEvent
+              ? '<span class="cal-day-event' + (topEvent.isEclipse ? ' is-eclipse' : '') + '" title="' + escapeHTML(topEvent.fullLabel) + '">' + escapeHTML(topEvent.shortLabel) + '</span>'
+              : '<span></span>') +
+            (hasNotes ? '<span class="cal-note-dot" title="' + dayNotes.length + ' note(s)"></span>' : '') +
           '</span>' +
         '</button>'
       );
@@ -1502,6 +1603,20 @@
     document.getElementById('cal-sel-sub').textContent =
       'Day ' + getDayOfYear(selected.year, selected.monthIndex, selected.day) + ' / ' + getDaysInYear(selected.year) + ' \u00B7 ' + relativeLabel;
 
+    const selPhase = findPrimaryMoonPhaseOnDay(selected.year, selected.monthIndex, selected.day);
+    const isSelBlue = !!(selPhase && selPhase.angleDeg === 180 && hasEarlierFullMoonInMonth(selected.year, selected.monthIndex, selected.day));
+    const selEvents = findSunMoonEventsOnDay(selected.year, selected.monthIndex, selected.day, selPhase, isSelBlue);
+    const evEl = document.getElementById('cal-sel-events');
+    if (evEl) {
+      if (selEvents.length > 0) {
+        evEl.style.display = 'block';
+        evEl.innerHTML = selEvents.map(function(ev) { return escapeHTML(ev.fullLabel); }).join('<br>');
+      } else {
+        evEl.style.display = 'none';
+        evEl.innerHTML = '';
+      }
+    }
+
     renderSunAlmanac(selected);
     renderMoonAlmanac(selected);
     renderNotesForSelectedDay();
@@ -1511,12 +1626,14 @@
     const loc = calendarState.location;
     const common = { year: selected.year, monthIndex: selected.monthIndex, day: selected.day, latitudeDeg: loc.lat, longitudeDeg: loc.lng, tzOffsetMin: loc.tz_offset_min };
     const sun = computeSolarDayEvents(Object.assign({ zenithDeg: SUNRISE_ZENITH_DEG }, common));
+    const golden = computeSolarDayEvents(Object.assign({ zenithDeg: GOLDEN_HOUR_ZENITH_DEG }, common));
     const civil = computeSolarDayEvents(Object.assign({ zenithDeg: CIVIL_TWILIGHT_ZENITH_DEG }, common));
     const nautical = computeSolarDayEvents(Object.assign({ zenithDeg: NAUTICAL_TWILIGHT_ZENITH_DEG }, common));
 
     const sunriseText = formatSolarEventText(sun.sunrise, 'No sunrise');
     const sunsetText = formatSolarEventText(sun.sunset, 'No sunset');
     const daylightText = formatDaylightDuration(sun.sunrise, sun.sunset);
+    const goldenText = formatTwilightPair(golden);
     const civilText = formatTwilightPair(civil);
     const nauticalText = formatTwilightPair(nautical);
 
@@ -1530,6 +1647,7 @@
       buildKeyValueRow('Solar Noon', formatMinutesAsClock(sun.solarNoonMin)) +
       buildKeyValueRow('Sunset', sunsetText) +
       buildKeyValueRow('Daylight', daylightText) +
+      buildKeyValueRow('Golden Hour', goldenText) +
       buildKeyValueRow('Civil Twilight', civilText) +
       buildKeyValueRow('Nautical Twilight', nauticalText) +
       buildKeyValueRow('Panel Tilt Today', dailyTiltDeg.toFixed(1) + '\u00B0 ' + tiltDirection) +
