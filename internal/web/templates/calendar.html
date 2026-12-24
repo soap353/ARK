@@ -529,11 +529,27 @@
       <div id="rec-day-shadow" class="rec-inputs">
         <div class="cal-field">
           <label for="rec-sh-h">Vertical stick height</label>
-          <input type="number" id="rec-sh-h" class="form-control tabular" step="any" min="0.01" value="100">
+          <div style="display:flex;gap:0.3rem;">
+            <input type="number" id="rec-sh-h" class="form-control tabular" step="any" min="0.01" value="100" style="width:92px;">
+            <select id="rec-sh-h-unit" class="form-control" style="width:62px;" aria-label="Stick height unit">
+              <option value="cm">cm</option>
+              <option value="in">in</option>
+              <option value="ft">ft</option>
+              <option value="m">m</option>
+            </select>
+          </div>
         </div>
         <div class="cal-field">
-          <label for="rec-sh-l">Shortest noon shadow (same unit)</label>
-          <input type="number" id="rec-sh-l" class="form-control tabular" step="any" min="0" placeholder="e.g. 85">
+          <label for="rec-sh-l">Shortest noon shadow</label>
+          <div style="display:flex;gap:0.3rem;">
+            <input type="number" id="rec-sh-l" class="form-control tabular" step="any" min="0" placeholder="e.g. 85" style="width:92px;">
+            <select id="rec-sh-l-unit" class="form-control" style="width:62px;" aria-label="Shadow length unit">
+              <option value="cm">cm</option>
+              <option value="in">in</option>
+              <option value="ft">ft</option>
+              <option value="m">m</option>
+            </select>
+          </div>
         </div>
         <div class="cal-field" style="min-width:190px;">
           <label for="rec-sh-trend">Day-to-day trend</label>
@@ -626,11 +642,27 @@
       <div id="rec-time-sun" class="rec-inputs">
         <div class="cal-field">
           <label for="rec-tm-h">Vertical stick height</label>
-          <input type="number" id="rec-tm-h" class="form-control tabular" step="any" min="0.01" value="100">
+          <div style="display:flex;gap:0.3rem;">
+            <input type="number" id="rec-tm-h" class="form-control tabular" step="any" min="0.01" value="100" style="width:92px;">
+            <select id="rec-tm-h-unit" class="form-control" style="width:62px;" aria-label="Stick height unit">
+              <option value="cm">cm</option>
+              <option value="in">in</option>
+              <option value="ft">ft</option>
+              <option value="m">m</option>
+            </select>
+          </div>
         </div>
         <div class="cal-field">
           <label for="rec-tm-l">Current shadow length</label>
-          <input type="number" id="rec-tm-l" class="form-control tabular" step="any" min="0" placeholder="e.g. 140">
+          <div style="display:flex;gap:0.3rem;">
+            <input type="number" id="rec-tm-l" class="form-control tabular" step="any" min="0" placeholder="e.g. 140" style="width:92px;">
+            <select id="rec-tm-l-unit" class="form-control" style="width:62px;" aria-label="Shadow length unit">
+              <option value="cm">cm</option>
+              <option value="in">in</option>
+              <option value="ft">ft</option>
+              <option value="m">m</option>
+            </select>
+          </div>
         </div>
         <div class="cal-field" style="min-width:205px;">
           <label for="rec-tm-side">Sun position</label>
@@ -1295,11 +1327,17 @@
     return null;
   }
 
+  const LENGTH_TO_METERS = { cm: 0.01, in: 0.0254, ft: 0.3048, m: 1 };
+
+  function toMeters(value, unitKey) {
+    return value * (LENGTH_TO_METERS[unitKey] || 1);
+  }
+
   const PHASE_TOOLTIPS = {
-    'New Moon': 'New Moon: Moon sits between Earth and Sun with its dark side facing Earth.',
-    'First Quarter': 'First Quarter: Half of the Moon is lit and waxing toward Full Moon.',
-    'Full Moon': 'Full Moon: Moon sits opposite the Sun with its face fully lit.',
-    'Last Quarter': 'Last Quarter: Half of the Moon is lit and waning toward New Moon.'
+    'New Moon': 'Dark Moon — you can\'t see it because the unlit side faces us.',
+    'First Quarter': 'Half-lit Moon that\'s growing brighter each night.',
+    'Full Moon': 'Fully lit round Moon, bright all night.',
+    'Last Quarter': 'Half-lit Moon that\'s getting dimmer each night.'
   };
 
   function findSunMoonEventsOnDay(year, monthIndex, day, primaryPhase, isSecondFullMoonInMonth) {
@@ -1313,11 +1351,11 @@
     if (endSunLon < startSunLon) endSunLon += 360;
 
     const seasons = [
-      { targetDeg: 0,   shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Autumn Equinox' : 'Spring Equinox',   tip: isSouthern ? 'Equal day and night as the Sun crosses the equator heading toward winter.' : 'Equal day and night as the Sun crosses the equator heading toward summer.' },
-      { targetDeg: 90,  shortLabel: 'Solstice', fullLabel: isSouthern ? 'Winter Solstice' : 'Summer Solstice', tip: isSouthern ? 'Shortest day of the year; the Sun reaches its lowest noon height.' : 'Longest day of the year; the Sun reaches its highest noon height.' },
-      { targetDeg: 180, shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Spring Equinox' : 'Autumn Equinox',   tip: isSouthern ? 'Equal day and night as the Sun crosses the equator heading toward summer.' : 'Equal day and night as the Sun crosses the equator heading toward winter.' },
-      { targetDeg: 270, shortLabel: 'Solstice', fullLabel: isSouthern ? 'Summer Solstice' : 'Winter Solstice', tip: isSouthern ? 'Longest day of the year; the Sun reaches its highest noon height.' : 'Shortest day of the year; the Sun reaches its lowest noon height.' },
-      { targetDeg: 360, shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Autumn Equinox' : 'Spring Equinox',   tip: isSouthern ? 'Equal day and night as the Sun crosses the equator heading toward winter.' : 'Equal day and night as the Sun crosses the equator heading toward summer.' }
+      { targetDeg: 0,   shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Autumn Equinox' : 'Spring Equinox',   tip: isSouthern ? 'Day and night are about the same length; heading into cooler days.' : 'Day and night are about the same length; heading into warmer days.' },
+      { targetDeg: 90,  shortLabel: 'Solstice', fullLabel: isSouthern ? 'Winter Solstice' : 'Summer Solstice', tip: isSouthern ? 'Shortest day of the year.' : 'Longest day of the year.' },
+      { targetDeg: 180, shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Spring Equinox' : 'Autumn Equinox',   tip: isSouthern ? 'Day and night are about the same length; heading into warmer days.' : 'Day and night are about the same length; heading into cooler days.' },
+      { targetDeg: 270, shortLabel: 'Solstice', fullLabel: isSouthern ? 'Summer Solstice' : 'Winter Solstice', tip: isSouthern ? 'Longest day of the year.' : 'Shortest day of the year.' },
+      { targetDeg: 360, shortLabel: 'Equinox',  fullLabel: isSouthern ? 'Autumn Equinox' : 'Spring Equinox',   tip: isSouthern ? 'Day and night are about the same length; heading into cooler days.' : 'Day and night are about the same length; heading into warmer days.' }
     ];
     for (const season of seasons) {
       if (startSunLon <= season.targetDeg && endSunLon > season.targetDeg) {
@@ -1338,28 +1376,28 @@
         const isCentral = computeSolarEclipseShadowPath(primaryPhase.exactUtcMs).segments.length > 0;
         const kind = isCentral ? 'Total/Annular Solar Eclipse' : 'Partial Solar Eclipse';
         const tip = isCentral
-          ? 'The Moon passes directly in front of the Sun, casting a central shadow track across Earth.'
-          : 'The Moon partially covers the Sun; its central shadow passes just above or below Earth.';
+          ? 'The Moon blocks the Sun completely along the red line on the map.'
+          : 'The Moon covers only part of the Sun — look at the dashed circle on the map.';
         events.push({ shortLabel: 'Solar Eclipse', fullLabel: kind + ' (' + peakTime + ')', tooltip: tip, isEclipse: true, eclipseKind: 'solar', exactUtcMs: primaryPhase.exactUtcMs });
       } else if (primaryPhase.angleDeg === 180) {
         if (absLatDeg < 1.0) {
           const kind = absLatDeg < 0.45 ? 'Total Lunar Eclipse' : (absLatDeg < 0.9 ? 'Partial Lunar Eclipse' : 'Penumbral Lunar Eclipse');
           const tip = absLatDeg < 0.45
-            ? 'Earth passes directly between the Sun and Full Moon, casting its full shadow across the Moon.'
+            ? 'Earth blocks direct sunlight from hitting the Moon, often turning it reddish.'
             : (absLatDeg < 0.9
-              ? 'Part of the Full Moon passes through Earth\'s dark inner shadow.'
-              : 'The Full Moon passes through Earth\'s faint outer shadow, causing subtle dimming.');
+              ? 'Part of the Full Moon passes through Earth\'s dark shadow.'
+              : 'The Full Moon dims slightly as it brushes the faint edge of Earth\'s shadow.');
           events.push({ shortLabel: 'Lunar Eclipse', fullLabel: kind + ' (' + peakTime + ')', tooltip: tip, isEclipse: true, eclipseKind: 'lunar', exactUtcMs: primaryPhase.exactUtcMs });
         }
         if (moonAtPeak.distanceEarthRadii < SUPERMOON_MAX_EARTH_RADII) {
           const distKm = Math.round(moonAtPeak.distanceEarthRadii * EARTH_RADIUS_KM).toLocaleString();
-          events.push({ shortLabel: 'Supermoon', fullLabel: 'Supermoon (' + distKm + ' km)', tooltip: 'A Full Moon near its closest orbital point to Earth (perigee), appearing slightly larger and brighter.', isEclipse: false });
+          events.push({ shortLabel: 'Supermoon', fullLabel: 'Supermoon (' + distKm + ' km)', tooltip: 'The Full Moon is closer to Earth than usual, so it looks slightly bigger and brighter.', isEclipse: false });
         } else if (moonAtPeak.distanceEarthRadii > MICROMOON_MIN_EARTH_RADII) {
           const distKm = Math.round(moonAtPeak.distanceEarthRadii * EARTH_RADIUS_KM).toLocaleString();
-          events.push({ shortLabel: 'Micromoon', fullLabel: 'Micromoon (' + distKm + ' km)', tooltip: 'A Full Moon near its farthest orbital point from Earth (apogee), appearing slightly smaller.', isEclipse: false });
+          events.push({ shortLabel: 'Micromoon', fullLabel: 'Micromoon (' + distKm + ' km)', tooltip: 'The Full Moon is farther from Earth than usual, so it looks slightly smaller.', isEclipse: false });
         }
         if (isSecondFullMoonInMonth) {
-          events.push({ shortLabel: 'Blue Moon', fullLabel: 'Blue Moon (2nd full moon this month)', tooltip: 'The second Full Moon occurring within the same calendar month.', isEclipse: false });
+          events.push({ shortLabel: 'Blue Moon', fullLabel: 'Blue Moon (2nd full moon this month)', tooltip: 'Second Full Moon in the same calendar month (it doesn\'t actually look blue).', isEclipse: false });
         }
       }
     }
@@ -1855,9 +1893,9 @@
     const sunriseText = formatSolarEventText(sun.sunrise, 'No sunrise');
     const sunsetText = formatSolarEventText(sun.sunset, 'No sunset');
     const daylightText = formatDaylightDuration(sun.sunrise, sun.sunset);
-    const goldenText = formatTwilightPair(golden);
-    const civilText = formatTwilightPair(civil);
-    const nauticalText = formatTwilightPair(nautical);
+    const goldenText = formatStackedWindows(sun.sunrise, golden.sunrise, golden.sunset, sun.sunset);
+    const civilText = formatStackedWindows(civil.sunrise, sun.sunrise, sun.sunset, civil.sunset);
+    const nauticalText = formatStackedWindows(nautical.sunrise, civil.sunrise, civil.sunset, nautical.sunset);
 
     const rawTiltDeg = loc.lat - sun.declinationDeg;
     let dailyTiltText;
@@ -1875,15 +1913,15 @@
       : (clampNumber(Math.abs(loc.lat), 0, 85).toFixed(1) + '\u00B0 ' + (loc.lat >= 0 ? 'South' : 'North'));
 
     document.getElementById('cal-sun-kv').innerHTML =
-      buildKeyValueRow('Sunrise', sunriseText, 'When the top edge of the Sun crosses the eastern horizon.') +
-      buildKeyValueRow('Solar Noon', formatMinutesAsClock(sun.solarNoonMin), 'When the Sun reaches its highest point in the sky today.') +
-      buildKeyValueRow('Sunset', sunsetText, 'When the top edge of the Sun drops below the western horizon.') +
-      buildKeyValueRow('Daylight', daylightText, 'Total time between sunrise and sunset.') +
-      buildKeyValueRow('Golden Hour', goldenText, 'Morning ends / evening begins when the Sun is 6\u00B0 above the horizon.') +
-      buildKeyValueRow('Civil Twilight', civilText, 'Sun 0\u00B0\u20136\u00B0 below the horizon; bright enough to see outdoors without a light.') +
-      buildKeyValueRow('Nautical Twilight', nauticalText, 'Sun 6\u00B0\u201312\u00B0 below the horizon; horizon fades and bright stars appear.') +
-      buildKeyValueRow('Panel Tilt Today', dailyTiltText, 'Optimal tilt from flat for peak noon sun today (|Latitude \u2212 Solar Declination|), facing the shown direction.') +
-      buildKeyValueRow('Fixed Year Tilt', fixedTiltText, 'Best single year-round tilt angle for a fixed solar panel (roughly equal to your latitude).');
+      buildKeyValueRow('Sunrise', sunriseText, 'Time the Sun comes up in the morning.') +
+      buildKeyValueRow('Solar Noon', formatMinutesAsClock(sun.solarNoonMin), 'Time the Sun is highest in the sky (not always 12:00).') +
+      buildKeyValueRow('Sunset', sunsetText, 'Time the Sun goes down in the evening.') +
+      buildKeyValueRow('Daylight', daylightText, 'How long the Sun is up today.') +
+      buildKeyValueRow('Golden Hour', goldenText, 'Soft, warm low-Sun light right after sunrise and just before sunset.') +
+      buildKeyValueRow('Civil Twilight', civilText, 'Light enough to see outside without a flashlight (morning above, evening below).') +
+      buildKeyValueRow('Nautical Twilight', nauticalText, 'Dim glow before Civil Twilight or after sunset — you\'ll need a light to walk around (morning above, evening below).') +
+      buildKeyValueRow('Panel Tilt Today', dailyTiltText, 'Best angle to prop a solar panel up from flat for maximum midday power today.') +
+      buildKeyValueRow('Fixed Year Tilt', fixedTiltText, 'Best angle to leave a permanently mounted solar panel year-round.');
   }
 
   function formatSolarEventText(crossing, polarNightLabel) {
@@ -1899,9 +1937,16 @@
     return sunrise.status === 'always_above' ? '24h 00m' : '0h 00m';
   }
 
-  function formatTwilightPair(twilightEvents) {
-    if (twilightEvents.sunrise.status !== 'ok' || twilightEvents.sunset.status !== 'ok') return '--';
-    return formatMinutesAsClock(twilightEvents.sunrise.localMinutes) + ' / ' + formatMinutesAsClock(twilightEvents.sunset.localMinutes);
+  function formatWindowPair(startCrossing, endCrossing) {
+    if (!startCrossing || !endCrossing || startCrossing.status !== 'ok' || endCrossing.status !== 'ok') return '--';
+    return formatMinutesAsClock(startCrossing.localMinutes) + ' / ' + formatMinutesAsClock(endCrossing.localMinutes);
+  }
+
+  function formatStackedWindows(amStart, amEnd, pmStart, pmEnd) {
+    const morning = formatWindowPair(amStart, amEnd);
+    const evening = formatWindowPair(pmStart, pmEnd);
+    if (morning === '--' && evening === '--') return '--';
+    return morning + '<br>' + evening;
   }
 
   function renderMoonAlmanac(selected) {
@@ -1914,8 +1959,8 @@
     document.getElementById('cal-moon-name').textContent = moon.phaseLabel;
     document.getElementById('cal-moon-meta').textContent = Math.round(moon.illuminatedFraction * 100) + '% lit \u00B7 Day ' + moon.ageDays.toFixed(1) + ' / 29.5';
     document.getElementById('cal-moon-kv').innerHTML =
-      buildKeyValueRow('Moonrise', riseSet.riseMinutes !== null ? formatMinutesAsClock(riseSet.riseMinutes) : '--', 'When the Moon rises above the eastern horizon on this date.') +
-      buildKeyValueRow('Moonset', riseSet.setMinutes !== null ? formatMinutesAsClock(riseSet.setMinutes) : '--', 'When the Moon drops below the western horizon on this date.');
+      buildKeyValueRow('Moonrise', riseSet.riseMinutes !== null ? formatMinutesAsClock(riseSet.riseMinutes) : '--', 'Time the Moon comes up today.') +
+      buildKeyValueRow('Moonset', riseSet.setMinutes !== null ? formatMinutesAsClock(riseSet.setMinutes) : '--', 'Time the Moon goes down today.');
   }
 
   function renderNotesForSelectedDay() {
@@ -1958,10 +2003,12 @@
   }
 
   function solveDayFromNoonShadow() {
-    const stickHeight = parseFloat(document.getElementById('rec-sh-h').value);
-    const shadowLength = parseFloat(document.getElementById('rec-sh-l').value);
+    const rawHeight = parseFloat(document.getElementById('rec-sh-h').value);
+    const rawShadow = parseFloat(document.getElementById('rec-sh-l').value);
+    const stickHeight = toMeters(rawHeight, document.getElementById('rec-sh-h-unit').value);
+    const shadowLength = toMeters(rawShadow, document.getElementById('rec-sh-l-unit').value);
     const trend = document.getElementById('rec-sh-trend').value;
-    if (isNaN(stickHeight) || stickHeight <= 0 || isNaN(shadowLength) || shadowLength < 0) {
+    if (isNaN(rawHeight) || rawHeight <= 0 || isNaN(rawShadow) || rawShadow < 0) {
       return { status: 'prompt', message: 'Enter stick height and shortest noon shadow length.' };
     }
 
@@ -2133,10 +2180,12 @@
   }
 
   function solveTimeFromSunShadow(dateParts) {
-    const stickHeight = parseFloat(document.getElementById('rec-tm-h').value);
-    const shadowLength = parseFloat(document.getElementById('rec-tm-l').value);
+    const rawHeight = parseFloat(document.getElementById('rec-tm-h').value);
+    const rawShadow = parseFloat(document.getElementById('rec-tm-l').value);
+    const stickHeight = toMeters(rawHeight, document.getElementById('rec-tm-h-unit').value);
+    const shadowLength = toMeters(rawShadow, document.getElementById('rec-tm-l-unit').value);
     const sideOfNoon = document.getElementById('rec-tm-side').value;
-    if (isNaN(stickHeight) || stickHeight <= 0 || isNaN(shadowLength) || shadowLength < 0) {
+    if (isNaN(rawHeight) || rawHeight <= 0 || isNaN(rawShadow) || rawShadow < 0) {
       return { status: 'prompt', message: 'Enter stick height and current shadow length.' };
     }
 
@@ -2355,9 +2404,9 @@
       });
     });
 
-    bindLiveInputs(['rec-sh-h', 'rec-sh-l', 'rec-sh-trend', 'rec-br-ev', 'rec-br-az', 'rec-br-trend', 'rec-dl-h', 'rec-dl-m', 'rec-dl-trend'], renderDayRecovery);
+    bindLiveInputs(['rec-sh-h', 'rec-sh-h-unit', 'rec-sh-l', 'rec-sh-l-unit', 'rec-sh-trend', 'rec-br-ev', 'rec-br-az', 'rec-br-trend', 'rec-dl-h', 'rec-dl-m', 'rec-dl-trend'], renderDayRecovery);
     bindLiveInputs(['rec-yr-month', 'rec-yr-day', 'rec-yr-min', 'rec-yr-max'], renderYearRecovery);
-    bindLiveInputs(['rec-tm-h', 'rec-tm-l', 'rec-tm-side', 'rec-moon-az'], renderTimeRecovery);
+    bindLiveInputs(['rec-tm-h', 'rec-tm-h-unit', 'rec-tm-l', 'rec-tm-l-unit', 'rec-tm-side', 'rec-moon-az'], renderTimeRecovery);
 
     document.getElementById('rec-moon-picker').addEventListener('click', function(event) {
       const button = event.target.closest('.rec-moon-opt');
