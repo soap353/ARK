@@ -132,6 +132,7 @@ func TestCatalogManifests(t *testing.T) {
 		"libretranslate": false,
 		"meshtastic":     false,
 		"network":        false,
+		"calendar":       false,
 	}
 
 	byID := make(map[string]*AppManifest, len(manifests))

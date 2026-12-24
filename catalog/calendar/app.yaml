@@ -1,0 +1,13 @@
+version: 1
+id: calendar
+name: Calendar
+category: tools
+description: Offline calendar with moon phases, sun and solar panel planner, day notes, and sky-based date/time recovery.
+icon: calendar.svg
+image: native/ark-calendar
+port: 8080
+proxy: path
+open_url: /calendar
+healthcheck: /calendar
+lan: read
+memory_mb: 16
