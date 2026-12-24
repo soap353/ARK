@@ -675,6 +675,15 @@
       </div>
     </details>
   </section>
+
+  <dialog id="cal-eclipse-modal" style="max-width:540px;width:calc(100vw - 2rem);padding:1rem;border:1px solid var(--color-border);border-radius:var(--border-radius);background:var(--color-surface);color:var(--color-text-primary);">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.65rem;">
+      <strong id="cal-eclipse-modal-title" style="font-size:15px;">Eclipse Map</strong>
+      <button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="document.getElementById('cal-eclipse-modal').close()">Close</button>
+    </div>
+    <div id="cal-eclipse-modal-map"></div>
+    <div id="cal-eclipse-modal-legend" class="secondary-text" style="font-size:12px;margin-top:0.55rem;"></div>
+  </dialog>
 </div>
 
 <script>
@@ -1089,13 +1098,20 @@
     const zEcl = distanceEarthRadii * (Math.sin(argLatRad) * Math.sin(incRad));
 
     const rawLonDeg = normalizeDegrees(Math.atan2(yEcl, xEcl) * RAD_TO_DEG);
-    const eclipticLatDeg = Math.atan2(zEcl, Math.hypot(xEcl, yEcl)) * RAD_TO_DEG;
+    const rawLatDeg = Math.atan2(zEcl, Math.hypot(xEcl, yEcl)) * RAD_TO_DEG;
 
-    // Major Schlyter lunar longitude perturbations (~0.1 deg phase precision across centuries).
+    // Major Schlyter lunar longitude & latitude perturbations (~0.1 deg precision across centuries).
     const meanMoonLonDeg = normalizeDegrees(ascendingNodeDeg + argPerigeeDeg + meanAnomalyDeg);
     const meanElongationDeg = meanMoonLonDeg - sun.meanLongitudeDeg;
     const meanArgLatDeg = meanMoonLonDeg - ascendingNodeDeg;
     const sunAnomalyDeg = sun.meanAnomalyDeg;
+
+    const eclipticLatDeg = rawLatDeg
+      - 0.173 * Math.sin((meanArgLatDeg - 2 * meanElongationDeg) * DEG_TO_RAD)
+      - 0.055 * Math.sin((meanAnomalyDeg - meanArgLatDeg - 2 * meanElongationDeg) * DEG_TO_RAD)
+      - 0.046 * Math.sin((meanAnomalyDeg + meanArgLatDeg - 2 * meanElongationDeg) * DEG_TO_RAD)
+      + 0.033 * Math.sin((meanArgLatDeg + 2 * meanElongationDeg) * DEG_TO_RAD)
+      + 0.017 * Math.sin((2 * meanAnomalyDeg + meanArgLatDeg) * DEG_TO_RAD);
 
     const perturbedLonDeg = normalizeDegrees(rawLonDeg
       - 1.274 * Math.sin((meanAnomalyDeg - 2 * meanElongationDeg) * DEG_TO_RAD)
@@ -1308,11 +1324,11 @@
 
       if (primaryPhase.angleDeg === 0 && absLatDeg < 1.5) {
         const kind = absLatDeg < 0.9 ? 'Total/Annular Solar Eclipse' : 'Partial Solar Eclipse';
-        events.push({ shortLabel: 'Solar Eclipse', fullLabel: kind + ' (' + peakTime + ')', isEclipse: true, exactUtcMs: primaryPhase.exactUtcMs });
+        events.push({ shortLabel: 'Solar Eclipse', fullLabel: kind + ' (' + peakTime + ')', isEclipse: true, eclipseKind: 'solar', exactUtcMs: primaryPhase.exactUtcMs });
       } else if (primaryPhase.angleDeg === 180) {
         if (absLatDeg < 1.0) {
           const kind = absLatDeg < 0.45 ? 'Total Lunar Eclipse' : (absLatDeg < 0.9 ? 'Partial Lunar Eclipse' : 'Penumbral Lunar Eclipse');
-          events.push({ shortLabel: 'Lunar Eclipse', fullLabel: kind + ' (' + peakTime + ')', isEclipse: true, exactUtcMs: primaryPhase.exactUtcMs });
+          events.push({ shortLabel: 'Lunar Eclipse', fullLabel: kind + ' (' + peakTime + ')', isEclipse: true, eclipseKind: 'lunar', exactUtcMs: primaryPhase.exactUtcMs });
         }
         if (moonAtPeak.distanceEarthRadii < SUPERMOON_MAX_EARTH_RADII) {
           const distKm = Math.round(moonAtPeak.distanceEarthRadii * EARTH_RADIUS_KM).toLocaleString();
@@ -1349,7 +1365,80 @@
     [[-180,-74],[-120,-74],[-62,-64],[-40,-76],[0,-70],[60,-68],[120,-67],[168,-72],[180,-74],[180,-90],[-180,-90]]
   ];
 
-  function buildEclipseTerminatorSVG(exactUtcMs, pins) {
+  // Intersects the Moon's shadow axis ray (M - s*S_hat) with Earth's unit sphere across peak +/- 160 min.
+  function computeSolarEclipseShadowPath(exactUtcMs) {
+    const segments = [];
+    let currentSegment = [];
+    let peakPoint = null;
+    let bestAxisDist = 999;
+
+    for (let offsetMin = -160; offsetMin <= 160; offsetMin += 4) {
+      const utcMs = exactUtcMs + offsetMin * 60000;
+      const jd = utcMsToJulianDate(utcMs);
+      const dDays = jd - SCHLYTER_EPOCH_JD;
+      const sun = computeSunPosition(dDays);
+      const moon = computeMoonPosition(dDays, sun);
+      const gmstDeg = computeGreenwichSiderealDeg(jd);
+
+      const sDec = sun.declinationDeg * DEG_TO_RAD;
+      const sRa = sun.rightAscensionDeg * DEG_TO_RAD;
+      const sx = Math.cos(sDec) * Math.cos(sRa);
+      const sy = Math.cos(sDec) * Math.sin(sRa);
+      const sz = Math.sin(sDec);
+
+      const mDec = moon.declinationDeg * DEG_TO_RAD;
+      const mRa = moon.rightAscensionDeg * DEG_TO_RAD;
+      const rM = moon.distanceEarthRadii;
+      const mx = rM * Math.cos(mDec) * Math.cos(mRa);
+      const my = rM * Math.cos(mDec) * Math.sin(mRa);
+      const mz = rM * Math.sin(mDec);
+
+      const proj = mx * sx + my * sy + mz * sz;
+      const perpSq = (rM * rM) - (proj * proj);
+      const disc = 1 - perpSq;
+
+      if (disc >= 0) {
+        const sHit = proj - Math.sqrt(disc);
+        const px = mx - sHit * sx;
+        const py = my - sHit * sy;
+        const pz = mz - sHit * sz;
+        const lat = Math.asin(clampNumber(pz, -1, 1)) * RAD_TO_DEG;
+        const lng = wrapDegreesSigned(Math.atan2(py, px) * RAD_TO_DEG - gmstDeg);
+        const pt = { lat: lat, lng: lng };
+
+        if (currentSegment.length > 0 && Math.abs(lng - currentSegment[currentSegment.length - 1].lng) > 90) {
+          segments.push(currentSegment);
+          currentSegment = [];
+        }
+        currentSegment.push(pt);
+        if (Math.abs(offsetMin) < bestAxisDist) {
+          bestAxisDist = Math.abs(offsetMin);
+          peakPoint = pt;
+        }
+      } else {
+        if (currentSegment.length > 0) {
+          segments.push(currentSegment);
+          currentSegment = [];
+        }
+        // For partial-only eclipses (axis misses Earth), keep closest surface point for penumbral circle.
+        const perpDist = Math.sqrt(Math.max(0, perpSq));
+        if (!peakPoint && Math.abs(offsetMin) <= 4 && perpDist < 1.55) {
+          const nx = (mx - proj * sx) / perpDist;
+          const ny = (my - proj * sy) / perpDist;
+          const nz = (mz - proj * sz) / perpDist;
+          peakPoint = {
+            lat: Math.asin(clampNumber(nz, -1, 1)) * RAD_TO_DEG,
+            lng: wrapDegreesSigned(Math.atan2(ny, nx) * RAD_TO_DEG - gmstDeg)
+          };
+        }
+      }
+    }
+    if (currentSegment.length > 0) segments.push(currentSegment);
+    return { segments: segments, peakPoint: peakPoint };
+  }
+
+  function buildEclipseTerminatorSVG(ev, pins, isLarge) {
+    const exactUtcMs = ev.exactUtcMs;
     const jd = utcMsToJulianDate(exactUtcMs);
     const sun = computeSunPosition(jd - SCHLYTER_EPOCH_JD);
     const gmstDeg = computeGreenwichSiderealDeg(jd);
@@ -1375,21 +1464,61 @@
       }).join(' ') + '"/>';
     }).join('');
 
+    let shadowMarkup = '';
+    if (ev.eclipseKind === 'solar') {
+      const shadow = computeSolarEclipseShadowPath(exactUtcMs);
+      if (shadow.peakPoint) {
+        const px = (shadow.peakPoint.lng + 180).toFixed(1);
+        const py = (90 - shadow.peakPoint.lat).toFixed(1);
+        // Subtle penumbral visibility zone (~30 deg radius around peak)
+        shadowMarkup += '<circle cx="' + px + '" cy="' + py + '" r="30" fill="#DC2626" fill-opacity="0.18" stroke="#DC2626" stroke-opacity="0.45" stroke-width="' + (isLarge ? '1' : '1.4') + '" stroke-dasharray="3 2"/>';
+      }
+      shadowMarkup += shadow.segments.map(function(seg) {
+        const pts = seg.map(function(pt) {
+          return (pt.lng + 180).toFixed(1) + ',' + (90 - pt.lat).toFixed(1);
+        }).join(' ');
+        return '<polyline points="' + pts + '" fill="none" stroke="#DC2626" stroke-width="' + (isLarge ? '2.4' : '3.4') + '" stroke-linecap="round" stroke-linejoin="round"/>';
+      }).join('');
+      if (shadow.peakPoint && shadow.segments.length > 0) {
+        const px = (shadow.peakPoint.lng + 180).toFixed(1);
+        const py = (90 - shadow.peakPoint.lat).toFixed(1);
+        shadowMarkup += '<circle cx="' + px + '" cy="' + py + '" r="' + (isLarge ? '3.2' : '4.2') + '" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>';
+      }
+    }
+
+    const pinRadius = isLarge ? '3.2' : '4.2';
     const pinDots = (pins || []).filter(function(pin) {
       return pin && !isNaN(pin.lat) && !isNaN(pin.lng);
     }).map(function(pin) {
       const cx = (Number(pin.lng) + 180).toFixed(1);
       const cy = (90 - Number(pin.lat)).toFixed(1);
-      return '<circle cx="' + cx + '" cy="' + cy + '" r="4.2" fill="#F97316" stroke="#18181B" stroke-width="1.2"><title>' + escapeHTML(pin.title || 'Pin') + '</title></circle>';
+      return '<circle cx="' + cx + '" cy="' + cy + '" r="' + pinRadius + '" fill="#F97316" stroke="#18181B" stroke-width="1.2"><title>' + escapeHTML(pin.title || 'Pin') + '</title></circle>';
     }).join('');
 
-    return '<svg viewBox="0 0 360 180" width="120" height="60" role="img" aria-label="Day and night terminator on world map at eclipse peak" style="display:block;flex-shrink:0;border:1px solid var(--color-border);border-radius:4px;background:color-mix(in srgb, var(--color-accent) 10%, var(--color-bg));">' +
+    const widthAttr = isLarge ? '480' : '120';
+    const heightAttr = isLarge ? '240' : '60';
+    const extraStyle = isLarge ? 'width:100%;height:auto;' : 'flex-shrink:0;';
+
+    return '<svg viewBox="0 0 360 180" width="' + widthAttr + '" height="' + heightAttr + '" role="img" aria-label="Day/night terminator and Moon shadow path on world map at eclipse peak" style="display:block;' + extraStyle + 'border:1px solid var(--color-border);border-radius:4px;background:color-mix(in srgb, var(--color-accent) 10%, var(--color-bg));">' +
       '<g fill="color-mix(in srgb, var(--color-text-primary) 26%, var(--color-bg))">' + landPaths + '</g>' +
       '<polygon points="' + nightPolygon + '" fill="#0F172A" fill-opacity="0.46"/>' +
       '<polyline points="' + curvePoints.join(' ') + '" fill="none" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.6"/>' +
+      shadowMarkup +
       pinDots +
       '</svg>';
   }
+
+  window.openEclipsePreview = function(evIndex) {
+    const ev = calendarState.selectedDayEvents && calendarState.selectedDayEvents[evIndex];
+    const dlg = document.getElementById('cal-eclipse-modal');
+    if (!ev || !dlg) return;
+    document.getElementById('cal-eclipse-modal-title').textContent = ev.fullLabel;
+    document.getElementById('cal-eclipse-modal-map').innerHTML = buildEclipseTerminatorSVG(ev, savedMapPins, true);
+    document.getElementById('cal-eclipse-modal-legend').textContent = ev.eclipseKind === 'solar'
+      ? 'Red line: Moon central shadow track · Dashed circle: partial shadow zone · Shaded: night · Orange dots: saved pins'
+      : 'Shaded: night hemisphere (eclipse visible where Moon is up) · Orange dots: saved pins';
+    if (typeof dlg.showModal === 'function') dlg.showModal();
+  };
 
   function buildMoonPhaseSVG(phaseAngleDeg, sizePx, latitudeDeg) {
     const size = sizePx || 16;
@@ -1660,17 +1789,20 @@
     const selPhase = findPrimaryMoonPhaseOnDay(selected.year, selected.monthIndex, selected.day);
     const isSelBlue = !!(selPhase && selPhase.angleDeg === 180 && hasEarlierFullMoonInMonth(selected.year, selected.monthIndex, selected.day));
     const selEvents = findSunMoonEventsOnDay(selected.year, selected.monthIndex, selected.day, selPhase, isSelBlue);
+    calendarState.selectedDayEvents = selEvents;
     const evEl = document.getElementById('cal-sel-events');
     if (evEl) {
       if (selEvents.length > 0) {
         evEl.style.display = 'flex';
         evEl.style.flexDirection = 'column';
         evEl.style.gap = '0.45rem';
-        evEl.innerHTML = selEvents.map(function(ev) {
+        evEl.innerHTML = selEvents.map(function(ev, idx) {
           if (ev.isEclipse && ev.exactUtcMs) {
             return '<div style="display:flex;align-items:center;justify-content:space-between;gap:0.6rem;">' +
               '<span>' + escapeHTML(ev.fullLabel) + '</span>' +
-              buildEclipseTerminatorSVG(ev.exactUtcMs, savedMapPins) +
+              '<button type="button" onclick="openEclipsePreview(' + idx + ')" title="Click to enlarge eclipse map" aria-label="Enlarge eclipse map" style="border:none;background:none;padding:0;cursor:pointer;flex-shrink:0;">' +
+                buildEclipseTerminatorSVG(ev, savedMapPins, false) +
+              '</button>' +
               '</div>';
           }
           return '<div>' + escapeHTML(ev.fullLabel) + '</div>';
