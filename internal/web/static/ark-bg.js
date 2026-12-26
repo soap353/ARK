@@ -60,21 +60,40 @@
   // ---- 1. Full-Page Marching-Squares Wood Grain SVG ----
   var grainSvg = document.getElementById('ark-wood-grain-bg');
   var mainCol = grainSvg ? grainSvg.parentElement : null;
-  var lastGrainKey = '';
+  var lastGrainW = 0;
+  var lastGrainGenH = 0;
+
+  function bucketHeight(h) {
+    return Math.ceil(Math.max(h, 256) / 256) * 256;
+  }
+
+  function screenFloorHeight() {
+    var sh = (window.screen && window.screen.height) ? window.screen.height : 0;
+    return Math.max(window.innerHeight || 0, sh);
+  }
 
   function renderWoodGrain() {
     if (!grainSvg || !mainCol) return;
     var W = Math.ceil(mainCol.getBoundingClientRect().width || (window.innerWidth - 248));
-    var H = Math.ceil(Math.max(mainCol.scrollHeight, document.documentElement.scrollHeight, window.innerHeight));
-    if (W < 40 || H < 40) return;
+    var contentH = Math.ceil(Math.max(mainCol.scrollHeight, document.documentElement.scrollHeight));
+    var neededH = Math.max(contentH, screenFloorHeight());
+    if (W < 40 || neededH < 40) return;
+
+    // Keep SVG sized to container without regenerating when iOS/mobile toolbars resize innerHeight.
+    if (W === lastGrainW && neededH <= lastGrainGenH) {
+      grainSvg.style.height = Math.max(contentH, mainCol.clientHeight) + 'px';
+      return;
+    }
+
+    var H = bucketHeight(neededH);
+    lastGrainW = W;
+    lastGrainGenH = H;
 
     var key = 'ark_grain_v1:' + bootSeed + ':' + W + 'x' + H;
-    if (key === lastGrainKey) return;
-    lastGrainKey = key;
-
     grainSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    grainSvg.setAttribute('preserveAspectRatio', 'xMinYMin slice');
     grainSvg.style.width = W + 'px';
-    grainSvg.style.height = H + 'px';
+    grainSvg.style.height = Math.max(contentH, mainCol.clientHeight) + 'px';
 
     var cached = cacheGet(key);
     if (cached) {
@@ -279,21 +298,45 @@
   // ---- 2. Layered Botanical Leaves-on-Branches SVG in Sidebar ----
   var leafSvg = document.getElementById('ark-sidebar-leaves-bg');
   var sidebar = document.getElementById('ark-sidebar');
-  var lastLeafKey = '';
+  var lastLeafW = 0;
+  var lastLeafGenH = 0;
+
+  function sidebarContentHeight() {
+    if (!sidebar) return 0;
+    var maxBottom = 0;
+    var children = sidebar.children;
+    for (var i = 0; i < children.length; i++) {
+      var ch = children[i];
+      if (!ch || ch === leafSvg) continue;
+      var b = ch.offsetTop + ch.offsetHeight;
+      if (b > maxBottom) maxBottom = b;
+    }
+    return Math.ceil(maxBottom);
+  }
 
   function renderSidebarLeaves() {
     if (!leafSvg || !sidebar) return;
     var W = Math.ceil(sidebar.clientWidth || 248);
-    var H = Math.ceil(Math.max(sidebar.scrollHeight, window.innerHeight));
-    if (W < 40 || H < 40) return;
+    var contentH = sidebarContentHeight();
+    var displayH = Math.max(contentH, sidebar.clientHeight || 0);
+    var neededH = Math.max(displayH, screenFloorHeight());
+    if (W < 40 || neededH < 40) return;
+
+    // Avoid regenerating when mobile browser chrome collapses/expands during fast scrolling.
+    if (W === lastLeafW && neededH <= lastLeafGenH) {
+      leafSvg.style.height = displayH + 'px';
+      return;
+    }
+
+    var H = bucketHeight(neededH);
+    lastLeafW = W;
+    lastLeafGenH = H;
 
     var key = 'ark_leaves_v1:' + bootSeed + ':' + W + 'x' + H;
-    if (key === lastLeafKey) return;
-    lastLeafKey = key;
-
     leafSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    leafSvg.setAttribute('preserveAspectRatio', 'xMinYMin slice');
     leafSvg.style.width = W + 'px';
-    leafSvg.style.height = H + 'px';
+    leafSvg.style.height = displayH + 'px';
 
     var cached = cacheGet(key);
     if (cached) {
@@ -570,12 +613,18 @@
   var resizeTimer = 0;
   function schedule() {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(renderAll, 70);
+    resizeTimer = setTimeout(function() {
+      if (window.requestIdleCallback) {
+        window.requestIdleCallback(renderAll, { timeout: 400 });
+      } else {
+        renderAll();
+      }
+    }, 180);
   }
 
   renderAll();
   window.addEventListener('load', renderAll);
-  window.addEventListener('resize', schedule);
+  window.addEventListener('resize', schedule, { passive: true });
   document.body.addEventListener('htmx:afterSettle', schedule);
   if (window.ResizeObserver) {
     var ro = new ResizeObserver(schedule);

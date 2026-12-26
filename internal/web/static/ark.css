@@ -434,11 +434,14 @@ textarea:focus-visible {
   top: 0;
   left: 0;
   width: 100%;
+  min-height: 100%;
   pointer-events: none;
   z-index: 0;
   color: var(--leaf-color);
   opacity: var(--leaf-opacity);
   display: block;
+  contain: layout style paint;
+  transform: translateZ(0);
 }
 
 .sidebar-brand,
@@ -653,11 +656,14 @@ textarea:focus-visible {
   position: absolute;
   top: 0;
   left: 0;
+  min-height: 100%;
   pointer-events: none;
   z-index: 0;
   color: var(--grain-color);
   opacity: var(--grain-opacity);
   display: block;
+  contain: layout style paint;
+  transform: translateZ(0);
 }
 
 .container {
