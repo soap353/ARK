@@ -287,11 +287,19 @@ type WikipediaOptionView struct {
 	Installed bool
 }
 
+// ArkBundleTagView pairs a concise bundle label with whether that archive is already installed locally.
+type ArkBundleTagView struct {
+	Label     string
+	Installed bool
+}
+
 // ArkTierView decorates an Ark tier with exact 1-2 word bundle tags for the UI.
 type ArkTierView struct {
 	kiwix.ArkTier
-	BundleTags    []string
-	BundleTagsCSV string
+	BundleTags         []string
+	BundleItems        []ArkBundleTagView
+	BundleTagsCSV      string
+	BundleInstalledCSV string
 }
 
 // ArkCollectionView wraps an Ark collection and its 3 reactive tiers.
@@ -891,10 +899,44 @@ func (s *Server) handleGetContent(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, t := range col.Tiers {
 			tags := kiwix.CumulativeTierLabels(t.Slug)
+			resources := kiwix.ResolvePresetResources(t.Slug)
+			items := make([]ArkBundleTagView, len(tags))
+			instFlags := make([]string, len(tags))
+			for i, lbl := range tags {
+				installed := false
+				if i < len(resources) {
+					res := resources[i]
+					idLow := strings.ToLower(res.ID)
+					if res.Kind == "pmtiles" {
+						prefix := idLow + "_"
+						for _, fn := range mapNames {
+							if strings.HasPrefix(fn, prefix) && strings.HasSuffix(fn, ".pmtiles") {
+								installed = true
+								break
+							}
+						}
+					} else {
+						for _, fn := range zimNames {
+							if strings.HasPrefix(fn, idLow) && strings.HasSuffix(fn, ".zim") {
+								installed = true
+								break
+							}
+						}
+					}
+				}
+				items[i] = ArkBundleTagView{Label: lbl, Installed: installed}
+				if installed {
+					instFlags[i] = "1"
+				} else {
+					instFlags[i] = "0"
+				}
+			}
 			cv.Tiers = append(cv.Tiers, ArkTierView{
-				ArkTier:       t,
-				BundleTags:    tags,
-				BundleTagsCSV: strings.Join(tags, "|"),
+				ArkTier:            t,
+				BundleTags:         tags,
+				BundleItems:        items,
+				BundleTagsCSV:      strings.Join(tags, "|"),
+				BundleInstalledCSV: strings.Join(instFlags, "|"),
 			})
 		}
 		colViews = append(colViews, cv)

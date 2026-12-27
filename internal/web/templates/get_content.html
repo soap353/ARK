@@ -122,6 +122,7 @@
             data-tier-name="{{ $tier.Name }}"
             data-tier-size="{{ $tier.SizeLabel }}"
             data-tier-tags="{{ $tier.BundleTagsCSV }}"
+            data-tier-installed="{{ $tier.BundleInstalledCSV }}"
             onclick="selectCollectionTier('{{ $col.Slug }}', this)"
             style="min-height: 34px; padding: 0.2rem 0.7rem; font-size: 13px;">
             {{ $tier.Name }}
@@ -137,8 +138,8 @@
             <span id="tier-size-{{ $col.Slug }}" class="gc-meta">{{ .SizeLabel }}</span>
           </div>
           <ul id="tier-tags-{{ $col.Slug }}" style="margin: 0; padding-left: 1.15rem; font-size: 13px; color: var(--color-text-secondary); columns: 2; column-gap: 1rem;">
-            {{ range .BundleTags }}
-            <li style="margin-bottom: 0.2rem;">{{ . }}</li>
+            {{ range .BundleItems }}
+            <li style="margin-bottom: 0.2rem;">{{ .Label }}{{ if .Installed }} (Installed){{ end }}</li>
             {{ end }}
           </ul>
         </div>
@@ -319,14 +320,16 @@ function selectCollectionTier(slug, btn) {
   var tierName = btn.getAttribute('data-tier-name');
   var tierSize = btn.getAttribute('data-tier-size');
   var tierTagsRaw = btn.getAttribute('data-tier-tags') || '';
+  var tierInstalledRaw = btn.getAttribute('data-tier-installed') || '';
   var tierSlug = btn.getAttribute('data-tier-slug');
   var colTitle = btn.closest('.collection-card').querySelector('h3').textContent;
 
   var tags = tierTagsRaw.split('|').filter(Boolean);
+  var instFlags = tierInstalledRaw.split('|');
   document.getElementById('tier-title-' + slug).innerHTML = escapeHTML(tierName) + ' &bull; ' + tags.length + ' bundles';
   document.getElementById('tier-size-' + slug).textContent = tierSize;
-  document.getElementById('tier-tags-' + slug).innerHTML = tags.map(function(t) {
-    return '<li style="margin-bottom:0.2rem;">' + escapeHTML(t) + '</li>';
+  document.getElementById('tier-tags-' + slug).innerHTML = tags.map(function(t, i) {
+    return '<li style="margin-bottom:0.2rem;">' + escapeHTML(t) + (instFlags[i] === '1' ? ' (Installed)' : '') + '</li>';
   }).join('');
   document.getElementById('tier-target-' + slug).value = tierSlug;
   var tBtn = document.getElementById('tier-btn-' + slug);
