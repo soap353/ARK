@@ -1,6 +1,9 @@
 package update
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -169,38 +172,24 @@ func TestApplyUpdateConfirmHealthyAndRollback(t *testing.T) {
 	}
 }
 
-func TestGitHubReleaseCheckAndSelfUpdate(t *testing.T) {
-	if !IsNewerVersion("v0.4.0", "0.3.0") || !IsNewerVersion("1.0.0", "0.9.9") {
-		t.Fatalf("expected newer semver comparisons to be true")
+func TestGitHubCommitCheckAndTarballExtract(t *testing.T) {
+	if !commitsMatch("abc1234", "abc1234567890") || commitsMatch("abc1234", "def5678901234") {
+		t.Fatalf("unexpected commitsMatch results")
 	}
-	if IsNewerVersion("0.3.0", "0.3.0") || IsNewerVersion("0.2.9", "0.3.0") {
-		t.Fatalf("expected equal/older semver comparisons to be false")
-	}
-
-	payload := []byte("ark-new-release-binary-payload-v0.4.0")
-	sum := sha256.Sum256(payload)
-	hexSum := hex.EncodeToString(sum[:])
-	assetName := ExpectedAssetName()
 
 	var srvURL string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/repos/soap353/ARK/releases/latest":
+		case "/repos/soap353/ARK/commits/main":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{
-				"tag_name": "v0.4.0",
-				"name": "Ark v0.4.0",
-				"body": "Sidebar redesign + self-update",
-				"published_at": "2026-11-18T12:00:00Z",
-				"assets": [
-					{"name": "` + assetName + `", "size": 37, "browser_download_url": "` + srvURL + `/download/` + assetName + `"},
-					{"name": "checksums.txt", "size": 90, "browser_download_url": "` + srvURL + `/download/checksums.txt"}
-				]
+				"sha": "11223344556677889900aabbccddeeff00112233",
+				"html_url": "https://github.com/soap353/ARK/commit/11223344",
+				"commit": {
+					"message": "Switch updates to commits\n\nDetails",
+					"author": {"name": "dev", "date": "2026-12-28T20:00:00Z"}
+				}
 			}`))
-		case "/download/" + assetName:
-			_, _ = w.Write(payload)
-		case "/download/checksums.txt":
-			_, _ = w.Write([]byte(hexSum + "  " + assetName + "\n"))
 		default:
 			http.NotFound(w, r)
 		}
@@ -208,29 +197,40 @@ func TestGitHubReleaseCheckAndSelfUpdate(t *testing.T) {
 	defer srv.Close()
 	srvURL = srv.URL
 
-	rel, err := CheckGitHubRelease(context.Background(), srv.Client(), srv.URL, "soap353/ARK", "0.3.0")
+	info, err := CheckGitHubCommit(context.Background(), srv.Client(), srvURL, "soap353/ARK", "main", "0000000")
 	if err != nil {
-		t.Fatalf("CheckGitHubRelease failed: %v", err)
+		t.Fatalf("CheckGitHubCommit failed: %v", err)
 	}
-	if !rel.HasUpdate || rel.Version != "0.4.0" || rel.AssetName != assetName {
-		t.Fatalf("unexpected release info: %+v", rel)
+	if !info.HasUpdate || info.LatestShort != "1122334" || info.Message != "Switch updates to commits" {
+		t.Fatalf("unexpected commit info: %+v", info)
+	}
+	same, err := CheckGitHubCommit(context.Background(), srv.Client(), srvURL, "soap353/ARK", "main", "1122334")
+	if err != nil || same.HasUpdate {
+		t.Fatalf("expected matching short SHA to report HasUpdate=false, got %+v err=%v", same, err)
 	}
 
-	tmp := t.TempDir()
-	exePath := filepath.Join(tmp, "ark")
-	_ = os.WriteFile(exePath, []byte("old-binary"), 0755)
-	dataDir := filepath.Join(tmp, "data")
-
-	verifiedVia, err := DownloadAndApplyGitHubRelease(context.Background(), srv.Client(), rel, exePath, dataDir)
-	if err != nil {
-		t.Fatalf("DownloadAndApplyGitHubRelease failed: %v", err)
+	// Verify extractTarGzStripTop extracts safe files and rejects path traversal.
+	makeTar := func(name, body string) string {
+		var buf bytes.Buffer
+		gw := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gw)
+		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0644, Size: int64(len(body)), Typeflag: tar.TypeReg})
+		_, _ = tw.Write([]byte(body))
+		_ = tw.Close()
+		_ = gw.Close()
+		p := filepath.Join(t.TempDir(), "src.tar.gz")
+		_ = os.WriteFile(p, buf.Bytes(), 0644)
+		return p
 	}
-	if !strings.Contains(verifiedVia, "SHA-256") {
-		t.Errorf("expected SHA-256 verification, got %q", verifiedVia)
+	dst := filepath.Join(t.TempDir(), "out")
+	if err := extractTarGzStripTop(makeTar("soap353-ARK-1122334/README.md", "ok"), dst); err != nil {
+		t.Fatalf("extract safe tarball failed: %v", err)
 	}
-	got, _ := os.ReadFile(exePath)
-	if string(got) != string(payload) {
-		t.Fatalf("expected updated binary payload, got %q", string(got))
+	if got, _ := os.ReadFile(filepath.Join(dst, "README.md")); string(got) != "ok" {
+		t.Fatalf("expected extracted README.md='ok', got %q", string(got))
+	}
+	if err := extractTarGzStripTop(makeTar("soap353-ARK-1122334/../../evil.txt", "no"), t.TempDir()); err == nil {
+		t.Fatalf("expected traversal tarball to fail")
 	}
 }
 

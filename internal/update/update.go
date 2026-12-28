@@ -1,10 +1,11 @@
-// Package update handles Ed25519/SHA-256 update bundle verification,
+// Package update handles Ed25519/SHA-256 offline update bundle verification,
 // atomic binary + SQLite snapshot swaps, automatic startup rollback on failed
-// updates, and GitHub Releases version checking and asset downloads.
+// updates, and GitHub commit-based self-updates built from source tarballs.
 package update
 
 import (
-	"bufio"
+	"archive/tar"
+	"compress/gzip"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -16,10 +17,11 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -32,8 +34,35 @@ var (
 	sharedReleaseDownloadClient = &http.Client{Timeout: 5 * time.Minute}
 )
 
-// ArkVersion is the current Command Center build version (overridable via -ldflags -X).
+// ArkVersion is the current Command Center build label (overridable via -ldflags -X).
 var ArkVersion = "0.3.0"
+
+// ArkCommit is the Git commit SHA of this build (overridable via -ldflags -X).
+var ArkCommit = ""
+
+// ShortCommit returns up to the first 7 characters of a commit SHA.
+func ShortCommit(sha string) string {
+	s := strings.TrimSpace(sha)
+	if len(s) > 7 {
+		return s[:7]
+	}
+	return s
+}
+
+// CurrentCommit returns ArkCommit, or the VCS revision embedded by Go, or "".
+func CurrentCommit() string {
+	if s := strings.TrimSpace(ArkCommit); s != "" {
+		return s
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		for _, kv := range bi.Settings {
+			if kv.Key == "vcs.revision" && strings.TrimSpace(kv.Value) != "" {
+				return strings.TrimSpace(kv.Value)
+			}
+		}
+	}
+	return ""
+}
 
 // EmbeddedPublicKeyHex is the Ed25519 release signing public key (32-byte hex).
 // Override at build time with -ldflags "-X ark/internal/update.EmbeddedPublicKeyHex=<hex>"
@@ -411,72 +440,36 @@ func copyFile(src, dst string, mode os.FileMode) (string, error) {
 	return dst, nil
 }
 
-// GitHubAsset mirrors a release asset returned by the GitHub Releases API.
-type GitHubAsset struct {
-	Name               string `json:"name"`
-	Size               int64  `json:"size"`
-	BrowserDownloadURL string `json:"browser_download_url"`
+// GitHubCommitInfo summarizes the latest commit on a branch relative to currentSHA.
+type GitHubCommitInfo struct {
+	Repo          string `json:"repo"`
+	Branch        string `json:"branch"`
+	CurrentCommit string `json:"current_commit"`
+	CurrentShort  string `json:"current_short"`
+	LatestSHA     string `json:"latest_sha"`
+	LatestShort   string `json:"latest_short"`
+	Message       string `json:"message"`
+	Author        string `json:"author,omitempty"`
+	Date          string `json:"date"`
+	HTMLURL       string `json:"html_url,omitempty"`
+	TarballURL    string `json:"tarball_url"`
+	HasUpdate     bool   `json:"has_update"`
 }
 
-// GitHubReleaseInfo summarizes the latest GitHub release relative to currentVersion.
-type GitHubReleaseInfo struct {
-	Repo         string `json:"repo"`
-	CurrentVer   string `json:"current_version"`
-	TagName      string `json:"tag_name"`
-	Version      string `json:"version"`
-	Name         string `json:"name"`
-	Body         string `json:"body"`
-	HTMLURL      string `json:"html_url"`
-	PublishedAt  string `json:"published_at"`
-	HasUpdate    bool   `json:"has_update"`
-	AssetName    string `json:"asset_name,omitempty"`
-	AssetURL     string `json:"asset_url,omitempty"`
-	AssetSize    int64  `json:"asset_size,omitempty"`
-	ChecksumsURL string `json:"checksums_url,omitempty"`
-	ManifestURL  string `json:"manifest_url,omitempty"`
-}
-
-// ExpectedAssetName returns the canonical release binary filename for the current OS/arch.
-func ExpectedAssetName() string {
-	ext := ""
-	if runtime.GOOS == "windows" {
-		ext = ".exe"
+func commitsMatch(a, b string) bool {
+	a = strings.ToLower(strings.TrimSpace(a))
+	b = strings.ToLower(strings.TrimSpace(b))
+	if a == "" || b == "" {
+		return false
 	}
-	return fmt.Sprintf("ark-%s-%s%s", runtime.GOOS, runtime.GOARCH, ext)
+	if len(a) < len(b) {
+		return strings.HasPrefix(b, a)
+	}
+	return strings.HasPrefix(a, b)
 }
 
-// IsNewerVersion returns true if candidate semver (e.g. "v0.4.0") is strictly newer than current.
-func IsNewerVersion(candidate, current string) bool {
-	cParts := parseSemver(candidate)
-	curParts := parseSemver(current)
-	for i := 0; i < 3; i++ {
-		if cParts[i] > curParts[i] {
-			return true
-		}
-		if cParts[i] < curParts[i] {
-			return false
-		}
-	}
-	return false
-}
-
-func parseSemver(raw string) [3]int {
-	s := strings.TrimPrefix(strings.TrimSpace(raw), "v")
-	if idx := strings.IndexAny(s, "-+"); idx != -1 {
-		s = s[:idx]
-	}
-	parts := strings.Split(s, ".")
-	var out [3]int
-	for i := 0; i < 3 && i < len(parts); i++ {
-		if n, err := strconv.Atoi(parts[i]); err == nil && n >= 0 {
-			out[i] = n
-		}
-	}
-	return out
-}
-
-// CheckGitHubRelease queries GitHub Releases API (default https://api.github.com) for the latest release.
-func CheckGitHubRelease(ctx context.Context, client *http.Client, baseAPIURL, repo, currentVersion string) (*GitHubReleaseInfo, error) {
+// CheckGitHubCommit queries the GitHub Commits API for the latest commit on branch (default "main").
+func CheckGitHubCommit(ctx context.Context, client *http.Client, baseAPIURL, repo, branch, currentSHA string) (*GitHubCommitInfo, error) {
 	if client == nil {
 		client = sharedGitHubClient
 	}
@@ -489,158 +482,194 @@ func CheckGitHubRelease(ctx context.Context, client *http.Client, baseAPIURL, re
 	if !IsValidRepo(repo) {
 		return nil, fmt.Errorf("invalid GitHub repository %q (expected owner/repo)", repo)
 	}
+	if strings.TrimSpace(branch) == "" {
+		branch = "main"
+	}
 
-	endpoint := fmt.Sprintf("%s/repos/%s/releases/latest", strings.TrimRight(baseAPIURL, "/"), strings.Trim(repo, "/"))
+	base := strings.TrimRight(baseAPIURL, "/")
+	endpoint := fmt.Sprintf("%s/repos/%s/commits/%s", base, strings.Trim(repo, "/"), branch)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "Ark-CommandCenter/"+currentVersion)
+	req.Header.Set("User-Agent", "Ark-CommandCenter/"+ArkVersion)
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("contact GitHub Releases: %w", err)
+		return nil, fmt.Errorf("contact GitHub Commits API: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("no releases published yet on github.com/%s", repo)
+		return nil, fmt.Errorf("branch %q not found on github.com/%s", branch, repo)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("GitHub API status %d", resp.StatusCode)
 	}
 
 	var payload struct {
-		TagName     string        `json:"tag_name"`
-		Name        string        `json:"name"`
-		Body        string        `json:"body"`
-		HTMLURL     string        `json:"html_url"`
-		PublishedAt string        `json:"published_at"`
-		Assets      []GitHubAsset `json:"assets"`
+		SHA     string `json:"sha"`
+		HTMLURL string `json:"html_url"`
+		Commit  struct {
+			Message string `json:"message"`
+			Author  struct {
+				Name string `json:"name"`
+				Date string `json:"date"`
+			} `json:"author"`
+		} `json:"commit"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return nil, fmt.Errorf("decode GitHub release: %w", err)
+		return nil, fmt.Errorf("decode GitHub commit: %w", err)
+	}
+	if strings.TrimSpace(payload.SHA) == "" {
+		return nil, errors.New("GitHub API returned an empty commit SHA")
 	}
 
-	ver := strings.TrimPrefix(strings.TrimSpace(payload.TagName), "v")
-	info := &GitHubReleaseInfo{
-		Repo:        repo,
-		CurrentVer:  currentVersion,
-		TagName:     payload.TagName,
-		Version:     ver,
-		Name:        payload.Name,
-		Body:        payload.Body,
-		HTMLURL:     payload.HTMLURL,
-		PublishedAt: strings.Split(payload.PublishedAt, "T")[0],
-		HasUpdate:   IsNewerVersion(ver, currentVersion),
-	}
+	msg := strings.TrimSpace(strings.SplitN(payload.Commit.Message, "\n", 2)[0])
+	date := strings.Split(payload.Commit.Author.Date, "T")[0]
+	sha := strings.TrimSpace(payload.SHA)
+	hasUpdate := !commitsMatch(currentSHA, sha)
 
-	wantAsset := strings.ToLower(ExpectedAssetName())
-	for _, a := range payload.Assets {
-		low := strings.ToLower(a.Name)
-		switch {
-		case low == wantAsset:
-			info.AssetName = a.Name
-			info.AssetURL = a.BrowserDownloadURL
-			info.AssetSize = a.Size
-		case low == "checksums.txt" || low == "sha256sums.txt":
-			info.ChecksumsURL = a.BrowserDownloadURL
-		case low == "update-manifest.json":
-			info.ManifestURL = a.BrowserDownloadURL
-		}
-	}
-	// Fallback match if asset name includes version (e.g. ark-v0.4.0-windows-amd64.exe)
-	if info.AssetURL == "" {
-		osArch := strings.ToLower(runtime.GOOS + "-" + runtime.GOARCH)
-		for _, a := range payload.Assets {
-			low := strings.ToLower(a.Name)
-			if strings.Contains(low, osArch) && !strings.HasSuffix(low, ".sha256") && !strings.HasSuffix(low, ".sig") {
-				info.AssetName = a.Name
-				info.AssetURL = a.BrowserDownloadURL
-				info.AssetSize = a.Size
-				break
-			}
-		}
-	}
-
-	return info, nil
+	return &GitHubCommitInfo{
+		Repo:          repo,
+		Branch:        branch,
+		CurrentCommit: currentSHA,
+		CurrentShort:  ShortCommit(currentSHA),
+		LatestSHA:     sha,
+		LatestShort:   ShortCommit(sha),
+		Message:       msg,
+		Author:        strings.TrimSpace(payload.Commit.Author.Name),
+		Date:          date,
+		HTMLURL:       payload.HTMLURL,
+		TarballURL:    fmt.Sprintf("%s/repos/%s/tarball/%s", base, strings.Trim(repo, "/"), sha),
+		HasUpdate:     hasUpdate,
+	}, nil
 }
 
-// DownloadAndApplyGitHubRelease downloads the release asset, verifies Ed25519 manifest or SHA-256 checksum,
-// and stages the binary update with automatic DB backup.
-func DownloadAndApplyGitHubRelease(ctx context.Context, client *http.Client, rel *GitHubReleaseInfo, exePath, dataDir string) (string, error) {
-	if rel == nil || rel.AssetURL == "" {
-		tag := "release"
-		if rel != nil {
-			tag = rel.TagName
-		}
-		return "", fmt.Errorf("no release binary found for %s/%s in %s", runtime.GOOS, runtime.GOARCH, tag)
+// DownloadAndApplyGitHubCommit downloads the commit source tarball, extracts it safely,
+// builds ./cmd/ark with the local Go compiler, and stages the binary with a DB snapshot.
+func DownloadAndApplyGitHubCommit(ctx context.Context, client *http.Client, info *GitHubCommitInfo, exePath, dataDir string) error {
+	if info == nil || info.TarballURL == "" || info.LatestSHA == "" {
+		return errors.New("missing commit tarball details")
+	}
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		return errors.New("Go compiler not found on PATH; install Go to update from commits")
 	}
 	if client == nil {
 		client = sharedReleaseDownloadClient
 	}
 
-	stageDir, err := os.MkdirTemp("", "ark-gh-update-*")
+	stageDir, err := os.MkdirTemp("", "ark-commit-update-*")
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer os.RemoveAll(stageDir)
 
-	cleanAsset := filepath.Base(rel.AssetName)
-	if cleanAsset == "" || cleanAsset == "." {
-		cleanAsset = ExpectedAssetName()
-	}
-	binStagePath := filepath.Join(stageDir, cleanAsset)
-	if err := downloadURLToFile(ctx, client, rel.AssetURL, binStagePath); err != nil {
-		return "", fmt.Errorf("download release binary: %w", err)
+	tarPath := filepath.Join(stageDir, "src.tar.gz")
+	if err := downloadURLToFile(ctx, client, info.TarballURL, tarPath); err != nil {
+		return fmt.Errorf("download commit tarball: %w", err)
 	}
 
-	verifiedVia := ""
-	verified := false
+	srcDir := filepath.Join(stageDir, "src")
+	if err := extractTarGzStripTop(tarPath, srcDir); err != nil {
+		return fmt.Errorf("extract commit tarball: %w", err)
+	}
 
-	// 1. Prefer signed update-manifest.json when present; fail closed if a signing key is configured.
-	if rel.ManifestURL != "" {
-		manPath := filepath.Join(stageDir, "update-manifest.json")
-		if err := downloadURLToFile(ctx, client, rel.ManifestURL, manPath); err == nil {
-			if pubKey, pkErr := DefaultPublicKey(); pkErr == nil {
-				if _, _, verErr := LoadUpdateFromDir(stageDir, pubKey); verErr != nil {
-					return "", fmt.Errorf("release signature verification failed: %w", verErr)
-				}
-				verified = true
-				verifiedVia = "Ed25519 signature + SHA-256"
+	binName := "ark-new"
+	if runtime.GOOS == "windows" {
+		binName = "ark-new.exe"
+	}
+	newBin := filepath.Join(stageDir, binName)
+	ldflags := fmt.Sprintf("-s -w -X ark/internal/update.ArkCommit=%s -X ark/internal/update.ArkVersion=%s", info.LatestSHA, ArkVersion)
+	cmd := exec.CommandContext(ctx, goBin, "build", "-trimpath", "-ldflags="+ldflags, "-o", newBin, "./cmd/ark")
+	cmd.Dir = srcDir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("go build failed: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+
+	fromLabel := ShortCommit(CurrentCommit())
+	if fromLabel == "" {
+		fromLabel = ArkVersion
+	}
+	return ApplyUpdate(exePath, newBin, dataDir, fromLabel, info.LatestShort)
+}
+
+func extractTarGzStripTop(tarGzPath, dstDir string) error {
+	f, err := os.Open(tarGzPath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	gzr, err := gzip.NewReader(f)
+	if err != nil {
+		return err
+	}
+	defer gzr.Close()
+
+	if err := os.MkdirAll(dstDir, 0755); err != nil {
+		return err
+	}
+	absDst, err := filepath.Abs(dstDir)
+	if err != nil {
+		return err
+	}
+
+	tr := tar.NewReader(gzr)
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		name := strings.ReplaceAll(hdr.Name, "\\", "/")
+		idx := strings.IndexByte(name, '/')
+		if idx < 0 {
+			continue
+		}
+		rel := strings.TrimLeft(name[idx+1:], "/")
+		if rel == "" {
+			continue
+		}
+		cleanRel := filepath.Clean(filepath.FromSlash(rel))
+		if cleanRel == "." || strings.HasPrefix(cleanRel, "..") || filepath.IsAbs(cleanRel) {
+			return fmt.Errorf("unsafe path in tarball: %s", hdr.Name)
+		}
+		target := filepath.Join(absDst, cleanRel)
+		if !strings.HasPrefix(target, absDst+string(filepath.Separator)) {
+			return fmt.Errorf("tarball entry escapes target dir: %s", hdr.Name)
+		}
+
+		switch hdr.Typeflag {
+		case tar.TypeDir:
+			if err := os.MkdirAll(target, 0755); err != nil {
+				return err
+			}
+		case tar.TypeReg:
+			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+				return err
+			}
+			out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(hdr.Mode)&0755)
+			if err != nil {
+				return err
+			}
+			if _, err := io.Copy(out, io.LimitReader(tr, maxReleaseDownloadBytes)); err != nil {
+				out.Close()
+				return err
+			}
+			if err := out.Close(); err != nil {
+				return err
 			}
 		}
 	}
-
-	// 2. Fallback to checksums.txt SHA-256 verification for standard GitHub Releases.
-	if !verified && rel.ChecksumsURL != "" {
-		csPath := filepath.Join(stageDir, "checksums.txt")
-		if err := downloadURLToFile(ctx, client, rel.ChecksumsURL, csPath); err != nil {
-			return "", fmt.Errorf("download checksums.txt: %w", err)
-		}
-		expectedHex, err := lookupChecksumInFile(csPath, cleanAsset)
-		if err != nil {
-			return "", err
-		}
-		if err := VerifyFileSHA256(binStagePath, expectedHex); err != nil {
-			return "", err
-		}
-		verified = true
-		verifiedVia = "SHA-256 (checksums.txt)"
-	}
-
-	if !verified {
-		return "", errors.New("refusing to install unverified release (no signed manifest or checksums.txt found)")
-	}
-
-	if err := ApplyUpdate(exePath, binStagePath, dataDir, ArkVersion, rel.Version); err != nil {
-		return "", err
-	}
-	return verifiedVia, nil
+	return nil
 }
 
-const maxReleaseDownloadBytes = 256 << 20 // 256 MiB cap for release assets
+const maxReleaseDownloadBytes = 256 << 20 // 256 MiB cap for source tarball downloads
 
 func downloadURLToFile(ctx context.Context, client *http.Client, rawURL, dst string) error {
 	if !strings.HasPrefix(rawURL, "http://") && !strings.HasPrefix(rawURL, "https://") {
@@ -674,27 +703,7 @@ func downloadURLToFile(ctx context.Context, client *http.Client, rawURL, dst str
 	}
 	if n > maxReleaseDownloadBytes {
 		_ = os.Remove(dst)
-		return fmt.Errorf("release download exceeded %d byte limit", maxReleaseDownloadBytes)
+		return fmt.Errorf("update download exceeded %d byte limit", maxReleaseDownloadBytes)
 	}
 	return nil
-}
-
-func lookupChecksumInFile(path, assetName string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) >= 2 {
-			fname := filepath.Base(strings.TrimPrefix(fields[1], "*"))
-			if strings.EqualFold(fname, assetName) {
-				return fields[0], nil
-			}
-		}
-	}
-	return "", fmt.Errorf("checksum entry not found for %s in checksums.txt", assetName)
 }

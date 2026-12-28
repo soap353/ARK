@@ -881,9 +881,9 @@ func TestHomeSessionJobsLimitAndGetContentArk(t *testing.T) {
 		}
 	}
 
-	// Verify GitHub release check endpoint with mock API
+	// Verify GitHub commit check endpoint with mock API
 	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"tag_name":"v9.9.9","name":"Ark v9.9.9","published_at":"2026-11-18T00:00:00Z","assets":[]}`))
+		_, _ = w.Write([]byte(`{"sha":"9999999999999999999999999999999999999999","commit":{"message":"New commit","author":{"name":"dev","date":"2026-12-28T00:00:00Z"}}}`))
 	}))
 	defer ghSrv.Close()
 	t.Setenv("ARK_GITHUB_API_URL", ghSrv.URL)

@@ -401,12 +401,12 @@ func (s *Server) handleAPIUpdateCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apiBase := strings.TrimSpace(os.Getenv("ARK_GITHUB_API_URL"))
-	rel, err := update.CheckGitHubRelease(r.Context(), nil, apiBase, repo, update.ArkVersion)
+	info, err := update.CheckGitHubCommit(r.Context(), nil, apiBase, repo, "main", update.CurrentCommit())
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "release": rel})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "commit": info})
 }
 
 func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
@@ -458,13 +458,13 @@ func (s *Server) handleSettingsUpdateGitHub(w http.ResponseWriter, r *http.Reque
 	}
 
 	apiBase := strings.TrimSpace(os.Getenv("ARK_GITHUB_API_URL"))
-	rel, err := update.CheckGitHubRelease(r.Context(), nil, apiBase, repo, update.ArkVersion)
+	info, err := update.CheckGitHubCommit(r.Context(), nil, apiBase, repo, "main", update.CurrentCommit())
 	if err != nil {
-		redirectWithQuery(w, r, "/settings", "err", "GitHub release check failed: "+err.Error())
+		redirectWithQuery(w, r, "/settings", "err", "GitHub commit check failed: "+err.Error())
 		return
 	}
-	if !rel.HasUpdate {
-		redirectWithQuery(w, r, "/settings", "msg", fmt.Sprintf("Already up to date (v%s; latest GitHub release is %s).", update.ArkVersion, rel.TagName))
+	if !info.HasUpdate {
+		redirectWithQuery(w, r, "/settings", "msg", fmt.Sprintf("Already up to date (%s).", info.LatestShort))
 		return
 	}
 
@@ -477,13 +477,12 @@ func (s *Server) handleSettingsUpdateGitHub(w http.ResponseWriter, r *http.Reque
 
 	s.stopAllContainersForLifecycle(r.Context())
 
-	verifiedVia, err := update.DownloadAndApplyGitHubRelease(r.Context(), nil, rel, exePath, s.dataDir)
-	if err != nil {
+	if err := update.DownloadAndApplyGitHubCommit(r.Context(), nil, info, exePath, s.dataDir); err != nil {
 		redirectWithQuery(w, r, "/settings", "err", "GitHub self-update failed: "+err.Error())
 		return
 	}
 
-	msg := fmt.Sprintf("Downloaded and staged Ark v%s from %s (%s) with DB snapshot. Restart Ark to launch the updated binary.", rel.Version, repo, verifiedVia)
+	msg := fmt.Sprintf("Built and staged commit %s from %s with DB snapshot. Restart Ark to launch it.", info.LatestShort, repo)
 	redirectWithQuery(w, r, "/settings", "msg", msg)
 }
 

@@ -173,6 +173,7 @@ type PageData struct {
 	USBCategories       []USBCategoryView
 	USBProfiles         []usb.ExportProfile
 	ArkVersion          string
+	ArkCommit           string
 	RollbackAvailable   bool
 	RollbackNotice      string
 	MapArchives         []MapArchiveView
@@ -1141,6 +1142,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		FlashMsg:                   flash,
 		FlashErr:                   strings.TrimSpace(r.URL.Query().Get("err")),
 		ArkVersion:                 update.ArkVersion,
+		ArkCommit:                  update.ShortCommit(update.CurrentCommit()),
 		GitHubRepo:                 s.resolveGitHubRepo(),
 	}
 	s.populatePhase3Settings(r.Context(), &data)
