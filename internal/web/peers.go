@@ -642,6 +642,13 @@ func validatePeerRelPath(raw string) (subdir string, cleanRel string, ok bool) {
 	if cleaned == "" || strings.Contains(cleaned, "..") {
 		return "", "", false
 	}
+	if strings.HasPrefix(cleaned, "media/library/") {
+		rest := strings.TrimPrefix(cleaned, "media/library/")
+		if cleanRest, ok := cleanMediaLibraryRel(rest); ok {
+			return "media/library", "media/library/" + cleanRest, true
+		}
+		return "", "", false
+	}
 	for _, prefix := range []string{"zim/", "media/docs/", "media/video/", "media/music/"} {
 		if strings.HasPrefix(cleaned, prefix) {
 			rest := strings.TrimPrefix(cleaned, prefix)
@@ -668,8 +675,17 @@ func (s *Server) handleAPIPeersCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rawItems := s.scanDiskLibraryItems("", "")
-	items := make([]PeerCatalogItem, 0, len(rawItems))
+	// Replace top-level folder tiles with their nested files so peer Arks can stream and pull individual files.
+	expanded := make([]LibraryItemView, 0, len(rawItems))
 	for _, it := range rawItems {
+		if it.IsFolder {
+			continue
+		}
+		expanded = append(expanded, it)
+	}
+	expanded = append(expanded, s.walkAllAddedMediaFiles()...)
+	items := make([]PeerCatalogItem, 0, len(expanded))
+	for _, it := range expanded {
 		if _, cleanRel, ok := validatePeerRelPath(it.RelPath); ok {
 			var sz int64
 			if st, err := os.Stat(filepath.Join(s.dataDir, filepath.FromSlash(cleanRel))); err == nil {
@@ -920,7 +936,7 @@ func (s *Server) isKnownPeerBaseURL(baseURL string) bool {
 func isAllowedPeerProxyPath(targetPath string) bool {
 	cleaned := path.Clean("/" + targetPath)
 	for _, allowed := range []string{
-		"/read/zim/", "/media/", "/api/library/icon", "/api/zim/", "/api/reader/", "/static/",
+		"/read/zim/", "/media/", "/view/media/", "/api/library/icon", "/api/zim/", "/api/reader/", "/static/",
 		"/content/", "/catalog/", "/opds", "/skin/", "/catch/", "/meta", "/raw/", "/kiwix/",
 	} {
 		if strings.HasPrefix(cleaned, allowed) {
@@ -1004,7 +1020,7 @@ func (s *Server) handlePeerProxy(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(loc, baseURL+"/") {
 				loc = strings.TrimPrefix(loc, baseURL)
 			}
-			if strings.HasPrefix(loc, "/read/zim/") || strings.HasPrefix(loc, "/media/") || strings.HasPrefix(loc, "/api/") {
+			if strings.HasPrefix(loc, "/read/zim/") || strings.HasPrefix(loc, "/media/") || strings.HasPrefix(loc, "/view/media/") || strings.HasPrefix(loc, "/api/") {
 				resp.Header.Set("Location", prefix+loc)
 			}
 		}
@@ -1018,7 +1034,7 @@ func (s *Server) handlePeerProxy(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if len(body) <= maxPeerHTML {
-				for _, p := range []string{"/read/zim/", "/media/", "/api/zim/", "/api/library/", "/api/reader/"} {
+				for _, p := range []string{"/read/zim/", "/media/", "/view/media/", "/api/zim/", "/api/library/", "/api/reader/"} {
 					body = bytes.ReplaceAll(body, []byte(`"`+p), []byte(`"`+prefix+p))
 					body = bytes.ReplaceAll(body, []byte(`'`+p), []byte(`'`+prefix+p))
 				}

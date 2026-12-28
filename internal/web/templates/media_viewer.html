@@ -1,0 +1,202 @@
+{{ define "content" }}
+{{ with .MediaViewer }}
+<style>
+  .mv-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: 1120px;
+    margin: 0 auto;
+  }
+  .mv-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .mv-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+  .mv-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.25;
+    word-break: break-word;
+  }
+  .mv-meta {
+    font-size: 13px;
+    color: var(--color-text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .mv-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .mv-stage {
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius);
+    background: var(--color-surface);
+    overflow: hidden;
+  }
+  .mv-video-wrap {
+    background: #111417;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .mv-video-wrap video {
+    display: block;
+    width: 100%;
+    max-height: 76vh;
+    background: #111417;
+  }
+  .mv-audio-wrap {
+    padding: 2rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+  }
+  .mv-audio-wrap audio {
+    width: 100%;
+    max-width: 620px;
+  }
+  .mv-image-wrap {
+    padding: 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--color-bg) 70%, var(--color-surface));
+  }
+  .mv-image-wrap img {
+    display: block;
+    max-width: 100%;
+    max-height: 76vh;
+    object-fit: contain;
+    border-radius: max(2px, calc(var(--border-radius) - 4px));
+  }
+  .mv-pdf-frame {
+    display: block;
+    width: 100%;
+    height: 78vh;
+    min-height: 480px;
+    border: 0;
+    background: #FFFFFF;
+  }
+  .mv-text-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.85rem;
+    border-bottom: 1px solid var(--color-border);
+    font-size: 12.5px;
+    color: var(--color-text-secondary);
+  }
+  .mv-text-pre {
+    margin: 0;
+    padding: 1rem 1.15rem;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.55;
+    overflow: auto;
+    max-height: 76vh;
+    white-space: pre;
+    color: var(--color-text-primary);
+  }
+  .mv-text-pre.wrap {
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .mv-fallback {
+    padding: 2.5rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.75rem;
+  }
+  .mv-video-warn {
+    display: none;
+    padding: 0.65rem 1rem;
+    border-top: 1px solid var(--color-border);
+    font-size: 13px;
+    color: var(--color-text-secondary);
+  }
+</style>
+
+<div class="mv-shell">
+  <header class="mv-header">
+    <div class="mv-title-group">
+      <div style="font-size:13px;">
+        <a href="{{ .ParentURL }}" style="color:var(--color-accent);text-decoration:none;font-weight:600;display:inline-flex;align-items:center;gap:0.25rem;">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+          <span>{{ .ParentLabel }}</span>
+        </a>
+      </div>
+      <h1 class="mv-title">{{ .FileName }}</h1>
+      <div class="mv-meta">{{ .Category }}{{ if .Ext }} ({{ .Ext }}){{ end }} &middot; {{ .Size }} &middot; {{ .Date }}</div>
+    </div>
+
+    <div class="mv-actions">
+      <a href="{{ .StreamURL }}" target="_blank" rel="noopener noreferrer" class="btn" style="min-height:36px;padding:0.25rem 0.8rem;font-size:13.5px;">Open Raw</a>
+      <a href="{{ .StreamURL }}" download="{{ .FileName }}" class="btn btn-primary" style="min-height:36px;padding:0.25rem 0.9rem;font-size:13.5px;">Download</a>
+    </div>
+  </header>
+
+  <section class="mv-stage" aria-label="Media preview">
+    {{ if eq .Kind "video" }}
+      <div class="mv-video-wrap">
+        <video id="mv-video" controls playsinline preload="metadata" src="{{ .StreamURL }}"></video>
+      </div>
+      <div id="mv-video-warn" class="mv-video-warn" role="alert">
+        Your browser could not decode this video format directly. Use <strong>Download</strong> to play it in VLC or your device player.
+      </div>
+      <script>
+        (function() {
+          var v = document.getElementById('mv-video');
+          var w = document.getElementById('mv-video-warn');
+          if (v && w) v.addEventListener('error', function() { w.style.display = 'block'; });
+        })();
+      </script>
+    {{ else if eq .Kind "audio" }}
+      <div class="mv-audio-wrap">
+        <strong style="font-size:16px;">{{ .FileName }}</strong>
+        <audio controls preload="metadata" src="{{ .StreamURL }}"></audio>
+      </div>
+    {{ else if eq .Kind "image" }}
+      <div class="mv-image-wrap">
+        <img id="mv-img" src="{{ .StreamURL }}" alt="{{ .FileName }}">
+      </div>
+    {{ else if eq .Kind "pdf" }}
+      <iframe class="mv-pdf-frame" src="{{ .StreamURL }}" title="{{ .FileName }}"></iframe>
+    {{ else if eq .Kind "text" }}
+      <div class="mv-text-bar">
+        <span>{{ if .Truncated }}Showing first 2 MB &mdash; download for full file.{{ else }}Text preview{{ end }}</span>
+        <button type="button" class="btn" aria-pressed="false" style="min-height:28px;padding:0.12rem 0.6rem;font-size:12px;" onclick="var p=document.getElementById('mv-pre');var w=p.classList.toggle('wrap');this.setAttribute('aria-pressed',w?'true':'false');">Wrap Lines</button>
+      </div>
+      <pre id="mv-pre" class="mv-text-pre">{{ .TextContent }}</pre>
+    {{ else }}
+      <div class="mv-fallback">
+        <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" style="color:var(--color-text-secondary);" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+        </svg>
+        <div style="font-size:15px;font-weight:600;">No built-in preview for {{ if .Ext }}.{{ .Ext }}{{ else }}this file type{{ end }}</div>
+        <div class="secondary-text" style="font-size:13.5px;">Download or stream the raw file to open it on your device.</div>
+        <a href="{{ .StreamURL }}" download="{{ .FileName }}" class="btn" style="min-height:38px;padding:0.3rem 1rem;font-size:14px;">Download {{ .FileName }}</a>
+      </div>
+    {{ end }}
+  </section>
+</div>
+{{ end }}
+{{ end }}

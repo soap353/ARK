@@ -1,0 +1,171 @@
+package web
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func uploadTestMedia(t *testing.T, mux http.Handler, remoteAddr, relPath, content string) *httptest.ResponseRecorder {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	if err := mw.WriteField("rel_path", relPath); err != nil {
+		t.Fatalf("write rel_path: %v", err)
+	}
+	fw, err := mw.CreateFormFile("file", "upload.bin")
+	if err != nil {
+		t.Fatalf("create form file: %v", err)
+	}
+	if _, err := io.WriteString(fw, content); err != nil {
+		t.Fatalf("write file body: %v", err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatalf("close multipart: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/library/upload", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.RemoteAddr = remoteAddr
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	return w
+}
+
+func TestAddMediaFoldersViewersAndPeerStreaming(t *testing.T) {
+	srv, mux, _ := newContentStressServer(t)
+
+	// Non-admin remote client cannot see Add Media or upload.
+	reqRemLib := httptest.NewRequest(http.MethodGet, "/library", nil)
+	reqRemLib.RemoteAddr = "192.168.1.40:1111"
+	wRemLib := httptest.NewRecorder()
+	mux.ServeHTTP(wRemLib, reqRemLib)
+	if wRemLib.Code != http.StatusOK {
+		t.Fatalf("remote GET /library returned %d", wRemLib.Code)
+	}
+	if strings.Contains(wRemLib.Body.String(), "lib-add-media-btn") {
+		t.Errorf("non-admin remote client should not see Add Media button")
+	}
+	wDenied := uploadTestMedia(t, mux, "192.168.1.40:1111", "FieldManuals/notes.txt", "hello")
+	if wDenied.Code != http.StatusForbidden {
+		t.Fatalf("expected non-admin upload 403, got %d", wDenied.Code)
+	}
+
+	// Grant admin status to 192.168.1.50 and verify upload works with intact folder structure.
+	if _, err := srv.db.Exec(`INSERT INTO lan_clients (ip, is_admin, first_seen, last_seen) VALUES ('192.168.1.50', 1, 'now', 'now')`); err != nil {
+		t.Fatalf("insert admin client: %v", err)
+	}
+	reqAdminLib := httptest.NewRequest(http.MethodGet, "/library", nil)
+	reqAdminLib.RemoteAddr = "192.168.1.50:2222"
+	wAdminLib := httptest.NewRecorder()
+	mux.ServeHTTP(wAdminLib, reqAdminLib)
+	if !strings.Contains(wAdminLib.Body.String(), "Add Media") {
+		t.Errorf("admin remote client should see Add Media button")
+	}
+
+	// Traversal must be rejected.
+	wBad := uploadTestMedia(t, mux, "192.168.1.50:2222", "../../escape.txt", "nope")
+	if wBad.Code != http.StatusBadRequest {
+		t.Fatalf("expected traversal upload 400, got %d", wBad.Code)
+	}
+
+	// Upload mixed file types inside a folder.
+	if w := uploadTestMedia(t, mux, "192.168.1.50:2222", "FieldManuals/notes.txt", "Water boiling: 1 minute."); w.Code != http.StatusOK {
+		t.Fatalf("upload notes.txt failed: %d %s", w.Code, w.Body.String())
+	}
+	if w := uploadTestMedia(t, mux, "127.0.0.1:54321", "FieldManuals/clip.mp4", "FAKE_MP4_PAYLOAD"); w.Code != http.StatusOK {
+		t.Fatalf("upload clip.mp4 failed: %d %s", w.Code, w.Body.String())
+	}
+	if w := uploadTestMedia(t, mux, "127.0.0.1:54321", "FieldManuals/archive.xyz", "RAW_BINARY"); w.Code != http.StatusOK {
+		t.Fatalf("upload archive.xyz failed: %d %s", w.Code, w.Body.String())
+	}
+
+	// Root /library displays FieldManuals as a folder tile.
+	reqRoot := httptest.NewRequest(http.MethodGet, "/library", nil)
+	reqRoot.RemoteAddr = "192.168.1.40:1111"
+	wRoot := httptest.NewRecorder()
+	mux.ServeHTTP(wRoot, reqRoot)
+	if !strings.Contains(wRoot.Body.String(), "FieldManuals") || !strings.Contains(wRoot.Body.String(), `/library?dir=FieldManuals`) {
+		t.Fatalf("expected FieldManuals folder tile on /library")
+	}
+
+	// Clicking into the folder shows its items in the grid with breadcrumb.
+	reqDir := httptest.NewRequest(http.MethodGet, "/library?dir=FieldManuals", nil)
+	reqDir.RemoteAddr = "192.168.1.40:1111"
+	wDir := httptest.NewRecorder()
+	mux.ServeHTTP(wDir, reqDir)
+	dirBody := wDir.Body.String()
+	for _, want := range []string{"notes.txt", "clip.mp4", "archive.xyz", "/view/media/library/FieldManuals/notes.txt"} {
+		if !strings.Contains(dirBody, want) {
+			t.Errorf("GET /library?dir=FieldManuals missing %q", want)
+		}
+	}
+
+	// Built-in viewers render properly for text, video, and fallback unknown extension.
+	wTxt := httptest.NewRecorder()
+	mux.ServeHTTP(wTxt, httptest.NewRequest(http.MethodGet, "/view/media/library/FieldManuals/notes.txt", nil))
+	if wTxt.Code != http.StatusOK || !strings.Contains(wTxt.Body.String(), "Water boiling: 1 minute.") {
+		t.Errorf("expected text viewer to display notes.txt, got %d", wTxt.Code)
+	}
+	wVid := httptest.NewRecorder()
+	mux.ServeHTTP(wVid, httptest.NewRequest(http.MethodGet, "/view/media/library/FieldManuals/clip.mp4", nil))
+	if wVid.Code != http.StatusOK || !strings.Contains(wVid.Body.String(), "<video") {
+		t.Errorf("expected video viewer for clip.mp4, got %d", wVid.Code)
+	}
+	wBin := httptest.NewRecorder()
+	mux.ServeHTTP(wBin, httptest.NewRequest(http.MethodGet, "/view/media/library/FieldManuals/archive.xyz", nil))
+	if wBin.Code != http.StatusOK || !strings.Contains(wBin.Body.String(), "Download archive.xyz") {
+		t.Errorf("expected download fallback viewer for archive.xyz, got %d", wBin.Code)
+	}
+
+	// Raw /media/ endpoint supports HTTP Range streaming.
+	reqRange := httptest.NewRequest(http.MethodGet, "/media/library/FieldManuals/notes.txt", nil)
+	reqRange.Header.Set("Range", "bytes=0-4")
+	wRange := httptest.NewRecorder()
+	mux.ServeHTTP(wRange, reqRange)
+	if wRange.Code != http.StatusPartialContent || wRange.Body.String() != "Water" {
+		t.Errorf("expected 206 Range response 'Water', got %d %q", wRange.Code, wRange.Body.String())
+	}
+
+	// Peer catalog exposes nested added media files and peer path validation allows them.
+	if _, _, ok := validatePeerRelPath("media/library/FieldManuals/notes.txt"); !ok {
+		t.Errorf("expected validatePeerRelPath to allow media/library/ nested path")
+	}
+	if _, _, ok := validatePeerRelPath("media/library/../secret.txt"); ok {
+		t.Errorf("expected validatePeerRelPath to reject traversal")
+	}
+	wPeer := httptest.NewRecorder()
+	mux.ServeHTTP(wPeer, httptest.NewRequest(http.MethodGet, "/api/peers/catalog", nil))
+	if wPeer.Code != http.StatusOK {
+		t.Fatalf("GET /api/peers/catalog returned %d", wPeer.Code)
+	}
+	var cat PeerCatalogResponse
+	if err := json.Unmarshal(wPeer.Body.Bytes(), &cat); err != nil {
+		t.Fatalf("decode peer catalog: %v", err)
+	}
+	foundNote := false
+	for _, it := range cat.Items {
+		if it.RelPath == "media/library/FieldManuals/notes.txt" {
+			foundNote = true
+		}
+	}
+	if !foundNote {
+		t.Errorf("expected peer catalog to include media/library/FieldManuals/notes.txt, got %+v", cat.Items)
+	}
+
+	// Admin can delete the folder inside media/library/.
+	delForm := url.Values{"rel_path": {"media/library/FieldManuals"}}
+	reqDel := httptest.NewRequest(http.MethodPost, "/api/library/delete", strings.NewReader(delForm.Encode()))
+	reqDel.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqDel.RemoteAddr = "192.168.1.50:2222"
+	wDel := httptest.NewRecorder()
+	mux.ServeHTTP(wDel, reqDel)
+	if wDel.Code != http.StatusSeeOther {
+		t.Fatalf("expected admin folder delete redirect 303, got %d", wDel.Code)
+	}
+}

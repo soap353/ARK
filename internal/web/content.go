@@ -152,6 +152,16 @@ func (s *Server) handleAPILibraryDelete(w http.ResponseWriter, r *http.Request) 
 
 	cleanSlash := filepath.ToSlash(filepath.Clean(filepath.FromSlash(rawRel)))
 	low := strings.ToLower(cleanSlash)
+	isAddedMedia := strings.HasPrefix(low, "media/library/")
+	if isAddedMedia {
+		if !s.isAdminRequest(r) {
+			http.Error(w, "Forbidden: admin or host access required", http.StatusForbidden)
+			return
+		}
+	} else if !isLocalRequest(r) {
+		http.Error(w, "Forbidden: host access required", http.StatusForbidden)
+		return
+	}
 	allowedPrefix := strings.HasPrefix(low, "zim/") ||
 		strings.HasPrefix(low, "maps/") ||
 		strings.HasPrefix(low, "media/") ||
@@ -166,6 +176,19 @@ func (s *Server) handleAPILibraryDelete(w http.ResponseWriter, r *http.Request) 
 	if !strings.HasPrefix(targetPath, absData+string(filepath.Separator)) {
 		redirectWithQuery(w, r, redirectBase, "err", "Path outside ArkData denied")
 		return
+	}
+	if isAddedMedia {
+		if info, err := os.Stat(targetPath); err == nil && info.IsDir() {
+			_ = os.RemoveAll(targetPath)
+			redirectURL := redirectBase
+			if parent := strings.TrimSpace(r.FormValue("return_dir")); parent != "" {
+				if cleanParent, ok := cleanMediaLibraryRel(parent); ok {
+					redirectURL = "/library?dir=" + url.QueryEscape(cleanParent)
+				}
+			}
+			redirectWithQuery(w, r, redirectURL, "msg", "Deleted folder "+filepath.Base(targetPath))
+			return
+		}
 	}
 
 	// Evict open-metadata caches and cached ZIM icon tiles before removing file.
@@ -671,6 +694,7 @@ func (s *Server) scanDiskLibraryItems(queryFilter, catFilter string) []LibraryIt
 	scanDir("media/docs", "Documents", "/media/docs/")
 	scanDir("media/video", "Video", "/media/video/")
 	scanDir("media/music", "Music", "/media/music/")
+	items = append(items, s.scanMediaLibraryDir("", queryFilter, catFilter)...)
 
 	// Also surface catalog_items marked downloaded in SQLite that aren't already matched on disk
 	if s.db != nil {
@@ -816,6 +840,12 @@ func originBrandSVG(lowName, category string) string {
 		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#E62B1E"/><text x="24" y="30" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="16" fill="#FFFFFF">TED</text></svg>`
 	case strings.Contains(lowName, "devdocs") || strings.Contains(lowName, "freecodecamp") || strings.Contains(lowName, "python"):
 		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#1B2E26"/><text x="24" y="30" text-anchor="middle" font-family="monospace" font-weight="700" font-size="17" fill="#F5F2EB">&lt;/&gt;</text></svg>`
+	case strings.EqualFold(category, "Folder"):
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#F5F2EB" stroke="#C25E28" stroke-width="1.5"/><path d="M11 17a2 2 0 0 1 2-2h7l3 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H13a2 2 0 0 1-2-2V17z" fill="#E8D8C6" stroke="#C25E28" stroke-width="1.8" stroke-linejoin="round"/></svg>`
+	case strings.EqualFold(category, "Image"):
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#EAF2F8" stroke="#0369A1" stroke-width="1.5"/><rect x="12" y="13" width="24" height="22" rx="2" fill="none" stroke="#0369A1" stroke-width="2"/><circle cx="19" cy="20" r="2.2" fill="#0369A1"/><path d="M13 31l7-7 5 5 4-4 6 6" fill="none" stroke="#0369A1" stroke-width="2" stroke-linejoin="round"/></svg>`
+	case strings.EqualFold(category, "File"):
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#F5F2EB" stroke="#525B54" stroke-width="1.5"/><path d="M16 11h11l7 7v19H16z" fill="none" stroke="#1C1F1D" stroke-width="2"/><polyline points="27 11 27 18 34 18" fill="none" stroke="#1C1F1D" stroke-width="2"/></svg>`
 	case strings.EqualFold(category, "Video"):
 		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#ECE7DC" stroke="#525B54" stroke-width="1.5"/><polygon points="19,15 34,24 19,33" fill="#C25E28"/></svg>`
 	case strings.EqualFold(category, "Music"):

@@ -75,9 +75,9 @@ type JobView struct {
 
 // LibraryItemView represents an offline media/zim entry
 type LibraryItemView struct {
-	Title    string
-	FileName string
-	RelPath  string
+	Title       string
+	FileName    string
+	RelPath     string
 	Category    string
 	Description string
 	Stem        string
@@ -85,6 +85,8 @@ type LibraryItemView struct {
 	Date        string
 	OpenURL     string
 	IconURL     string
+	IsFolder    bool
+	ItemCount   int
 }
 
 // AppView represents an application module in the catalog or installed
@@ -199,6 +201,10 @@ type PageData struct {
 	SessionToken        string
 	IsLocal             bool
 	IsHost              bool
+	IsAdmin             bool
+	CurrentDir          string
+	Breadcrumbs         []BreadcrumbItem
+	MediaViewer         *MediaViewerData
 	LANDropEnabled      bool
 	OPDSEnabled         bool
 	LANDropPosts        []LANDropPostView
@@ -386,6 +392,7 @@ func NewServer(db *sql.DB, dataDir string) (*Server, error) {
 		"tools.html",
 		"network.html",
 		"calendar.html",
+		"media_viewer.html",
 		"404.html",
 	}
 
@@ -556,6 +563,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	})
 	if s.dataDir != "" {
 		mux.HandleFunc("/media/", s.handleMediaFiles)
+		mux.HandleFunc("/view/media/", s.handleMediaViewer)
 	}
 
 	// Health check & LAN Auth endpoints
@@ -617,7 +625,8 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/jobs/status", s.handleAPIJobStatus)
 	mux.HandleFunc("/api/kiwix/catalog", s.handleAPIKiwixCatalog)
 	mux.HandleFunc("/api/search", s.handleAPISearch)
-	mux.HandleFunc("/api/library/delete", s.localOnly(s.handleAPILibraryDelete))
+	mux.HandleFunc("/api/library/delete", s.handleAPILibraryDelete)
+	mux.HandleFunc("/api/library/upload", s.handleAPILibraryUpload)
 	mux.HandleFunc("/api/library/updates", s.localOnly(s.handleAPILibraryUpdates))
 	mux.HandleFunc("/api/library/icon", s.handleAPILibraryIcon)
 	mux.HandleFunc("/api/storage/check-space", s.localOnly(s.handleAPIStorageCheckSpace))
@@ -857,13 +866,29 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	cat := strings.TrimSpace(r.URL.Query().Get("cat"))
-	items := s.scanDiskLibraryItems(q, cat)
+	rawDir := strings.TrimSpace(r.URL.Query().Get("dir"))
+	cleanDir := ""
+	var items []LibraryItemView
+	if rawDir != "" {
+		if d, ok := cleanMediaLibraryRel(rawDir); ok {
+			cleanDir = d
+			items = s.scanMediaLibraryDir(cleanDir, q, cat)
+		} else {
+			http.NotFound(w, r)
+			return
+		}
+	} else {
+		items = s.scanDiskLibraryItems(q, cat)
+	}
 	data := PageData{
 		Title:            "Library",
 		ActiveNav:        "library",
 		Items:            items,
 		InitialQuery:     q,
 		SelectedCategory: cat,
+		IsAdmin:          s.isAdminRequest(r),
+		CurrentDir:       cleanDir,
+		Breadcrumbs:      buildLibraryBreadcrumbs(cleanDir),
 		FlashMsg:         strings.TrimSpace(r.URL.Query().Get("msg")),
 		FlashErr:         strings.TrimSpace(r.URL.Query().Get("err")),
 	}

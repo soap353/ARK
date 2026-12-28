@@ -1,13 +1,56 @@
 {{ define "content" }}
-<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; margin-bottom: 1rem;">
-  {{ if .StandaloneAllowed }}
-  <a href="/standalone/library.html" download="ark-zim-reader.html" data-standalone-ios="/standalone/offline.html" class="btn" title="Save offline reader (.html on desktop/Android, or open Offline App Hub on iPhone/iPad)">Standalone Reader</a>
-  {{ end }}
-  {{ if not .OfflineMode }}
-  <button type="button" class="btn" onclick="checkZimUpdates()">Check ZIM Updates</button>
-  <a href="/get-content#kiwix-direct" class="btn">Get Content</a>
-  <a href="/get-content" class="btn btn-primary">+ Get Content</a>
-  {{ end }}
+<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 1rem;">
+  <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; font-size: 14px;">
+    {{ if .CurrentDir }}
+    <nav aria-label="Library folder path" style="display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center;">
+      {{ range $i, $c := .Breadcrumbs }}
+        {{ if gt $i 0 }}<span class="secondary-text" aria-hidden="true">/</span>{{ end }}
+        {{ if $c.IsLast }}
+        <strong>{{ $c.Label }}</strong>
+        {{ else }}
+        <a href="{{ $c.URL }}" style="color: var(--color-accent); text-decoration: none; font-weight: 600;">{{ $c.Label }}</a>
+        {{ end }}
+      {{ end }}
+    </nav>
+    {{ end }}
+  </div>
+  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+    {{ if .IsAdmin }}
+    <button type="button" id="lib-add-media-btn" class="btn" onclick="document.getElementById('lib-add-media-input').click()" title="Choose a folder in your file explorer to copy its files into your Library">Add Media</button>
+    <input type="file" id="lib-add-media-input" webkitdirectory directory multiple style="display: none;">
+    {{ end }}
+    {{ if .StandaloneAllowed }}
+    <a href="/standalone/library.html" download="ark-zim-reader.html" data-standalone-ios="/standalone/offline.html" class="btn" title="Save offline reader (.html on desktop/Android, or open Offline App Hub on iPhone/iPad)">Standalone Reader</a>
+    {{ end }}
+    {{ if not .OfflineMode }}
+    <button type="button" class="btn" onclick="checkZimUpdates()">Check ZIM Updates</button>
+    <a href="/get-content#kiwix-direct" class="btn">Get Content</a>
+    <a href="/get-content" class="btn btn-primary">+ Get Content</a>
+    {{ end }}
+  </div>
+</div>
+
+<style>
+  #lib-upload-bar {
+    height: 100%;
+    width: 100%;
+    background: var(--color-accent);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 160ms ease;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #lib-upload-bar { transition: none; }
+  }
+</style>
+<div id="lib-upload-status" class="card" role="status" aria-live="polite" style="display: none; border-color: var(--color-accent); padding: 0.75rem 1rem; margin-bottom: 1rem;">
+  <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem; font-size: 13.5px;">
+    <strong id="lib-upload-label">Uploading media...</strong>
+    <span id="lib-upload-pct" class="secondary-text tabular">0%</span>
+  </div>
+  <div style="height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--color-border) 60%, transparent); overflow: hidden;">
+    <div id="lib-upload-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+  </div>
 </div>
 
 {{ if .FlashErr }}
@@ -29,8 +72,9 @@
   <div id="zim-updates-body" class="secondary-text">Checking library.kiwix.org...</div>
 </div>
 
-<div class="card">
+<div id="lib-drop-zone" class="card" data-current-dir="{{ .CurrentDir }}">
   <form action="/library" method="GET" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem;">
+    {{ if .CurrentDir }}<input type="hidden" name="dir" value="{{ .CurrentDir }}">{{ end }}
     <input type="search" name="q" value="{{ .InitialQuery }}" placeholder="Filter library by filename or title..." class="form-control" style="flex: 1; min-width: 220px;">
     <button type="submit" class="btn btn-primary">Filter</button>
   </form>
@@ -44,15 +88,16 @@
         data-title="{{ .Title }}"
         data-file="{{ .FileName }}"
         data-rel="{{ .RelPath }}"
+        data-folder="{{ if .IsFolder }}1{{ else }}0{{ end }}"
         data-open="{{ .OpenURL }}">
-        <a href="{{ .OpenURL }}" target="_blank" rel="noopener noreferrer" style="display: flex; gap: 0.75rem; align-items: flex-start; text-decoration: none; color: inherit;">
+        <a href="{{ .OpenURL }}" {{ if not .IsFolder }}{{ if eq .Category "ZIM" }}target="_blank" rel="noopener noreferrer"{{ end }}{{ end }} style="display: flex; gap: 0.75rem; align-items: flex-start; text-decoration: none; color: inherit;">
           <img src="{{ .IconURL }}" alt="" class="library-tile-icon" loading="lazy">
           <div style="min-width: 0; flex: 1;">
-            <div style="font-weight: 700; font-size: 15px; line-height: 1.3; word-break: break-word;">{{ .Title }}</div>
+            <div style="font-weight: 700; font-size: 15px; line-height: 1.3; overflow-wrap: break-word;">{{ .Title }}</div>
             {{ if .Description }}
             <div class="secondary-text" style="font-size: 12.5px; line-height: 1.35; margin-top: 0.25rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">{{ .Description }}</div>
             {{ end }}
-            <div class="secondary-text tabular" style="font-size: 12px; margin-top: 0.3rem;">{{ .Category }} &bull; {{ .Size }} &bull; {{ .Date }}</div>
+            <div class="secondary-text tabular" style="display: flex; flex-wrap: wrap; gap: 0.1rem 0.45rem; font-size: 12px; margin-top: 0.3rem;"><span style="white-space: nowrap;">{{ .Category }}</span><span style="white-space: nowrap;">{{ .Size }}</span><span style="white-space: nowrap;">{{ .Date }}</span></div>
           </div>
         </a>
         {{ if .Stem }}
@@ -66,6 +111,11 @@
     </div>
   {{ else }}
     <div style="text-align: center; padding: 2.75rem 1rem;">
+      {{ if .CurrentDir }}
+      <h2>This folder is empty</h2>
+      <p class="secondary-text" style="margin-bottom: 1.25rem;">{{ if .IsAdmin }}Use <strong>Add Media</strong> or drop files here to add content to this folder.{{ else }}No files are currently stored in this folder.{{ end }}</p>
+      <a href="/library" class="btn">Back to Library</a>
+      {{ else }}
       <h2>Your offline library is empty</h2>
       {{ if not .OfflineMode }}
       <p class="secondary-text" style="margin-bottom: 1.5rem;">Browse the Kiwix Catalog or download curated Ark packs to populate your offline archive.</p>
@@ -76,6 +126,7 @@
       {{ else }}
       <p class="secondary-text" style="margin-bottom: 0;">Place <code>.zim</code>, <code>.pdf</code>, or media files in your Ark data folder (or connect to internet to browse Kiwix).</p>
       {{ end }}
+      {{ end }}
     </div>
   {{ end }}
 </div>
@@ -85,9 +136,11 @@
 
 <!-- Right-click Context Menu for Local Library Items -->
 <div id="lib-context-menu" class="context-menu" role="menu" aria-label="Library item actions">
-  <a id="ctx-open" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">Open</a>
+  <a id="ctx-open" href="#" role="menuitem">Open</a>
   {{ if .IsLocal }}
   <button type="button" id="ctx-add-ai" title="Scan this file's text so Ask AI can search and cite it" role="menuitem">Add to AI</button>
+  {{ end }}
+  {{ if .IsAdmin }}
   <button type="button" id="ctx-delete" class="ctx-danger" role="menuitem">Delete</button>
   {{ end }}
 </div>
@@ -100,9 +153,10 @@
   {{ end }}
 </div>
 
-{{ if .IsLocal }}
+{{ if .IsAdmin }}
 <form id="ctx-delete-form" action="/api/library/delete" method="POST" style="display: none;">
   <input type="hidden" id="ctx-delete-rel" name="rel_path" value="">
+  <input type="hidden" name="return_dir" value="{{ .CurrentDir }}">
 </form>
 {{ end }}
 
@@ -133,8 +187,16 @@
       hideMenu();
       activeTile = tile;
       openEl.href = tile.getAttribute('data-open') || '#';
-      if (aiBtn) aiBtn.disabled = !tile.getAttribute('data-rel');
-      if (delBtn) delBtn.disabled = !tile.getAttribute('data-rel');
+      if (tile.getAttribute('data-folder') === '1' || (openEl.href && openEl.href.indexOf('/view/media/') !== -1)) {
+        openEl.removeAttribute('target');
+      } else {
+        openEl.setAttribute('target', '_blank');
+        openEl.setAttribute('rel', 'noopener noreferrer');
+      }
+      var rel = tile.getAttribute('data-rel') || '';
+      var isAdded = rel.indexOf('media/library/') === 0;
+      if (aiBtn) aiBtn.disabled = !rel || tile.getAttribute('data-folder') === '1';
+      if (delBtn) delBtn.disabled = !rel || (!window.ARK_IS_LOCAL && !isAdded);
 
       var x = Math.min(ev.clientX, window.innerWidth - 205);
       var y = Math.min(ev.clientY, window.innerHeight - 140);
@@ -283,9 +345,9 @@
               '<a href="' + escapeHTML(openHref) + '" target="_blank" rel="noopener noreferrer" style="display: flex; gap: 0.75rem; align-items: flex-start; text-decoration: none; color: inherit;">' +
                 '<img src="' + escapeHTML(iconHref) + '" alt="" class="library-tile-icon" loading="lazy">' +
                 '<div style="min-width: 0; flex: 1;">' +
-                  '<div style="font-weight: 700; font-size: 15px; line-height: 1.3; word-break: break-word;">' + escapeHTML(it.title) + '</div>' +
+                  '<div style="font-weight: 700; font-size: 15px; line-height: 1.3; overflow-wrap: break-word;">' + escapeHTML(it.title) + '</div>' +
                   (it.description ? '<div class="secondary-text" style="font-size: 12.5px; line-height: 1.35; margin-top: 0.25rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">' + escapeHTML(it.description) + '</div>' : '') +
-                  '<div class="secondary-text tabular" style="font-size: 12px; margin-top: 0.3rem;">' + escapeHTML(it.category) + ' &bull; ' + escapeHTML(it.size) + ' &bull; ' + escapeHTML(it.date) + '</div>' +
+                  '<div class="secondary-text tabular" style="display: flex; flex-wrap: wrap; gap: 0.1rem 0.45rem; font-size: 12px; margin-top: 0.3rem;"><span style="white-space: nowrap;">' + escapeHTML(it.category) + '</span><span style="white-space: nowrap;">' + escapeHTML(it.size) + '</span><span style="white-space: nowrap;">' + escapeHTML(it.date) + '</span></div>' +
                 '</div>' +
               '</a>' +
             '</div>';
@@ -328,6 +390,149 @@
   }
 
   document.addEventListener('DOMContentLoaded', loadPeerLibraries);
+
+  // Admin/Host "Add Media" folder picker + drag-and-drop (preserves folder hierarchy, allows any file type)
+  var mediaInput = document.getElementById('lib-add-media-input');
+  var dropZone = document.getElementById('lib-drop-zone');
+  var statusBox = document.getElementById('lib-upload-status');
+  var statusLabel = document.getElementById('lib-upload-label');
+  var statusPct = document.getElementById('lib-upload-pct');
+  var statusBar = document.getElementById('lib-upload-bar');
+  var currentDir = dropZone ? (dropZone.getAttribute('data-current-dir') || '') : '';
+
+  function uploadMediaQueue(entries) {
+    if (!entries || entries.length === 0) return;
+    if (statusBox) statusBox.style.display = 'block';
+    var total = entries.length;
+    var done = 0;
+    var failed = 0;
+    var lastErr = '';
+
+    function next() {
+      if (done + failed >= total) {
+        if (statusBar) {
+          statusBar.style.transform = 'scaleX(1)';
+          statusBar.setAttribute('aria-valuenow', '100');
+        }
+        if (statusPct) statusPct.textContent = '100%';
+        if (failed > 0) {
+          if (statusLabel) statusLabel.textContent = 'Uploaded ' + done + ' of ' + total + ' (' + failed + ' failed: ' + lastErr + ')';
+        } else {
+          if (statusLabel) statusLabel.textContent = 'Added ' + done + ' item' + (done === 1 ? '' : 's') + '. Reloading...';
+          setTimeout(function() { window.location.reload(); }, 450);
+        }
+        return;
+      }
+      var item = entries[done + failed];
+      var pct = Math.round(((done + failed) / total) * 100);
+      if (statusLabel) statusLabel.textContent = 'Adding ' + (done + failed + 1) + '/' + total + ': ' + (item.relPath || item.file.name);
+      if (statusPct) statusPct.textContent = pct + '%';
+      if (statusBar) {
+        statusBar.style.transform = 'scaleX(' + (pct / 100) + ')';
+        statusBar.setAttribute('aria-valuenow', String(pct));
+      }
+
+      var fd = new FormData();
+      fd.append('file', item.file);
+      fd.append('rel_path', item.relPath || item.file.name);
+      if (currentDir) fd.append('target_dir', currentDir);
+
+      fetch('/api/library/upload', { method: 'POST', body: fd })
+        .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, data: d }; }); })
+        .then(function(res) {
+          if (res.ok && res.data && res.data.ok) {
+            done++;
+          } else {
+            failed++;
+            lastErr = (res.data && res.data.error) || 'Upload rejected';
+          }
+          next();
+        })
+        .catch(function(err) {
+          failed++;
+          lastErr = err.message || 'Network error';
+          next();
+        });
+    }
+    next();
+  }
+
+  if (mediaInput) {
+    mediaInput.addEventListener('change', function() {
+      var files = Array.prototype.slice.call(mediaInput.files || []);
+      mediaInput.value = '';
+      var queue = files.map(function(f) {
+        return { file: f, relPath: f.webkitRelativePath || f.name };
+      });
+      uploadMediaQueue(queue);
+    });
+  }
+
+  function readDroppedEntry(entry, prefix) {
+    return new Promise(function(resolve) {
+      if (!entry) { resolve([]); return; }
+      if (entry.isFile) {
+        entry.file(function(file) {
+          resolve([{ file: file, relPath: prefix ? (prefix + '/' + file.name) : file.name }]);
+        }, function() { resolve([]); });
+      } else if (entry.isDirectory) {
+        var reader = entry.createReader();
+        var all = [];
+        var subPrefix = prefix ? (prefix + '/' + entry.name) : entry.name;
+        function readBatch() {
+          reader.readEntries(function(batch) {
+            if (!batch || batch.length === 0) {
+              Promise.all(all.map(function(child) { return readDroppedEntry(child, subPrefix); }))
+                .then(function(lists) {
+                  var flat = [];
+                  lists.forEach(function(l) { flat = flat.concat(l); });
+                  resolve(flat);
+                });
+              return;
+            }
+            all = all.concat(Array.prototype.slice.call(batch));
+            readBatch();
+          }, function() { resolve([]); });
+        }
+        readBatch();
+      } else {
+        resolve([]);
+      }
+    });
+  }
+
+  if (dropZone && mediaInput) {
+    dropZone.addEventListener('dragover', function(ev) {
+      ev.preventDefault();
+      dropZone.style.borderColor = 'var(--color-accent)';
+    });
+    dropZone.addEventListener('dragleave', function() {
+      dropZone.style.borderColor = '';
+    });
+    dropZone.addEventListener('drop', function(ev) {
+      ev.preventDefault();
+      dropZone.style.borderColor = '';
+      var dt = ev.dataTransfer;
+      if (!dt) return;
+      if (dt.items && dt.items.length > 0 && dt.items[0].webkitGetAsEntry) {
+        var promises = [];
+        for (var i = 0; i < dt.items.length; i++) {
+          var ent = dt.items[i].webkitGetAsEntry();
+          if (ent) promises.push(readDroppedEntry(ent, ''));
+        }
+        Promise.all(promises).then(function(lists) {
+          var flat = [];
+          lists.forEach(function(l) { flat = flat.concat(l); });
+          uploadMediaQueue(flat);
+        });
+      } else if (dt.files && dt.files.length > 0) {
+        var q = Array.prototype.slice.call(dt.files).map(function(f) {
+          return { file: f, relPath: f.name };
+        });
+        uploadMediaQueue(q);
+      }
+    });
+  }
 })();
 
 function checkZimUpdates() {
