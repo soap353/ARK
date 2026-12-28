@@ -15,7 +15,7 @@
   {{ if not .LANDropEnabled }}
   <div style="padding:1.25rem;border:1px solid var(--color-border);border-radius:8px;background:var(--color-surface);margin-top:1rem;">
     <p style="margin:0 0 0.75rem;"><strong>LAN Drop is currently turned off.</strong> Posting, browsing, and file sharing on <code>/lan-drop</code> are disabled until re-enabled in Settings.</p>
-    {{ if .IsLocal }}<a href="/settings" class="btn btn-primary">Enable in Settings &rarr;</a>{{ end }}
+    {{ if .IsLocal }}<a href="/settings" class="btn btn-primary">Enable in Settings</a>{{ end }}
   </div>
   {{ end }}
 </div>
@@ -163,7 +163,7 @@
             {{ if .RemoteAddr }}<span class="secondary-text" style="font-size:12px;">{{ .RemoteAddr }}</span>{{ end }}
           </div>
           <div style="display:flex;align-items:center;gap:0.45rem;">
-            <span class="secondary-text tabular ld-post-time" data-ts="{{ .CreatedAtUnix }}" style="font-size:12px;"><span data-ark-ts="{{ .CreatedAt }}">{{ .CreatedAt }}</span> &bull; <span class="ld-post-age">{{ .AgeLabel }}</span></span>
+            <span class="secondary-text tabular ld-post-time" data-ts="{{ .CreatedAtUnix }}" style="display:inline-flex;gap:0.45rem;font-size:12px;"><span data-ark-ts="{{ .CreatedAt }}">{{ .CreatedAt }}</span><span class="ld-post-age">{{ .AgeLabel }}</span></span>
             {{ if $.IsLocal }}<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" onclick="toggleLANDropPin('{{ .ID }}')">{{ if .Pinned }}Unpin{{ else }}Pin{{ end }}</button>{{ end }}
             {{ if $.IsLocal }}<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" onclick="deleteLANDropPost('{{ .ID }}')">Delete</button>{{ end }}
           </div>
@@ -181,7 +181,7 @@
     <div id="ld-pagination" style="display:none;justify-content:space-between;align-items:center;gap:0.75rem;margin-top:0.9rem;padding-top:0.75rem;border-top:1px solid var(--color-border);">
       <button type="button" id="ld-page-prev" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;">&larr; Previous</button>
       <span id="ld-page-label" class="secondary-text tabular" style="font-size:13px;">Page 1 of 1</span>
-      <button type="button" id="ld-page-next" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;">Next &rarr;</button>
+      <button type="button" id="ld-page-next" class="btn" style="min-height:32px;padding:0.2rem 0.75rem;font-size:13px;">Next</button>
     </div>
   </div>
 </div>
@@ -633,7 +633,7 @@
                 (p.remote_addr ? '<span class="secondary-text" style="font-size:12px;">' + escHtml(p.remote_addr) + '</span>' : '') +
               '</div>' +
               '<div style="display:flex;align-items:center;gap:0.45rem;">' +
-                '<span class="secondary-text tabular ld-post-time" data-ts="' + escHtml(p.created_at_unix || 0) + '" style="font-size:12px;">' + escHtml((typeof window.arkFormatTimestampStr === 'function') ? window.arkFormatTimestampStr(p.created_at) : p.created_at) + ' &bull; <span class="ld-post-age">' + escHtml(age) + '</span></span>' +
+                '<span class="secondary-text tabular ld-post-time" data-ts="' + escHtml(p.created_at_unix || 0) + '" style="display:inline-flex;gap:0.45rem;font-size:12px;"><span>' + escHtml((typeof window.arkFormatTimestampStr === 'function') ? window.arkFormatTimestampStr(p.created_at) : p.created_at) + '</span><span class="ld-post-age">' + escHtml(age) + '</span></span>' +
                 (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" data-pin-id="' + escHtml(p.id) + '" onclick="toggleLANDropPin(this.dataset.pinId)">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' : '') +
                 (window.ARK_IS_LOCAL ? '<button type="button" class="btn" style="min-height:28px;padding:0.2rem 0.55rem;font-size:12px;" data-del-id="' + escHtml(p.id) + '" onclick="deleteLANDropPost(this.dataset.delId)">Delete</button>' : '') +
               '</div>' +

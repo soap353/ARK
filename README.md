@@ -49,15 +49,7 @@ See [docs/SYSTEM_REQUIREMENTS.md](docs/SYSTEM_REQUIREMENTS.md) for per-app RAM l
 
 ## Quick Start (< 1 minute)
 
-### Option A: Prebuilt Binary
-
-1. Download the binary for your OS from [GitHub Releases](https://github.com/soap353/ARK/releases) (`ark-windows-amd64.exe`, `ark-linux-amd64`, `ark-linux-arm64`, or `ark-darwin-arm64`).
-2. Start Ark:
-   - **Linux / macOS:** `./ark run -data-dir ./data -port 8080`
-   - **Windows:** `.\ark.exe run -data-dir .\data -port 8080`
-3. Open [http://localhost:8080](http://localhost:8080).
-
-### Option B: Build from Source (Go 1.27+)
+### Build from Source (Go 1.27+)
 
 ```bash
 git clone https://github.com/soap353/ARK.git
@@ -65,6 +57,10 @@ cd ARK
 go build -trimpath -ldflags="-s -w" -o ark ./cmd/ark
 ./ark run -data-dir ./data -port 8080
 ```
+
+On Windows, build `-o ark.exe` and run `.\ark.exe run -data-dir .\data -port 8080`. Open [http://localhost:8080](http://localhost:8080).
+
+Once running, Ark checks and builds updates directly from commits on `main` via **Settings → Updates & Rollback** (requires Go on `PATH`).
 
 
 ---

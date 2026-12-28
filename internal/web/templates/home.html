@@ -43,7 +43,7 @@
     if (corrEl) {
       if (data && data.corrected_query) {
         corrEl.style.display = 'block';
-        corrEl.innerHTML = 'Showing results for <strong>' + esc(data.corrected_query) + '</strong> &middot; <button type="button" id="home-search-exact-btn" style="background:none;border:none;padding:0;color:var(--color-accent);text-decoration:underline;cursor:pointer;font-size:inherit;">Search &ldquo;' + esc(q) + '&rdquo; instead</button>';
+        corrEl.innerHTML = 'Showing results for <strong>' + esc(data.corrected_query) + '</strong> <button type="button" id="home-search-exact-btn" style="background:none;border:none;padding:0;margin-left:0.5rem;color:var(--color-accent);text-decoration:underline;cursor:pointer;font-size:inherit;">Search &ldquo;' + esc(q) + '&rdquo; instead</button>';
         var exactBtn = document.getElementById('home-search-exact-btn');
         if (exactBtn) {
           exactBtn.addEventListener('click', function() { runSearch(q, true); });

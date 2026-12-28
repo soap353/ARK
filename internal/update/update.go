@@ -217,6 +217,24 @@ func LoadUpdateFromDir(dir string, pubKey ed25519.PublicKey) (Manifest, string, 
 	return m, binPath, nil
 }
 
+// VacuumSQLite creates a WAL-safe SQLite snapshot at dstDB using VACUUM INTO, falling back to file copy.
+func VacuumSQLite(srcDB, dstDB string) error {
+	_ = os.Remove(dstDB)
+	if _, err := os.Stat(srcDB); err != nil {
+		return err
+	}
+	if d, err := sql.Open("sqlite", srcDB); err == nil {
+		escaped := strings.ReplaceAll(dstDB, "'", "''")
+		_, vErr := d.Exec(fmt.Sprintf("VACUUM INTO '%s'", escaped))
+		_ = d.Close()
+		if vErr == nil {
+			return nil
+		}
+	}
+	_, err := copyFile(srcDB, dstDB, 0600)
+	return err
+}
+
 // SnapshotDB creates a consistent SQLite snapshot of dbPath under <dataDir>/backups/ark.db.<tag>.
 func SnapshotDB(dbPath, dataDir, tag string) (string, error) {
 	backupDir := filepath.Join(dataDir, "backups")
@@ -228,21 +246,8 @@ func SnapshotDB(dbPath, dataDir, tag string) (string, error) {
 		safeTag = time.Now().Format("20060102-150405")
 	}
 	dst := filepath.Join(backupDir, "ark.db."+safeTag)
-	_ = os.Remove(dst)
-
-	if _, err := os.Stat(dbPath); err != nil {
+	if err := VacuumSQLite(dbPath, dst); err != nil {
 		return "", err
-	}
-	d, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		return copyFile(dbPath, dst, 0600)
-	}
-	defer d.Close()
-
-	// VACUUM INTO creates an atomic, WAL-safe snapshot without blocking readers.
-	escaped := strings.ReplaceAll(dst, "'", "''")
-	if _, err := d.Exec(fmt.Sprintf("VACUUM INTO '%s'", escaped)); err != nil {
-		return copyFile(dbPath, dst, 0600)
 	}
 	return dst, nil
 }

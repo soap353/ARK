@@ -20,6 +20,7 @@ import (
 	"github.com/shirou/gopsutil/v4/disk"
 
 	"ark/internal/storage"
+	"ark/internal/update"
 )
 
 const fat32MaxFileBytes int64 = 4*1024*1024*1024 - 1
@@ -625,20 +626,8 @@ func readExistingManifest(path string) map[string]ManifestFile {
 }
 
 func exportSanitizedDB(srcDB, dstDB string, includeSensitive bool) error {
-	// Remove any prior export file so VACUUM INTO succeeds on repeat USB exports.
-	_ = os.Remove(dstDB)
-	copied := false
-	if d, err := sql.Open("sqlite", srcDB); err == nil {
-		escaped := strings.ReplaceAll(dstDB, "'", "''")
-		if _, vErr := d.Exec(fmt.Sprintf("VACUUM INTO '%s'", escaped)); vErr == nil {
-			copied = true
-		}
-		_ = d.Close()
-	}
-	if !copied {
-		if err := copyFileAtomic(srcDB, dstDB, 0600); err != nil {
-			return err
-		}
+	if err := update.VacuumSQLite(srcDB, dstDB); err != nil {
+		return err
 	}
 	if includeSensitive {
 		return nil
@@ -648,7 +637,7 @@ func exportSanitizedDB(srcDB, dstDB string, includeSensitive bool) error {
 		return err
 	}
 	defer outDB.Close()
-	// Always strip credentials from exported DBs (even after copyFileAtomic fallback).
+	// Always strip credentials from exported DBs (even after copyFile fallback).
 	_, _ = outDB.Exec(`DELETE FROM settings WHERE key IN ('admin_password_hash', 'ai_api_key', 'lan_passcode_hash', 'lan_passcode_salt')`)
 	return nil
 }

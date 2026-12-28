@@ -185,7 +185,7 @@
     if (!tabs.some(function (t) { return t.id === activeTab; })) activeTab = tabs[0].id;
     nav.innerHTML = tabs.map(function (t) {
       var active = t.id === activeTab;
-      var dot = dirty[t.id] ? ' &bull;' : '';
+      var dot = dirty[t.id] ? ' *' : '';
       return '<button type="button" class="btn ' + (active ? 'btn-primary' : '') + '" style="width:100%;justify-content:flex-start;min-height:32px;padding:0.25rem 0.65rem;font-size:12.5px;text-align:left;" title="' + esc(t.tip) + '" onclick="msSelectTab(\'' + esc(t.id) + '\')">' + esc(t.label) + dot + '</button>';
     }).join('');
   }

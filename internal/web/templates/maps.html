@@ -422,7 +422,7 @@
         <span>Click anywhere on the map to set pin coordinates</span>
         <button type="button" onclick="toggleDropPinMode(false)" style="background:rgba(255,255,255,0.18);color:#F5F2EB;border:none;border-radius:4px;padding:2px 8px;cursor:pointer;font-size:12px;">Cancel</button>
       </div>
-      <div id="map-coords-pill" class="map-coords-pill">Move cursor or pan map &bull; Zoom 0.0</div>
+      <div id="map-coords-pill" class="map-coords-pill">Move cursor or pan map | Zoom 0.0</div>
 
       <div id="map-measure-pill" style="display:none;position:absolute;left:12px;bottom:48px;z-index:12;background:color-mix(in srgb, var(--color-surface) 95%, transparent);border:1px solid var(--color-border);border-radius:6px;padding:0.4rem 0.7rem;font-size:12px;box-shadow:0 2px 10px rgba(0,0,0,0.16);align-items:center;gap:0.55rem;flex-wrap:wrap;max-width:calc(100% - 24px);">
         <span id="map-measure-readout" class="tabular">Click 2+ points to measure</span>
@@ -562,7 +562,7 @@
         <div class="extract-card" data-name="{{ .Name }}" data-region="{{ .Region }}" style="border: 1px solid var(--color-border); border-radius: var(--border-radius); padding: 0.85rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.6rem; background: var(--color-bg);">
           <div>
             <strong>{{ .Name }}</strong>
-            <div class="secondary-text tabular" style="font-size: 13px; margin-top: 0.25rem;">Zoom 0&ndash;{{ .MaxZoom }} &bull; {{ .SizeEstimate }}</div>
+            <div class="secondary-text tabular" style="display:flex;gap:0.55rem;font-size: 13px; margin-top: 0.25rem;"><span>Zoom 0&ndash;{{ .MaxZoom }}</span><span>{{ .SizeEstimate }}</span></div>
           </div>
           <form action="/api/maps/extract" method="POST" style="margin: 0;">
             <input type="hidden" name="slug" value="{{ .Slug }}">
@@ -574,7 +574,7 @@
         <div class="extract-card" data-name="{{ .Title }} US State" data-region="US States (z15)" style="border: 1px solid var(--color-border); border-radius: var(--border-radius); padding: 0.85rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.6rem; background: var(--color-bg);">
           <div>
             <strong>{{ .Title }}</strong>
-            <div class="secondary-text tabular" style="font-size: 13px; margin-top: 0.25rem;">Zoom 0&ndash;15 &bull; ~{{ .SizeMB }} MB</div>
+            <div class="secondary-text tabular" style="display:flex;gap:0.55rem;font-size: 13px; margin-top: 0.25rem;"><span>Zoom 0&ndash;15</span><span>~{{ .SizeMB }} MB</span></div>
           </div>
           <form action="/api/jobs" method="POST" data-dl-label="{{ .Title }} Map" style="margin: 0;">
             <input type="hidden" name="type" value="map_pmtiles">
@@ -1149,7 +1149,7 @@
         (window.ARK_IS_LOCAL ? '<button type="button" class="maplibregl-popup-close-button ark-popup-delete-btn" title="Delete pin" aria-label="Delete pin" onclick="deletePinById(\'' + escapeHTML(pin.id) + '\')">&minus;</button>' : '') +
         '<div style="font-weight:700;font-size:14px;margin-bottom:3px;">' + escapeHTML(pin.title) + '</div>' +
         '<div style="font-size:11px;color:#525B54;margin-bottom:5px;">' +
-          escapeHTML(CATEGORY_LABELS[pin.category] || pin.category) + ' &bull; ' +
+          escapeHTML(CATEGORY_LABELS[pin.category] || pin.category) + ', ' +
           pin.lat.toFixed(4) + ', ' + pin.lng.toFixed(4) +
         '</div>' +
         (pin.note ? '<div style="font-size:12px;">' + escapeHTML(pin.note) + '</div>' : '');
@@ -1249,9 +1249,9 @@
           if (p.hops >= 0) meta.push(p.hops + ' hops');
           var popupHTML =
             '<div style="font-weight:700;font-size:14px;margin-bottom:2px;">' + escapeHTML(p.name || p.node_id) + '</div>' +
-            '<div style="font-size:11px;color:#525B54;margin-bottom:4px;">LoRa Node ' + escapeHTML(p.node_id) + (p.role ? ' &bull; ' + escapeHTML(p.role) : '') + (ageTxt ? ' &bull; ' + escapeHTML(ageTxt) : '') + '</div>' +
-            (meta.length ? '<div style="font-size:12px;margin-bottom:4px;">' + escapeHTML(meta.join(' • ')) + '</div>' : '') +
-            '<a href="/mesh?dm=' + encodeURIComponent(p.node_id) + '" style="font-size:12px;font-weight:600;">Open Mesh Radio &rarr;</a>';
+            '<div style="font-size:11px;color:#525B54;margin-bottom:4px;">' + ['LoRa Node ' + escapeHTML(p.node_id), p.role ? escapeHTML(p.role) : '', ageTxt ? escapeHTML(ageTxt) : ''].filter(Boolean).join(', ') + '</div>' +
+            (meta.length ? '<div style="font-size:12px;margin-bottom:4px;">' + escapeHTML(meta.join(', ')) + '</div>' : '') +
+            '<a href="/mesh?dm=' + encodeURIComponent(p.node_id) + '" style="font-size:12px;font-weight:600;">Open Mesh Radio</a>';
           var popup = new maplibregl.Popup({ offset: 18, focusAfterOpen: false }).setHTML(popupHTML);
           var mk = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).setPopup(popup).addTo(map);
           meshMarkers.push(mk);
@@ -2037,7 +2037,7 @@
       var maxFresnel = Math.sqrt(lam * (totalM / 2) * (totalM / 2) / Math.max(1, totalM));
       if (!res || !res.has_dem) {
         body.innerHTML = '<div class="secondary-text" style="font-size:11.5px;line-height:1.45;">' +
-          'Earth-curve bulge (k=4/3): <strong>' + maxBulge.toFixed(1) + ' m</strong> &middot; 1st Fresnel (915 MHz): <strong>' + maxFresnel.toFixed(1) + ' m</strong>.<br>' +
+          'Earth-curve bulge (k=4/3): <strong>' + maxBulge.toFixed(1) + ' m</strong>, 1st Fresnel (915 MHz): <strong>' + maxFresnel.toFixed(1) + ' m</strong>.<br>' +
           'Drop SRTM <code>.hgt</code> files into <code>data/maps/elevation/</code> for real terrain elevation profiles.</div>';
         return;
       }
@@ -2061,7 +2061,7 @@
         '<polyline fill="none" stroke="var(--color-accent)" stroke-width="2" points="' + linePts + '"/>' +
         '<line x1="0" y1="' + (H - ((hA - minE) / range) * (H - 10) - 5).toFixed(1) + '" x2="' + W + '" y2="' + (H - ((hB - minE) / range) * (H - 10) - 5).toFixed(1) + '" stroke="' + (losBlocked ? '#B91C1C' : '#2E6F40') + '" stroke-dasharray="3,2" stroke-width="1.5"/>' +
         '</svg>' +
-        '<div class="secondary-text tabular" style="font-size:11px;margin-top:0.25rem;">Min ' + Math.round(minE) + ' m &middot; Max ' + Math.round(maxE) + ' m &middot; LoRa LOS (2m): <strong style="color:' + (losBlocked ? '#B91C1C' : '#2E6F40') + ';">' + (losBlocked ? 'Blocked' : 'Clear') + '</strong></div>';
+        '<div class="secondary-text tabular" style="display:flex;flex-wrap:wrap;gap:0.1rem 0.55rem;font-size:11px;margin-top:0.25rem;"><span>Min ' + Math.round(minE) + ' m</span><span>Max ' + Math.round(maxE) + ' m</span><span>LoRa LOS (2m): <strong style="color:' + (losBlocked ? '#B91C1C' : '#2E6F40') + ';">' + (losBlocked ? 'Blocked' : 'Clear') + '</strong></span></div>';
     }).catch(function() {});
   }
 
@@ -2088,7 +2088,7 @@
     document.getElementById('route-status').textContent = usedRoads ? ('Offline road route (' + mode + ')') : 'Direct off-road path (zoom in on roads for street routing)';
     var sum = document.getElementById('route-summary');
     sum.style.display = 'block';
-    sum.innerHTML = '<strong class="tabular">' + (totalKm * 0.621371).toFixed(2) + ' mi</strong> (' + totalKm.toFixed(2) + ' km) &middot; ETA <strong>' + etaTxt + '</strong>';
+    sum.innerHTML = '<strong class="tabular">' + (totalKm * 0.621371).toFixed(2) + ' mi</strong> (' + totalKm.toFixed(2) + ' km), ETA <strong>' + etaTxt + '</strong>';
     var stepsEl = document.getElementById('route-steps');
     if (res && res.path.length > 2) {
       var steps = [];

@@ -1574,8 +1574,8 @@
     document.getElementById('cal-eclipse-modal-title').textContent = ev.fullLabel;
     document.getElementById('cal-eclipse-modal-map').innerHTML = buildEclipseTerminatorSVG(ev, savedMapPins, true);
     document.getElementById('cal-eclipse-modal-legend').textContent = ev.eclipseKind === 'solar'
-      ? 'Red line: Moon central shadow track · Dashed circle: partial shadow zone · Shaded: night · Orange dots: saved pins'
-      : 'Shaded: night hemisphere (eclipse visible where Moon is up) · Orange dots: saved pins';
+      ? 'Red line: Moon central shadow track | Dashed circle: partial shadow zone | Shaded: night | Orange dots: saved pins'
+      : 'Shaded: night hemisphere (eclipse visible where Moon is up) | Orange dots: saved pins';
     if (typeof dlg.showModal === 'function') dlg.showModal();
   };
 

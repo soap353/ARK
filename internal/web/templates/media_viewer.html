@@ -144,7 +144,7 @@
         </a>
       </div>
       <h1 class="mv-title">{{ .FileName }}</h1>
-      <div class="mv-meta">{{ .Category }}{{ if .Ext }} ({{ .Ext }}){{ end }} &middot; {{ .Size }} &middot; {{ .Date }}</div>
+      <div class="mv-meta" style="display:flex;flex-wrap:wrap;gap:0.1rem 0.55rem;"><span>{{ .Category }}{{ if .Ext }} ({{ .Ext }}){{ end }}</span><span>{{ .Size }}</span><span>{{ .Date }}</span></div>
     </div>
 
     <div class="mv-actions">

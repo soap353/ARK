@@ -298,7 +298,7 @@
           <input type="checkbox" name="categories" value="{{ .Key }}" class="usb-cat-cb" {{ if gt .FileCount 0 }}checked{{ end }}>
           <span>
             <strong>{{ .Label }}</strong><br>
-            <span class="secondary-text" style="font-size:13px;">{{ .FileCount }} file(s) &bull; {{ .SizeText }}</span>
+            <span class="secondary-text" style="display:inline-flex;flex-wrap:wrap;gap:0.1rem 0.5rem;font-size:13px;"><span>{{ .FileCount }} file(s)</span><span>{{ .SizeText }}</span></span>
           </span>
         </label>
         {{ end }}

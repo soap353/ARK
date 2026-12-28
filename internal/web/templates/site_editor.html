@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{{ .SiteName }} · Site Studio · Ark</title>
+<title>{{ .SiteName }} - Site Studio - Ark</title>
 <link rel="icon" type="image/png" href="/static/ark-logo.png">
 <style>
   *, *::before, *::after { box-sizing: border-box; }
@@ -575,7 +575,7 @@
 
   function syncHeaderUI() {
     siteNameEl.textContent = SITE.name;
-    document.title = SITE.name + ' · Site Studio · Ark';
+    document.title = SITE.name + ' - Site Studio - Ark';
     statusBadge.textContent = SITE.status;
     statusBadge.classList.toggle('running', SITE.status === 'running');
     startBtn.style.display = SITE.status === 'running' ? 'none' : '';

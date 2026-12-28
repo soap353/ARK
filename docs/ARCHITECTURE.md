@@ -116,13 +116,13 @@ Ark is a self-hosted, offline-first "internet-in-a-box" and local knowledge arch
 ## 4. Updates & Rollback (`internal/update/`)
 
 ### `internal/update/update.go`
-- **Purpose**: Signed offline/USB binary updates, GitHub Releases updates, SQLite database snapshots, and automatic crash-recovery rollback.
-- **How It Works**: Supports offline update bundles (`LoadUpdateFromDir`, `VerifyManifestAndBinary`, `VerifyFileSHA256`) verified with Ed25519 signatures (`EmbeddedPublicKeyHex`, `DefaultPublicKey`, `SigningPayload`) and SHA-256 digests, as well as online GitHub Releases checks and downloads (`CheckGitHubRelease`, `DownloadAndApplyGitHubRelease` targeting `soap353/ARK` and `ArkVersion`). `ApplyUpdate` creates a `VACUUM INTO` database backup (`SnapshotDB`), swaps binaries (`ark` -> `ark.old`), and writes a `PendingMarker`. On next boot, `MarkBootingOrRecover` / `CheckAndRecoverOnStartup` automatically rolls back (`Rollback`) if the new binary fails before `ConfirmHealthy`.
-- **Interactions**: Invoked by `cmd/ark/main.go` (`update`/`rollback` subcommands and startup watchdog) and `internal/web/admin.go` (`/settings/update`, `/settings/update-github`, `/settings/rollback`, `/api/update/check`).
+- **Purpose**: Signed offline/USB binary updates, GitHub commit-based self-updates, SQLite database snapshots, and automatic crash-recovery rollback.
+- **How It Works**: Supports offline update bundles (`LoadUpdateFromDir`, `VerifyManifestAndBinary`, `VerifyFileSHA256`) verified with Ed25519 signatures (`EmbeddedPublicKeyHex`, `DefaultPublicKey`, `SigningPayload`) and SHA-256 digests, as well as online GitHub commit checks and source-tarball builds (`CheckGitHubCommit`, `DownloadAndApplyGitHubCommit` targeting `soap353/ARK` `main` and `ArkCommit`/`debug.ReadBuildInfo`). `ApplyUpdate` creates a `VACUUM INTO` database backup (`SnapshotDB` via `VacuumSQLite`), swaps binaries (`ark` -> `ark.old`), and writes a `PendingMarker`. On next boot, `MarkBootingOrRecover` / `CheckAndRecoverOnStartup` automatically rolls back (`Rollback`) if the new binary fails before `ConfirmHealthy`.
+- **Interactions**: Invoked by `cmd/ark/main.go` (`update`/`rollback` subcommands and startup watchdog), `internal/usb/usb.go` (`VacuumSQLite`), and `internal/web/admin.go` (`/settings/update`, `/settings/update-github`, `/settings/rollback`, `/api/update/check`).
 
 ### `internal/update/update_test.go`
-- **Purpose**: Unit tests for Ed25519 + SHA-256 verification, atomic binary/DB rollback, crash recovery, and GitHub Release metadata parsing.
-- **How It Works**: Generates ephemeral Ed25519 keypairs, tests signature rejection on tampered artifacts, verifies rollback recovery, and mocks GitHub Release API payloads.
+- **Purpose**: Unit tests for Ed25519 + SHA-256 verification, atomic binary/DB rollback, crash recovery, commit API checks, and safe tarball extraction.
+- **How It Works**: Generates ephemeral Ed25519 keypairs, tests signature rejection on tampered artifacts, verifies rollback recovery, mocks GitHub Commits API payloads, and asserts traversal rejection in `extractTarGzStripTop`.
 - **Interactions**: Validates `internal/update/update.go`.
 
 ---

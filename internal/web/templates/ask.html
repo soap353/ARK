@@ -694,11 +694,11 @@ function applyAIStatus(st) {
     if (loaded) {
       badge.classList.add('badge-success');
       badge.textContent = st.loaded_model || cfgModel || 'model';
-      badge.title = 'Loaded • ' + details.join(' \u2022 ') + ' | Context: ' + defaultContextMax;
+      badge.title = 'Loaded | ' + details.join(', ') + ' | Context: ' + defaultContextMax;
     } else if (hasStandby) {
       badge.classList.add('badge-warning');
       badge.textContent = cfgModel;
-      badge.title = 'Not loaded yet (will auto-load on send) • ' + details.join(' \u2022 ');
+      badge.title = 'Not loaded yet (will auto-load on send) | ' + details.join(', ');
     } else {
       badge.classList.add('badge-error');
       badge.textContent = 'No Model Available';
@@ -756,7 +756,7 @@ function updateAskOverrideBadge() {
     var parts = [];
     if (prefs.model) parts.push(prefs.model);
     if (prefs.ctx > 0) parts.push(prefs.ctx.toLocaleString() + ' tok');
-    badge.textContent = 'This device: ' + parts.join(' • ');
+    badge.textContent = 'This device: ' + parts.join(', ');
     badge.className = 'badge badge-accent';
   } else {
     badge.textContent = 'Using Host Default';
@@ -841,7 +841,7 @@ function syncAskSettingsUI(st) {
       if (st.context_length) parts.push('Context: ' + st.context_length.toLocaleString());
       if (st.max_context_length) parts.push('Max: ' + st.max_context_length.toLocaleString());
       parts.push(st.supports_vision ? 'Vision' : 'Text-only');
-      propsEl.textContent = parts.join(' • ');
+      propsEl.textContent = parts.join(', ');
     }
   }
   updateAskOverrideBadge();

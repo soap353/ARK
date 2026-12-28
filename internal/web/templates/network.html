@@ -427,7 +427,7 @@
       if (h.hostname) subParts.push(h.hostname);
       if (vendor) subParts.push(vendor);
       else if (h.mac) subParts.push(h.mac);
-      var sub = subParts.join(' • ') || (h.via_arp ? 'Active on LAN' : 'Local host');
+      var sub = subParts.join(', ') || (h.via_arp ? 'Active on LAN' : 'Local host');
 
       var syms = [];
       if (h.has_web)     syms.push('<span class="ns-sym" title="Website available">' + SYM_SVG.web + '</span>');
@@ -440,7 +440,7 @@
 
       var portCnt = (h.open_ports && h.open_ports.length) ? (h.open_ports.length + ' port' + (h.open_ports.length === 1 ? '' : 's')) : '';
       var latTxt = (typeof h.latency_ms === 'number' && h.latency_ms >= 0) ? (h.latency_ms + ' ms') : '';
-      var rightMeta = [portCnt, latTxt].filter(Boolean).join(' • ');
+      var rightMeta = [portCnt, latTxt].filter(Boolean).join(', ');
 
       return '<button type="button" class="ns-device-tile" onclick="nsOpenDevice(\'' + esc(h.ip) + '\')">' +
         '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;width:100%;">' +
@@ -681,7 +681,7 @@
     if (!scheme) return '';
     var href = scheme + '://' + ip + ((scheme === 'http' && port === 80) || (scheme === 'https' && port === 443) ? '' : (':' + port));
     var ext = (scheme === 'http' || scheme === 'https') ? ' target="_blank" rel="noopener noreferrer"' : '';
-    return '<a href="' + esc(href) + '"' + ext + ' class="btn" style="min-height:28px;padding:0.12rem 0.6rem;font-size:12px;">Open ' + esc(scheme.toUpperCase()) + ' &rarr;</a>';
+    return '<a href="' + esc(href) + '"' + ext + ' class="btn" style="min-height:28px;padding:0.12rem 0.6rem;font-size:12px;">Open ' + esc(scheme.toUpperCase()) + '</a>';
   }
 
   var modalPortsMap = {};
@@ -697,7 +697,7 @@
       var item = modalPortsMap[p];
       var info = PORT_INFO[p] || { name: 'TCP Service', desc: 'Open TCP port' };
       var extra = item.banner ? ('<div class="secondary-text" style="font-size:11.5px;margin-top:2px;"><code>' + esc(item.banner) + '</code></div>') : '';
-      var lat = (typeof item.latency_ms === 'number' && item.latency_ms >= 0) ? (' &bull; ' + item.latency_ms + ' ms') : '';
+      var lat = (typeof item.latency_ms === 'number' && item.latency_ms >= 0) ? ('  ' + item.latency_ms + ' ms') : '';
       return '<div class="ns-port-row">' +
         '<div>' +
           '<div><strong class="tabular">Port ' + p + '</strong> &mdash; ' + esc(info.name) + '<span class="secondary-text" style="font-size:12px;">' + lat + '</span></div>' +

@@ -523,7 +523,7 @@ function openGrantAdminModal(btn) {
           if (m.battery.present) {
             bEl.textContent = m.battery.percent + '%';
             let st = m.battery.charging ? 'Charging' : (m.battery.on_battery ? 'On Battery' : 'Plugged In');
-            if (m.battery.time_left_text) st += ' · ' + m.battery.time_left_text + ' left';
+            if (m.battery.time_left_text) st += ', ' + m.battery.time_left_text + ' left';
             bdEl.textContent = st;
           } else {
             bEl.textContent = 'AC Power';

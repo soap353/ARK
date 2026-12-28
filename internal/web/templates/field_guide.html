@@ -1162,7 +1162,7 @@
       var isLast = idx === path.length - 1;
       var cls = 'triage-node' + (isLast ? ' active' : '') + (nd.danger ? ' danger' : '');
       html += '<div class="' + cls + '">';
-      html += '<div class="triage-step-label">Step ' + (idx + 1) + (nd.danger ? ' &bull; Urgent' : '') + '</div>';
+      html += '<div class="triage-step-label">Step ' + (idx + 1) + (nd.danger ? ' (Urgent)' : '') + '</div>';
       var disc = '';
       if (nd.action) {
         var splitIdx = nd.action.indexOf(' (Disclaimer: ');
@@ -1206,7 +1206,7 @@
         html += '<button type="button" class="btn triage-choice-btn ' + (step.choice === 'NO' ? 'btn-primary' : '') + '" onclick="window._fgChoose(' + idx + ',\'NO\',\'' + nd.no + '\')">NO</button>';
         html += '</div>';
       } else if (nd.next && isLast) {
-        html += '<div style="margin-top:0.75rem;"><button type="button" class="btn btn-primary triage-choice-btn" onclick="window._fgChoose(' + idx + ',\'Continue\',\'' + nd.next + '\')">Next Step &rarr;</button></div>';
+        html += '<div style="margin-top:0.75rem;"><button type="button" class="btn btn-primary triage-choice-btn" onclick="window._fgChoose(' + idx + ',\'Continue\',\'' + nd.next + '\')">Next Step</button></div>';
       }
       html += '</div>';
     });
@@ -1684,7 +1684,7 @@
       var isLast = idx === survPath.length - 1;
       var cls = 'triage-node' + (isLast ? ' active' : '') + (nd.danger ? ' danger' : '');
       html += '<div class="' + cls + '">';
-      html += '<div class="triage-step-label">Step ' + (idx + 1) + (nd.danger ? ' &bull; Urgent' : '') + '</div>';
+      html += '<div class="triage-step-label">Step ' + (idx + 1) + (nd.danger ? ' (Urgent)' : '') + '</div>';
       var disc = '';
       if (nd.action) {
         var splitIdx = nd.action.indexOf(' (Disclaimer: ');
@@ -1714,7 +1714,7 @@
         html += '<button type="button" class="btn triage-choice-btn ' + (step.choice === 'NO' ? 'btn-primary' : '') + '" onclick="window._fgSurvChoose(' + idx + ',\'NO\',\'' + nd.no + '\')">NO</button>';
         html += '</div>';
       } else if (nd.next && isLast) {
-        html += '<div style="margin-top:0.75rem;"><button type="button" class="btn btn-primary triage-choice-btn" onclick="window._fgSurvChoose(' + idx + ',\'Continue\',\'' + nd.next + '\')">Next Step &rarr;</button></div>';
+        html += '<div style="margin-top:0.75rem;"><button type="button" class="btn btn-primary triage-choice-btn" onclick="window._fgSurvChoose(' + idx + ',\'Continue\',\'' + nd.next + '\')">Next Step</button></div>';
       }
       html += '</div>';
     });
@@ -1730,7 +1730,7 @@
   };
 
   function escPrint(s) {
-    return String(s || '').replace(/[&<>"]/g, function(c) {
+    return window.arkEscapeHTML ? window.arkEscapeHTML(s) : String(s || '').replace(/[&<>"]/g, function(c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
     });
   }

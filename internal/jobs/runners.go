@@ -38,7 +38,14 @@ import (
 )
 
 var (
-	sharedPeerHTTPClient  = &http.Client{}
+	sharedPeerHTTPClient = &http.Client{
+		Transport: &http.Transport{
+			DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+			TLSHandshakeTimeout:   15 * time.Second,
+			ResponseHeaderTimeout: 30 * time.Second,
+			IdleConnTimeout:       60 * time.Second,
+		},
+	}
 	sharedProtomapsClient = &http.Client{Timeout: 12 * time.Second}
 )
 

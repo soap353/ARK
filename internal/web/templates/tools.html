@@ -837,7 +837,7 @@
       <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-ecliptic" checked onchange="celUpdate()"> Ecliptic</label>
       <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;"><input type="checkbox" id="cel-opt-dso" checked onchange="celUpdate()"> Deep Sky</label>
     </div>
-    <div id="cel-hover-info" class="secondary-text tabular" style="font-size:13px;min-height:1.4em;text-align:center;">Hover any star, planet, DSO, Sun, or Moon &bull; Drag sky dome to rotate compass</div>
+    <div id="cel-hover-info" class="secondary-text tabular" style="font-size:13px;min-height:1.4em;text-align:center;">Hover any star, planet, DSO, Sun, or Moon. Drag sky dome to rotate compass.</div>
   </div>
 
   <!-- Cards Under the Sky Dome: Lunar Phase & Solar/Compass -->
@@ -947,7 +947,7 @@
 
   <div style="margin-top:0.85rem;padding:0.85rem 1rem;border-radius:8px;background:rgba(42,67,56,0.06);border:1px solid var(--color-border);">
     <div class="secondary-text" style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.3rem;">NATO Phonetic Spelling</div>
-    <div id="morse-nato" style="font-size:14.5px;font-weight:600;line-height:1.6;">Sierra &middot; Oscar &middot; Sierra</div>
+    <div id="morse-nato" style="font-size:14.5px;font-weight:600;line-height:1.6;">Sierra, Oscar, Sierra</div>
   </div>
 
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;margin-top:1rem;">
@@ -957,7 +957,7 @@
         <div><strong>1 Blast:</strong> "Where are you?" / Acknowledge</div>
         <div><strong>2 Blasts:</strong> "Come to me"</div>
         <div><strong>3 Blasts (pause, repeat):</strong> Universal Distress / SOS</div>
-        <div style="margin-top:0.4rem;padding-top:0.4rem;border-top:1px solid var(--color-border);"><strong>Ground-to-Air Panels:</strong> <code>V</code> = Need assistance &middot; <code>X</code> = Need medical &middot; <code>N</code> = No &middot; <code>Y</code> = Yes &middot; <code>&rarr;</code> = Moving this way</div>
+        <div style="margin-top:0.4rem;padding-top:0.4rem;border-top:1px solid var(--color-border);display:flex;flex-wrap:wrap;gap:0.2rem 0.65rem;"><strong>Ground-to-Air Panels:</strong><span><code>V</code> Need assistance</span><span><code>X</code> Need medical</span><span><code>N</code> No</span><span><code>Y</code> Yes</span><span><code>&rarr;</code> Moving this way</span></div>
       </div>
     </div>
     <div style="padding:0.95rem 1rem;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface);">
@@ -993,7 +993,7 @@
   Object.keys(MORSE).forEach(function(k) { REV[MORSE[k]] = k; });
 
   function escMorseHtml(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return window.arkEscapeHTML ? window.arkEscapeHTML(s) : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
   function renderNato(txt, activeIdxSet) {
     var out = document.getElementById('morse-nato');
@@ -1005,7 +1005,7 @@
         var idx = tokIdx++;
         var cls = (activeIdxSet && activeIdxSet[idx]) ? 'morse-nato-tok hl' : 'morse-nato-tok';
         return '<span class="' + cls + '" data-tok="' + idx + '">' + escMorseHtml(NATO[ch] || ch) + '</span>';
-      }).join(' &middot; ');
+      }).join(', ');
     });
     out.innerHTML = words.length ? words.join(' &nbsp;/&nbsp; ') : '&mdash;';
   }
@@ -1473,7 +1473,7 @@ function calcCoords() {
     var dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
     var card = dirs[Math.round(brng / 22.5) % 16];
     navEl.innerHTML =
-      '<div title="Great-circle distance between Point A and Point B"><strong>Distance:</strong> <code>' + distKm.toFixed(2) + ' km</code> &middot; <code>' + (distKm * 0.621371).toFixed(2) + ' mi</code> &middot; <code>' + (distKm * 0.539957).toFixed(2) + ' nmi</code></div>' +
+      '<div title="Great-circle distance between Point A and Point B" style="display:flex;flex-wrap:wrap;gap:0.15rem 0.55rem;align-items:baseline;"><strong>Distance:</strong><code>' + distKm.toFixed(2) + ' km</code><code>' + (distKm * 0.621371).toFixed(2) + ' mi</code><code>' + (distKm * 0.539957).toFixed(2) + ' nmi</code></div>' +
       '<div title="Initial compass bearing from A to B, and return bearing"><strong>Bearing A &rarr; B:</strong> <code>' + brng.toFixed(1) + '&deg; (' + card + ')</code> &nbsp; <strong>Return:</strong> <code>' + back.toFixed(1) + '&deg;</code></div>' +
       '<div title="Estimated walking travel time at nominal 4.5 km/h pace"><strong>Est. Foot Travel (4.5 km/h):</strong> <code>' + (distKm / 4.5).toFixed(1) + ' hrs</code></div>';
   }
@@ -1779,7 +1779,7 @@ function calcMath() {
     var days = Math.round(diffMs / 86400000);
     dOut.innerHTML =
       '<div><strong>Days:</strong> <code>' + days + '</code> (' + Math.floor(days / 7) + 'w ' + (days % 7) + 'd)</div>' +
-      '<div><strong>Approx:</strong> <code>' + (days / 30.4375).toFixed(1) + ' mo</code> &middot; <code>' + (days * 24).toLocaleString() + ' hrs</code></div>';
+      '<div><strong>Approx:</strong> <code>' + (days / 30.4375).toFixed(1) + ' mo</code>, <code>' + (days * 24).toLocaleString() + ' hrs</code></div>';
   } else { dOut.innerHTML = '<div class="secondary-text">Pick two dates to compare.</div>'; }
 }
 
@@ -3433,7 +3433,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
     state.markers = hits.map(function(h) { return { x: h.x, y: h.y, color: '#BE123C', label: '(' + h.x.toFixed(2) + ', ' + h.y.toFixed(2) + ')' }; });
     if (out) {
       out.innerHTML = hits.length > 0
-        ? '<strong>Intersections (f1 &cap; f2):</strong><br>' + hits.map(function(h) { return '(' + h.x.toFixed(4) + ', ' + h.y.toFixed(4) + ')'; }).join(' &middot; ')
+        ? '<strong>Intersections (f1 &cap; f2):</strong><br>' + hits.map(function(h) { return '(' + h.x.toFixed(4) + ', ' + h.y.toFixed(4) + ')'; }).join(', ')
         : '<strong>Intersections:</strong> None in current window.';
     }
     gcDraw();
@@ -4560,7 +4560,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
         'Illumination: <strong>' + (moon.illum * 100).toFixed(1) + '%</strong><br>' +
         'Lunar Age: <strong>' + moon.ageDays.toFixed(1) + ' / 29.5 d</strong><br>' +
         'Alt / Az: <strong>' + moonAA.alt.toFixed(1) + '\u00B0 / ' + moonAA.az.toFixed(0) + '\u00B0 ' + compassDir(moonAA.az) + '</strong><br>' +
-        'Next Full: <strong>' + moon.daysToFull.toFixed(1) + ' d</strong> &bull; Next New: <strong>' + moon.daysToNew.toFixed(1) + ' d</strong>';
+        'Next Full: <strong>' + moon.daysToFull.toFixed(1) + ' d</strong>, Next New: <strong>' + moon.daysToNew.toFixed(1) + ' d</strong>';
     }
     var sunStats = document.getElementById('cel-sun-stats');
     if (sunStats) {
@@ -4867,7 +4867,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
       plottedObjects.push({
         name: st.name,
         isStar: true,
-        kind: st.con + ' &bull; Spectral ' + st.spec + ' (Mag ' + st.mag.toFixed(2) + ')',
+        kind: st.con + ', Spectral ' + st.spec + ' (Mag ' + st.mag.toFixed(2) + ')',
         alt: st.alt, az: st.az, raStr: fmtRA(st.ra), decStr: fmtDec(st.dec),
         x: st.x, y: st.y, r: 9
       });
@@ -4932,7 +4932,7 @@ fetch('/api/maps/pins').then(function(r) { return r.json(); }).then(function(d) 
       plottedObjects.push({
         name: 'Moon',
         kind: moon.phaseName,
-        note: 'Illumination ' + (moon.illum * 100).toFixed(1) + '% &bull; Age ' + moon.ageDays.toFixed(1) + ' d',
+        note: 'Illumination ' + (moon.illum * 100).toFixed(1) + '%, Age ' + moon.ageDays.toFixed(1) + ' d',
         alt: moonAA.alt, az: moonAA.az, raStr: fmtRA(moon.ra), decStr: fmtDec(moon.dec),
         x: mpt.x, y: mpt.y, r: 15
       });
