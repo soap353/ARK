@@ -521,15 +521,15 @@ func buildVideoEncodeArgs(ff ffmpegInfo, codec, pixFmt string) []string {
 	}
 	switch ff.hwEncoder {
 	case "h264_nvenc":
-		return []string{"-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ll", "-pix_fmt", "yuv420p"}
+		return []string{"-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ll", "-g", "48", "-pix_fmt", "yuv420p"}
 	case "h264_qsv":
-		return []string{"-c:v", "h264_qsv", "-preset", "veryfast", "-pix_fmt", "nv12"}
+		return []string{"-c:v", "h264_qsv", "-preset", "veryfast", "-g", "48", "-pix_fmt", "nv12"}
 	case "h264_amf":
-		return []string{"-c:v", "h264_amf", "-quality", "speed", "-usage", "lowlatency", "-pix_fmt", "yuv420p"}
+		return []string{"-c:v", "h264_amf", "-quality", "speed", "-usage", "lowlatency", "-g", "48", "-pix_fmt", "yuv420p"}
 	case "h264_videotoolbox":
-		return []string{"-c:v", "h264_videotoolbox", "-realtime", "true", "-pix_fmt", "yuv420p"}
+		return []string{"-c:v", "h264_videotoolbox", "-realtime", "true", "-g", "48", "-pix_fmt", "yuv420p"}
 	default:
-		return []string{"-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-crf", "23", "-pix_fmt", "yuv420p"}
+		return []string{"-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "48", "-keyint_min", "48", "-sc_threshold", "0", "-crf", "23", "-pix_fmt", "yuv420p"}
 	}
 }
 
@@ -714,7 +714,7 @@ func streamFFmpegToHTTP(w http.ResponseWriter, r *http.Request, inputTarget stri
 	}
 	args := []string{
 		"-loglevel", "error",
-		"-probesize", "2M", "-analyzeduration", "2M",
+		"-probesize", "1M", "-analyzeduration", "1M",
 		"-fflags", "+genpts+discardcorrupt",
 	}
 	// Place -ss BEFORE -i for instant keyframe seeking without decoding earlier frames.
@@ -733,6 +733,8 @@ func streamFFmpegToHTTP(w http.ResponseWriter, r *http.Request, inputTarget stri
 	args = append(args,
 		"-ac", "2", "-b:a", "128k",
 		"-avoid_negative_ts", "make_zero",
+		"-frag_duration", "500000",
+		"-flush_packets", "1",
 		"-movflags", movFlags,
 		"-f", "mp4", "pipe:1",
 	)
@@ -750,8 +752,8 @@ func streamFFmpegToHTTP(w http.ResponseWriter, r *http.Request, inputTarget stri
 		return
 	}
 
-	// Read first chunk before writing headers so a fast ffmpeg error returns 502 instead of empty 200.
-	firstBuf := make([]byte, 32*1024)
+	// Read a small initial chunk before writing headers so fast ffmpeg errors return 502 instead of empty 200.
+	firstBuf := make([]byte, 4096)
 	n, firstErr := stdout.Read(firstBuf)
 	if n == 0 {
 		waitErr := cmd.Wait()
@@ -764,9 +766,27 @@ func streamFFmpegToHTTP(w http.ResponseWriter, r *http.Request, inputTarget stri
 
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Cache-Control", "no-store")
+	flusher, canFlush := w.(http.Flusher)
 	_, _ = w.Write(firstBuf[:n])
+	if canFlush {
+		flusher.Flush()
+	}
 	if firstErr == nil {
-		_, _ = io.Copy(w, stdout)
+		buf := make([]byte, 32*1024)
+		for {
+			rn, rerr := stdout.Read(buf)
+			if rn > 0 {
+				if _, werr := w.Write(buf[:rn]); werr != nil {
+					break
+				}
+				if canFlush {
+					flusher.Flush()
+				}
+			}
+			if rerr != nil {
+				break
+			}
+		}
 	}
 	if err := cmd.Wait(); err != nil && r.Context().Err() == nil {
 		log.Printf("[Ark] ffmpeg stream ended with error for %s: %v (%s)", inputTarget, err, strings.TrimSpace(stderr.String()))
@@ -1129,9 +1149,16 @@ func (s *Server) handleMediaViewer(w http.ResponseWriter, r *http.Request) {
 	ext := strings.ToLower(filepath.Ext(name))
 	probeURL := ""
 	transcodeURL := ""
-	if ext == ".mkv" && resolveBestFFmpeg().ffmpegPath != "" {
-		probeURL = "/api/media/probe?kind=local&path=" + url.QueryEscape(cleaned)
-		transcodeURL = buildMediaTranscodeURL(cleaned)
+	if ext == ".mkv" {
+		if ff := resolveBestFFmpeg(); ff.ffmpegPath != "" {
+			probeURL = "/api/media/probe?kind=local&path=" + url.QueryEscape(cleaned)
+			transcodeURL = buildMediaTranscodeURL(cleaned)
+			go func(info ffmpegInfo, target string) {
+				ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+				defer cancel()
+				cachedProbeVideoInfo(ctx, info, target)
+			}(ff, fullPath)
+		}
 	}
 
 	parentURL := "/library"

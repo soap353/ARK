@@ -161,7 +161,7 @@
   <section class="mv-stage" aria-label="Media preview">
     {{ if eq .Kind "video" }}
       <div id="mv-video-shell" class="mv-video-wrap" style="position:relative;flex-direction:column;">
-        <video id="mv-video" controls playsinline preload="metadata" src="{{ .StreamURL }}" data-probe="{{ .ProbeURL }}" data-transcode="{{ .TranscodeURL }}" data-transcode-alt="{{ .TranscodeAltURL }}" style="width:100%;max-height:74vh;background:#111417;display:block;"></video>
+        <video id="mv-video" controls playsinline preload="auto" src="{{ if not .TranscodeURL }}{{ .StreamURL }}{{ end }}" data-raw="{{ .StreamURL }}" data-probe="{{ .ProbeURL }}" data-transcode="{{ .TranscodeURL }}" data-transcode-alt="{{ .TranscodeAltURL }}" style="width:100%;max-height:74vh;background:#111417;display:block;"></video>
         <div id="mv-buf-badge" style="display:none;position:absolute;top:12px;right:12px;padding:4px 10px;border-radius:999px;background:rgba(17,20,23,0.82);color:#E4E9F2;font-size:12px;font-weight:600;pointer-events:none;">Buffering...</div>
         <div id="mv-custom-ctrl" style="display:none;width:100%;padding:0.55rem 0.85rem;background:#171B20;border-top:1px solid rgba(255,255,255,0.08);color:#E4E9F2;align-items:center;gap:0.65rem;box-sizing:border-box;">
           <button type="button" id="mv-play-btn" aria-label="Play or pause" style="background:none;border:0;color:#E4E9F2;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:6px;padding:0;flex-shrink:0;">
@@ -248,6 +248,7 @@
             targetSec = Math.max(0, totalDuration > 0 ? Math.min(totalDuration - 1, targetSec) : targetSec);
             seekOffset = targetSec;
             var sep = activeStreamBase.indexOf('?') === -1 ? '?' : '&';
+            v.preload = 'auto';
             v.src = targetSec > 0.5 ? (activeStreamBase + sep + 'ss=' + targetSec.toFixed(1)) : activeStreamBase;
             v.load();
             setBuf(true);
@@ -274,8 +275,10 @@
             return true;
           }
 
-          // Start instant-start seekable stream immediately if browser cannot decode MKV natively.
-          if (fallbacks.length > 0 && v.canPlayType && v.canPlayType('video/x-matroska') === '') {
+          // For MKVs with seekable transcode available, skip letting the browser stall probing the raw MKV.
+          if (fallbacks.length > 0 && probeUrl) {
+            useNextFallback();
+          } else if (fallbacks.length > 0 && v.canPlayType && v.canPlayType('video/x-matroska') === '') {
             useNextFallback();
           }
 

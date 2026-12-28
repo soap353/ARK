@@ -1184,10 +1184,16 @@ func (s *Server) handlePeerView(w http.ResponseWriter, r *http.Request) {
 		transcodeAltURL := ""
 		if ext == ".mkv" {
 			peerTranscode := peerPrefix + "/api/media/stream/" + encodeMediaRel(mediaRel)
-			if resolveBestFFmpeg().ffmpegPath != "" {
+			if ff := resolveBestFFmpeg(); ff.ffmpegPath != "" {
 				probeURL = "/api/media/probe?kind=peer&peer=" + url.QueryEscape(peerID) + "&path=" + url.QueryEscape(mediaRel)
 				transcodeURL = "/api/media/peer-stream/" + url.PathEscape(peerID) + "/" + encodeMediaRel(mediaRel)
 				transcodeAltURL = peerTranscode
+				peerRaw := strings.TrimRight(rec.BaseURL, "/") + "/media/" + encodeMediaRel(mediaRel)
+				go func(info ffmpegInfo, target string) {
+					ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+					defer cancel()
+					cachedProbeVideoInfo(ctx, info, target)
+				}(ff, peerRaw)
 			} else {
 				transcodeURL = peerTranscode
 			}
