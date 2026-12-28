@@ -566,6 +566,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	if s.dataDir != "" {
 		mux.HandleFunc("/media/", s.handleMediaFiles)
 		mux.HandleFunc("/view/media/", s.handleMediaViewer)
+		mux.HandleFunc("/api/media/stream/", s.handleMediaStream)
 	}
 
 	// Health check & LAN Auth endpoints
@@ -1297,6 +1298,9 @@ func (s *Server) handleMediaFiles(w http.ResponseWriter, r *http.Request) {
 	case ".html", ".htm", ".xhtml", ".svg", ".xml":
 		// Isolate active web document types in an opaque sandboxed origin so downloaded files cannot run JS as Ark.
 		w.Header().Set("Content-Security-Policy", "sandbox")
+	case ".mkv":
+		// Go's Windows MIME table often omits .mkv; set it explicitly so capable browsers play inline.
+		w.Header().Set("Content-Type", "video/x-matroska")
 	}
 	http.ServeFile(w, r, fullPath)
 }

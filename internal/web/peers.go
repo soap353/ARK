@@ -936,7 +936,7 @@ func (s *Server) isKnownPeerBaseURL(baseURL string) bool {
 func isAllowedPeerProxyPath(targetPath string) bool {
 	cleaned := path.Clean("/" + targetPath)
 	for _, allowed := range []string{
-		"/read/zim/", "/media/", "/view/media/", "/api/library/icon", "/api/zim/", "/api/reader/", "/static/",
+		"/read/zim/", "/media/", "/view/media/", "/api/media/stream/", "/api/library/icon", "/api/zim/", "/api/reader/", "/static/",
 		"/content/", "/catalog/", "/opds", "/skin/", "/catch/", "/meta", "/raw/", "/kiwix/",
 	} {
 		if strings.HasPrefix(cleaned, allowed) {
@@ -1034,7 +1034,7 @@ func (s *Server) handlePeerProxy(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if len(body) <= maxPeerHTML {
-				for _, p := range []string{"/read/zim/", "/media/", "/view/media/", "/api/zim/", "/api/library/", "/api/reader/"} {
+				for _, p := range []string{"/read/zim/", "/media/", "/view/media/", "/api/media/stream/", "/api/zim/", "/api/library/", "/api/reader/"} {
 					body = bytes.ReplaceAll(body, []byte(`"`+p), []byte(`"`+prefix+p))
 					body = bytes.ReplaceAll(body, []byte(`'`+p), []byte(`'`+prefix+p))
 				}

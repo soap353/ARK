@@ -156,16 +156,32 @@
   <section class="mv-stage" aria-label="Media preview">
     {{ if eq .Kind "video" }}
       <div class="mv-video-wrap">
-        <video id="mv-video" controls playsinline preload="metadata" src="{{ .StreamURL }}"></video>
+        <video id="mv-video" controls playsinline preload="metadata" src="{{ .StreamURL }}" data-transcode="{{ .TranscodeURL }}"></video>
       </div>
-      <div id="mv-video-warn" class="mv-video-warn" role="alert">
-        Your browser could not decode this video format directly. Use <strong>Download</strong> to play it in VLC or your device player.
-      </div>
+      <div id="mv-video-warn" class="mv-video-warn" role="alert">File type not supported</div>
       <script>
         (function() {
           var v = document.getElementById('mv-video');
           var w = document.getElementById('mv-video-warn');
-          if (v && w) v.addEventListener('error', function() { w.style.display = 'block'; });
+          if (!v || !w) return;
+          var transcode = v.getAttribute('data-transcode') || '';
+          var triedTranscode = false;
+          function useTranscode() {
+            if (!transcode || triedTranscode) return false;
+            triedTranscode = true;
+            v.src = transcode;
+            v.load();
+            return true;
+          }
+          if (transcode && v.canPlayType && v.canPlayType('video/x-matroska') === '') {
+            useTranscode();
+          }
+          v.addEventListener('error', function() {
+            if (!useTranscode()) {
+              v.style.display = 'none';
+              w.style.display = 'block';
+            }
+          });
         })();
       </script>
     {{ else if eq .Kind "audio" }}
@@ -187,13 +203,12 @@
       <pre id="mv-pre" class="mv-text-pre">{{ .TextContent }}</pre>
     {{ else }}
       <div class="mv-fallback">
-        <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" style="color:var(--color-text-secondary);" aria-hidden="true">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-          <polyline points="14 2 14 8 20 8"/>
+        <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+          <path d="M9 5h21l10 10v28H9z" fill="#94A3B8"/>
+          <path d="M11 7h18l9 9v25H11z" fill="#F1F5F9"/>
+          <path d="M29 7l9 9h-9z" fill="#CBD5E1"/>
         </svg>
-        <div style="font-size:15px;font-weight:600;">No built-in preview for {{ if .Ext }}.{{ .Ext }}{{ else }}this file type{{ end }}</div>
-        <div class="secondary-text" style="font-size:13.5px;">Download or stream the raw file to open it on your device.</div>
-        <a href="{{ .StreamURL }}" download="{{ .FileName }}" class="btn" style="min-height:38px;padding:0.3rem 1rem;font-size:14px;">Download {{ .FileName }}</a>
+        <div style="font-size:15px;font-weight:600;">File type not supported</div>
       </div>
     {{ end }}
   </section>

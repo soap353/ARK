@@ -48,7 +48,7 @@ func TestAddMediaFoldersViewersAndPeerStreaming(t *testing.T) {
 	if wRemLib.Code != http.StatusOK {
 		t.Fatalf("remote GET /library returned %d", wRemLib.Code)
 	}
-	if strings.Contains(wRemLib.Body.String(), "lib-add-media-btn") {
+	if strings.Contains(wRemLib.Body.String(), `id="lib-add-media-btn"`) {
 		t.Errorf("non-admin remote client should not see Add Media button")
 	}
 	wDenied := uploadTestMedia(t, mux, "192.168.1.40:1111", "FieldManuals/notes.txt", "hello")
@@ -119,7 +119,7 @@ func TestAddMediaFoldersViewersAndPeerStreaming(t *testing.T) {
 	}
 	wBin := httptest.NewRecorder()
 	mux.ServeHTTP(wBin, httptest.NewRequest(http.MethodGet, "/view/media/library/FieldManuals/archive.xyz", nil))
-	if wBin.Code != http.StatusOK || !strings.Contains(wBin.Body.String(), "Download archive.xyz") {
+	if wBin.Code != http.StatusOK || !strings.Contains(wBin.Body.String(), "File type not supported") || !strings.Contains(wBin.Body.String(), `download="archive.xyz"`) {
 		t.Errorf("expected download fallback viewer for archive.xyz, got %d", wBin.Code)
 	}
 
@@ -221,9 +221,72 @@ func TestLibraryMiniPreviewsAndBorderlessIcons(t *testing.T) {
 		`library-tile-text-preview`,
 		`data-preview-url="/media/library/Samples/readme.txt"`,
 		`vid.duration > 120) ? 30 : 0`,
+		`id="lib-add-media-files-input"`,
+		`id="lib-add-media-input"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("expected /library?dir=Samples to contain %q", want)
 		}
+	}
+}
+
+func TestMKVAndAnyFileTypeSupport(t *testing.T) {
+	_, mux, _ := newContentStressServer(t)
+
+	// Any file extension (including .mkv, .part, and unknown .customext) uploads cleanly.
+	for _, f := range []struct {
+		rel  string
+		body string
+	}{
+		{"Mixed/movie.mkv", "fake-mkv-data"},
+		{"Mixed/notes.part", "real user file ending in .part"},
+		{"Mixed/blob.customext", "arbitrary bytes"},
+	} {
+		if w := uploadTestMedia(t, mux, "127.0.0.1:4444", f.rel, f.body); w.Code != http.StatusOK {
+			t.Fatalf("upload %s failed: %d %s", f.rel, w.Code, w.Body.String())
+		}
+	}
+
+	// Raw .mkv serves with explicit video/x-matroska MIME header.
+	reqMKV := httptest.NewRequest(http.MethodGet, "/media/library/Mixed/movie.mkv", nil)
+	wMKV := httptest.NewRecorder()
+	mux.ServeHTTP(wMKV, reqMKV)
+	if wMKV.Code != http.StatusOK {
+		t.Fatalf("expected 200 for .mkv raw stream, got %d", wMKV.Code)
+	}
+	if ct := wMKV.Header().Get("Content-Type"); !strings.Contains(ct, "video/x-matroska") {
+		t.Errorf("expected video/x-matroska Content-Type for .mkv, got %q", ct)
+	}
+
+	// .mkv viewer renders video player and error fallback string.
+	reqMKVView := httptest.NewRequest(http.MethodGet, "/view/media/library/Mixed/movie.mkv", nil)
+	wMKVView := httptest.NewRecorder()
+	mux.ServeHTTP(wMKVView, reqMKVView)
+	if wMKVView.Code != http.StatusOK || !strings.Contains(wMKVView.Body.String(), `<video id="mv-video"`) {
+		t.Fatalf("expected video viewer for .mkv, got %d", wMKVView.Code)
+	}
+	if !strings.Contains(wMKVView.Body.String(), "File type not supported") {
+		t.Errorf("expected .mkv viewer error fallback to say 'File type not supported'")
+	}
+
+	// User file ending in .part shows up in folder listing.
+	reqDir := httptest.NewRequest(http.MethodGet, "/library?dir=Mixed", nil)
+	reqDir.RemoteAddr = "127.0.0.1:4444"
+	wDir := httptest.NewRecorder()
+	mux.ServeHTTP(wDir, reqDir)
+	if !strings.Contains(wDir.Body.String(), "notes.part") || !strings.Contains(wDir.Body.String(), "blob.customext") {
+		t.Errorf("expected Mixed folder listing to include notes.part and blob.customext")
+	}
+
+	// Unsupported file viewer says "File type not supported" cleanly.
+	reqUnsup := httptest.NewRequest(http.MethodGet, "/view/media/library/Mixed/blob.customext", nil)
+	wUnsup := httptest.NewRecorder()
+	mux.ServeHTTP(wUnsup, reqUnsup)
+	bodyUnsup := wUnsup.Body.String()
+	if wUnsup.Code != http.StatusOK || !strings.Contains(bodyUnsup, "File type not supported") {
+		t.Fatalf("expected 'File type not supported' for .customext, got %d", wUnsup.Code)
+	}
+	if strings.Contains(bodyUnsup, "No built-in preview") {
+		t.Errorf("unexpected old fallback copy still present")
 	}
 }

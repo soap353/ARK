@@ -16,7 +16,14 @@
   </div>
   <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
     {{ if .IsAdmin }}
-    <button type="button" id="lib-add-media-btn" class="btn" onclick="document.getElementById('lib-add-media-input').click()" title="Choose a folder in your file explorer to copy its files into your Library">Add Media</button>
+    <div id="lib-add-media-wrap" style="position: relative; display: inline-flex;">
+      <button type="button" id="lib-add-media-btn" class="btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lib-add-media-menu">Add Media</button>
+      <div id="lib-add-media-menu" class="context-menu" role="menu" aria-label="Add media source" style="position: absolute; top: calc(100% + 4px); left: 0; min-width: 140px; z-index: 40;">
+        <button type="button" id="lib-add-files-opt" role="menuitem">Files</button>
+        <button type="button" id="lib-add-folder-opt" role="menuitem">Folder</button>
+      </div>
+    </div>
+    <input type="file" id="lib-add-media-files-input" multiple style="display: none;">
     <input type="file" id="lib-add-media-input" webkitdirectory directory multiple style="display: none;">
     {{ end }}
     {{ if .StandaloneAllowed }}
@@ -429,6 +436,11 @@
         img.loading = 'lazy';
         vid.parentNode.replaceChild(img, vid);
       }
+      var srcLower = (vid.getAttribute('src') || '').toLowerCase();
+      if (srcLower.indexOf('.mkv') !== -1 && vid.canPlayType && vid.canPlayType('video/x-matroska') === '') {
+        swapToFallback();
+        return;
+      }
       vid.addEventListener('loadedmetadata', function() {
         try {
           vid.currentTime = (isFinite(vid.duration) && vid.duration > 120) ? 30 : 0;
@@ -469,7 +481,13 @@
 
   document.addEventListener('DOMContentLoaded', loadPeerLibraries);
 
-  // Admin/Host "Add Media" folder picker + drag-and-drop (preserves folder hierarchy, allows any file type)
+  // Admin/Host "Add Media" Files/Folder menu + drag-and-drop (preserves folder hierarchy, allows any file type)
+  var addBtn = document.getElementById('lib-add-media-btn');
+  var addMenu = document.getElementById('lib-add-media-menu');
+  var addWrap = document.getElementById('lib-add-media-wrap');
+  var addFilesOpt = document.getElementById('lib-add-files-opt');
+  var addFolderOpt = document.getElementById('lib-add-folder-opt');
+  var filesInput = document.getElementById('lib-add-media-files-input');
   var mediaInput = document.getElementById('lib-add-media-input');
   var dropZone = document.getElementById('lib-drop-zone');
   var statusBox = document.getElementById('lib-upload-status');
@@ -477,6 +495,31 @@
   var statusPct = document.getElementById('lib-upload-pct');
   var statusBar = document.getElementById('lib-upload-bar');
   var currentDir = dropZone ? (dropZone.getAttribute('data-current-dir') || '') : '';
+
+  function closeAddMenu() {
+    if (addMenu) addMenu.style.display = 'none';
+    if (addBtn) addBtn.setAttribute('aria-expanded', 'false');
+  }
+  if (addBtn && addMenu) {
+    addBtn.addEventListener('click', function(ev) {
+      ev.stopPropagation();
+      var open = addMenu.style.display === 'block';
+      addMenu.style.display = open ? 'none' : 'block';
+      addBtn.setAttribute('aria-expanded', open ? 'false' : 'true');
+    });
+    document.addEventListener('click', function(ev) {
+      if (addWrap && !addWrap.contains(ev.target)) closeAddMenu();
+    });
+    document.addEventListener('keydown', function(ev) {
+      if (ev.key === 'Escape') closeAddMenu();
+    });
+  }
+  if (addFilesOpt && filesInput) {
+    addFilesOpt.addEventListener('click', function() { closeAddMenu(); filesInput.click(); });
+  }
+  if (addFolderOpt && mediaInput) {
+    addFolderOpt.addEventListener('click', function() { closeAddMenu(); mediaInput.click(); });
+  }
 
   function uploadMediaQueue(entries) {
     if (!entries || entries.length === 0) return;
@@ -533,6 +576,17 @@
         });
     }
     next();
+  }
+
+  if (filesInput) {
+    filesInput.addEventListener('change', function() {
+      var files = Array.prototype.slice.call(filesInput.files || []);
+      filesInput.value = '';
+      var queue = files.map(function(f) {
+        return { file: f, relPath: f.name };
+      });
+      uploadMediaQueue(queue);
+    });
   }
 
   if (mediaInput) {

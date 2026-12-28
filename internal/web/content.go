@@ -841,7 +841,7 @@ func originBrandSVG(lowName, category string) string {
 		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M5 13a2 2 0 0 1 2-2h11l4 5h19a2 2 0 0 1 2 2v19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" fill="#D9A12B"/><path d="M5 19h38v18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" fill="#F5CB54"/><path d="M5 19h38v2H5z" fill="#FCE085"/></svg>`
 	case strings.EqualFold(category, "Image"):
 		// Classic Windows picture sheet (transparent, borderless)
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M10 6h20l10 10v26H10z" fill="#F8FAFC"/><path d="M30 6l10 10H30z" fill="#CBD5E1"/><rect x="13" y="18" width="24" height="20" fill="#7CC4F5"/><circle cx="20" cy="24" r="2.8" fill="#F7CE46"/><path d="M13 38l8-9 5.5 6 4-4.5 6.5 7.5z" fill="#4E9A47"/><path d="M13 38l8-9 3.2 3.5-5.7 5.5z" fill="#6BB863"/></svg>`
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M9 5h21l10 10v28H9z" fill="#94A3B8"/><path d="M11 7h18l9 9v25H11z" fill="#F8FAFC"/><path d="M29 7l9 9h-9z" fill="#CBD5E1"/><rect x="13" y="18" width="23" height="20" fill="#7CC4F5"/><circle cx="20" cy="24" r="2.8" fill="#F7CE46"/><path d="M13 38l8-9 5.5 6 4-4.5 5.5 7.5z" fill="#4E9A47"/><path d="M13 38l8-9 3.2 3.5-5.7 5.5z" fill="#6BB863"/></svg>`
 	case strings.EqualFold(category, "Video"):
 		// Classic Windows filmstrip/media reel (transparent, borderless)
 		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="6" y="10" width="36" height="28" rx="2" fill="#2E4C6B"/><rect x="9" y="13" width="4" height="4" rx="0.5" fill="#E8EEF5"/><rect x="9" y="22" width="4" height="4" rx="0.5" fill="#E8EEF5"/><rect x="9" y="31" width="4" height="4" rx="0.5" fill="#E8EEF5"/><rect x="35" y="13" width="4" height="4" rx="0.5" fill="#E8EEF5"/><rect x="35" y="22" width="4" height="4" rx="0.5" fill="#E8EEF5"/><rect x="35" y="31" width="4" height="4" rx="0.5" fill="#E8EEF5"/><rect x="15" y="13" width="18" height="22" fill="#446E96"/><polygon points="21,18.5 30,24 21,29.5" fill="#F8FAFC"/></svg>`
@@ -850,13 +850,13 @@ func originBrandSVG(lowName, category string) string {
 		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M19 32V12l19-4v20h-4V13l-11 2.4V32z" fill="#2B72B8"/><ellipse cx="14.5" cy="34" rx="6" ry="4.5" fill="#2B72B8"/><ellipse cx="33.5" cy="30" rx="6" ry="4.5" fill="#1F5A96"/><path d="M19 12l19-4v4l-19 4z" fill="#5CA3E6"/></svg>`
 	case strings.EqualFold(category, "Documents"):
 		// Classic Windows text/document sheet (transparent, borderless)
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M10 6h20l10 10v26H10z" fill="#F8FAFC"/><path d="M30 6l10 10H30z" fill="#CBD5E1"/><rect x="15" y="21" width="19" height="2.4" fill="#4F81BD"/><rect x="15" y="26.5" width="19" height="2.2" fill="#94A3B8"/><rect x="15" y="31.5" width="19" height="2.2" fill="#94A3B8"/><rect x="15" y="36.5" width="13" height="2.2" fill="#94A3B8"/></svg>`
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M9 5h21l10 10v28H9z" fill="#94A3B8"/><path d="M11 7h18l9 9v25H11z" fill="#F8FAFC"/><path d="M29 7l9 9h-9z" fill="#CBD5E1"/><rect x="15" y="21" width="19" height="2.4" fill="#4F81BD"/><rect x="15" y="26.5" width="19" height="2.2" fill="#94A3B8"/><rect x="15" y="31.5" width="19" height="2.2" fill="#94A3B8"/><rect x="15" y="36.5" width="13" height="2.2" fill="#94A3B8"/></svg>`
 	case strings.EqualFold(category, "ZIM"):
 		// Classic hardcover encyclopedia/book icon (transparent, borderless)
 		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M11 9a3 3 0 0 1 3-3h23v34H14a3 3 0 0 1-3-3z" fill="#355C4B"/><path d="M14 34h23v6H14a3 3 0 0 1-3-3 3 3 0 0 1 3-3z" fill="#EFEAE0"/><rect x="11" y="6" width="5" height="34" rx="1" fill="#233F33"/><path d="M27 6h5v16l-2.5-2-2.5 2z" fill="#C25E28"/></svg>`
 	default:
 		// Classic Windows blank/unknown file sheet (transparent, borderless)
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M10 6h20l10 10v26H10z" fill="#F8FAFC"/><path d="M30 6l10 10H30z" fill="#CBD5E1"/></svg>`
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M9 5h21l10 10v28H9z" fill="#94A3B8"/><path d="M11 7h18l9 9v25H11z" fill="#F8FAFC"/><path d="M29 7l9 9h-9z" fill="#CBD5E1"/></svg>`
 	}
 }
 

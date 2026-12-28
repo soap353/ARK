@@ -7,16 +7,19 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 const (
@@ -38,9 +41,10 @@ type MediaViewerData struct {
 	RelPath     string
 	ParentDir   string
 	ParentURL   string
-	ParentLabel string
-	StreamURL   string
-	Kind        string // "video", "audio", "image", "pdf", "text", "other"
+	ParentLabel  string
+	StreamURL    string
+	TranscodeURL string
+	Kind         string // "video", "audio", "image", "pdf", "text", "other"
 	Category    string
 	Ext         string
 	Size        string
@@ -109,20 +113,57 @@ func classifyMediaKind(fileName string) (kind string, category string) {
 	}
 }
 
-func buildMediaViewURL(mediaRel string) string {
+func encodeMediaRel(mediaRel string) string {
 	parts := strings.Split(strings.TrimPrefix(mediaRel, "/"), "/")
 	for i, p := range parts {
 		parts[i] = url.PathEscape(p)
 	}
-	return "/view/media/" + strings.Join(parts, "/")
+	return strings.Join(parts, "/")
+}
+
+func buildMediaViewURL(mediaRel string) string {
+	return "/view/media/" + encodeMediaRel(mediaRel)
 }
 
 func buildMediaRawURL(mediaRel string) string {
-	parts := strings.Split(strings.TrimPrefix(mediaRel, "/"), "/")
-	for i, p := range parts {
-		parts[i] = url.PathEscape(p)
+	return "/media/" + encodeMediaRel(mediaRel)
+}
+
+func buildMediaTranscodeURL(mediaRel string) string {
+	return "/api/media/stream/" + encodeMediaRel(mediaRel)
+}
+
+func resolveMediaFile(dataDir, rawRel string) (cleaned, fullPath string, info os.FileInfo, ok bool) {
+	if dataDir == "" {
+		return "", "", nil, false
 	}
-	return "/media/" + strings.Join(parts, "/")
+	cleaned = strings.TrimPrefix(path.Clean("/"+strings.ReplaceAll(rawRel, "\\", "/")), "/")
+	if cleaned == "" || strings.HasPrefix(cleaned, ".") {
+		return "", "", nil, false
+	}
+	for _, seg := range strings.Split(cleaned, "/") {
+		if seg == "" || seg == "." || seg == ".." || strings.HasPrefix(seg, ".") {
+			return "", "", nil, false
+		}
+	}
+	baseDir := filepath.Join(dataDir, "media")
+	absBase, err := filepath.Abs(baseDir)
+	if err != nil {
+		return "", "", nil, false
+	}
+	fullPath = filepath.Clean(filepath.Join(absBase, filepath.FromSlash(cleaned)))
+	if !strings.HasPrefix(fullPath, absBase+string(filepath.Separator)) {
+		return "", "", nil, false
+	}
+	info, err = os.Stat(fullPath)
+	if err != nil || info.IsDir() {
+		return "", "", nil, false
+	}
+	return cleaned, fullPath, info, true
+}
+
+func isHiddenTempName(name string) bool {
+	return strings.HasPrefix(name, ".")
 }
 
 func dirSummaryStats(dirPath string) (count int, totalBytes int64) {
@@ -130,7 +171,7 @@ func dirSummaryStats(dirPath string) (count int, totalBytes int64) {
 		if err != nil || d == nil || d.IsDir() {
 			return nil
 		}
-		if strings.HasPrefix(d.Name(), ".") || strings.HasSuffix(strings.ToLower(d.Name()), ".part") {
+		if isHiddenTempName(d.Name()) {
 			return nil
 		}
 		if info, ierr := d.Info(); ierr == nil {
@@ -172,7 +213,7 @@ func (s *Server) scanMediaLibraryDir(subDir, queryFilter, catFilter string) []Li
 
 	for _, e := range entries {
 		name := e.Name()
-		if strings.HasPrefix(name, ".") || strings.HasSuffix(strings.ToLower(name), ".part") {
+		if isHiddenTempName(name) {
 			continue
 		}
 		info, err := e.Info()
@@ -265,7 +306,7 @@ func (s *Server) walkAllAddedMediaFiles() []LibraryItemView {
 			return nil
 		}
 		name := d.Name()
-		if strings.HasPrefix(name, ".") || strings.HasSuffix(strings.ToLower(name), ".part") {
+		if isHiddenTempName(name) {
 			return nil
 		}
 		info, err := d.Info()
@@ -389,12 +430,13 @@ func (s *Server) handleAPILibraryUpload(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	tmpPath := destPath + ".part"
-	dst, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	dst, err := os.CreateTemp(filepath.Dir(destPath), ".ark-upload-*.part")
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "Failed to write file"})
 		return
 	}
+	tmpPath := dst.Name()
+	_ = os.Chmod(tmpPath, 0o644)
 	written, copyErr := io.Copy(dst, srcFile)
 	closeErr := dst.Close()
 	if copyErr != nil || closeErr != nil {
@@ -417,6 +459,71 @@ func (s *Server) handleAPILibraryUpload(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+// handleMediaStream live-remuxes or transcodes .mkv (and other videos) to fragmented MP4 via ffmpeg
+// so browsers that cannot play Matroska natively can stream inline without rewriting the file on disk.
+// shortcut: live pipe:1 fMP4 does not support HTTP Range timeline scrubbing; download for full seeking.
+func (s *Server) handleMediaStream(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	_, fullPath, _, ok := resolveMediaFile(s.dataDir, strings.TrimPrefix(r.URL.Path, "/api/media/stream/"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	ffmpegPath, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		http.Error(w, "ffmpeg not available", http.StatusNotImplemented)
+		return
+	}
+
+	// Copy H.264 video streams without re-encoding when ffprobe is available.
+	videoArgs := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"}
+	if ffprobePath, perr := exec.LookPath("ffprobe"); perr == nil {
+		pCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		out, oerr := exec.CommandContext(pCtx, ffprobePath,
+			"-v", "error",
+			"-select_streams", "v:0",
+			"-show_entries", "stream=codec_name",
+			"-of", "csv=p=0",
+			fullPath,
+		).Output()
+		cancel()
+		if oerr == nil && strings.TrimSpace(strings.ToLower(string(out))) == "h264" {
+			videoArgs = []string{"-c:v", "copy"}
+		}
+	}
+
+	args := []string{
+		"-loglevel", "error",
+		"-i", fullPath,
+		"-map", "0:v:0", "-map", "0:a:0?",
+	}
+	args = append(args, videoArgs...)
+	args = append(args,
+		"-c:a", "aac", "-strict", "-2", "-b:a", "128k",
+		"-movflags", "frag_keyframe+empty_moov",
+		"-f", "mp4", "pipe:1",
+	)
+
+	cmd := exec.CommandContext(r.Context(), ffmpegPath, args...)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		http.Error(w, "Stream setup failed", http.StatusInternalServerError)
+		return
+	}
+	if err := cmd.Start(); err != nil {
+		http.Error(w, "Failed to start stream", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "video/mp4")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.Copy(w, stdout)
+	_ = cmd.Wait()
+}
+
 // handleMediaViewer renders a built-in viewer page at /view/media/<rel> for common file types,
 // with a Download link and streaming URL (/media/<rel>) for every file type.
 func (s *Server) handleMediaViewer(w http.ResponseWriter, r *http.Request) {
@@ -424,32 +531,8 @@ func (s *Server) handleMediaViewer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if s.dataDir == "" {
-		http.NotFound(w, r)
-		return
-	}
-	rawRel := strings.TrimPrefix(r.URL.Path, "/view/media/")
-	cleaned := strings.TrimPrefix(path.Clean("/"+strings.ReplaceAll(rawRel, "\\", "/")), "/")
-	if cleaned == "" || strings.HasPrefix(cleaned, ".") {
-		http.NotFound(w, r)
-		return
-	}
-	for _, seg := range strings.Split(cleaned, "/") {
-		if seg == "" || seg == "." || seg == ".." || strings.HasPrefix(seg, ".") {
-			http.NotFound(w, r)
-			return
-		}
-	}
-
-	baseDir := filepath.Join(s.dataDir, "media")
-	absBase, _ := filepath.Abs(baseDir)
-	fullPath := filepath.Clean(filepath.Join(absBase, filepath.FromSlash(cleaned)))
-	if !strings.HasPrefix(fullPath, absBase+string(filepath.Separator)) {
-		http.NotFound(w, r)
-		return
-	}
-	info, err := os.Stat(fullPath)
-	if err != nil || info.IsDir() {
+	cleaned, fullPath, info, ok := resolveMediaFile(s.dataDir, strings.TrimPrefix(r.URL.Path, "/view/media/"))
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
@@ -457,6 +540,12 @@ func (s *Server) handleMediaViewer(w http.ResponseWriter, r *http.Request) {
 	name := filepath.Base(fullPath)
 	kind, category := classifyMediaKind(name)
 	ext := strings.ToLower(filepath.Ext(name))
+	transcodeURL := ""
+	if ext == ".mkv" {
+		if _, err := exec.LookPath("ffmpeg"); err == nil {
+			transcodeURL = buildMediaTranscodeURL(cleaned)
+		}
+	}
 
 	parentURL := "/library"
 	parentLabel := "Library"
@@ -490,9 +579,10 @@ func (s *Server) handleMediaViewer(w http.ResponseWriter, r *http.Request) {
 		RelPath:     "media/" + cleaned,
 		ParentDir:   parentDir,
 		ParentURL:   parentURL,
-		ParentLabel: parentLabel,
-		StreamURL:   buildMediaRawURL(cleaned),
-		Kind:        kind,
+		ParentLabel:  parentLabel,
+		StreamURL:    buildMediaRawURL(cleaned),
+		TranscodeURL: transcodeURL,
+		Kind:         kind,
 		Category:    category,
 		Ext:         strings.TrimPrefix(ext, "."),
 		Size:        formatHumanBytes(info.Size()),
