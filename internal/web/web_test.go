@@ -875,7 +875,7 @@ func TestHomeSessionJobsLimitAndGetContentArk(t *testing.T) {
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	gcOut := w.Body.String()
-	for _, want := range []string{"<li style=\"margin-bottom: 0.2rem;\">Medical Library</li>", "<li style=\"margin-bottom: 0.2rem;\">NHS Medicines</li>", "data-tier-tags="} {
+	for _, want := range []string{"<li>Medical Library</li>", "<li>NHS Medicines</li>", "data-tier-tags=", "data-tier-installed="} {
 		if !strings.Contains(gcOut, want) {
 			t.Errorf("expected /get-content reactive 1-2 word bullet item %q", want)
 		}
