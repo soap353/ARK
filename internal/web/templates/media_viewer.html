@@ -56,8 +56,34 @@
   .mv-video-wrap video {
     display: block;
     width: 100%;
-    max-height: 76vh;
+    max-height: 74vh;
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
     background: #111417;
+  }
+  #mv-video-shell:fullscreen,
+  #mv-video-shell:-webkit-full-screen {
+    width: 100vw;
+    height: 100vh;
+    max-height: none;
+    background: #0D1013;
+    display: flex;
+    flex-direction: column;
+  }
+  #mv-video-shell:fullscreen video,
+  #mv-video-shell:-webkit-full-screen video {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    aspect-ratio: auto !important;
+    object-fit: contain;
+    background: #0D1013;
+  }
+  #mv-video-shell:fullscreen #mv-custom-ctrl,
+  #mv-video-shell:-webkit-full-screen #mv-custom-ctrl {
+    flex-shrink: 0;
   }
   .mv-audio-wrap {
     padding: 2rem 1.5rem;
@@ -161,7 +187,7 @@
   <section class="mv-stage" aria-label="Media preview">
     {{ if eq .Kind "video" }}
       <div id="mv-video-shell" class="mv-video-wrap" style="position:relative;flex-direction:column;">
-        <video id="mv-video" controls playsinline preload="auto" src="{{ if not .TranscodeURL }}{{ .StreamURL }}{{ end }}" data-raw="{{ .StreamURL }}" data-probe="{{ .ProbeURL }}" data-transcode="{{ .TranscodeURL }}" data-transcode-alt="{{ .TranscodeAltURL }}" style="width:100%;max-height:74vh;background:#111417;display:block;"></video>
+        <video id="mv-video" controls playsinline preload="auto" src="{{ if not .TranscodeURL }}{{ .StreamURL }}{{ end }}" data-raw="{{ .StreamURL }}" data-probe="{{ .ProbeURL }}" data-transcode="{{ .TranscodeURL }}" data-transcode-alt="{{ .TranscodeAltURL }}"></video>
         <div id="mv-buf-badge" style="display:none;position:absolute;top:12px;right:12px;padding:4px 10px;border-radius:999px;background:rgba(17,20,23,0.82);color:#E4E9F2;font-size:12px;font-weight:600;pointer-events:none;">Buffering...</div>
         <div id="mv-custom-ctrl" style="display:none;width:100%;padding:0.55rem 0.85rem;background:#171B20;border-top:1px solid rgba(255,255,255,0.08);color:#E4E9F2;align-items:center;gap:0.65rem;box-sizing:border-box;">
           <button type="button" id="mv-play-btn" aria-label="Play or pause" style="background:none;border:0;color:#E4E9F2;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:6px;padding:0;flex-shrink:0;">
@@ -283,6 +309,9 @@
           }
 
           v.addEventListener('loadedmetadata', function() {
+            if (v.videoWidth > 0 && v.videoHeight > 0) {
+              v.style.aspectRatio = v.videoWidth + ' / ' + v.videoHeight;
+            }
             if (seekMode) return;
             if (v.videoWidth === 0 || !isFinite(v.duration) || v.duration <= 0) {
               useNextFallback();
