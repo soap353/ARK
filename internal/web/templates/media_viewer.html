@@ -176,6 +176,9 @@
           if (transcode && v.canPlayType && v.canPlayType('video/x-matroska') === '') {
             useTranscode();
           }
+          v.addEventListener('loadedmetadata', function() {
+            if (v.videoWidth === 0) useTranscode();
+          }, { once: true });
           v.addEventListener('error', function() {
             if (!useTranscode()) {
               v.style.display = 'none';

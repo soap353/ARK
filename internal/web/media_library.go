@@ -7,18 +7,23 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -459,6 +464,85 @@ func (s *Server) handleAPILibraryUpload(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+type ffmpegInfo struct {
+	ffmpegPath  string
+	ffprobePath string
+	major       int
+}
+
+var (
+	ffmpegOnce   sync.Once
+	cachedFFmpeg ffmpegInfo
+)
+
+func parseFFmpegMajorVersion(out string) int {
+	// Matches lines like "ffmpeg version 8.1.2-..." or "ffmpeg version n6.1.1-...".
+	fields := strings.Fields(out)
+	if len(fields) < 3 {
+		return 0
+	}
+	ver := strings.TrimPrefix(strings.ToLower(fields[2]), "n")
+	dot := strings.IndexByte(ver, '.')
+	if dot <= 0 {
+		return 0
+	}
+	n, err := strconv.Atoi(ver[:dot])
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+func resolveBestFFmpeg() ffmpegInfo {
+	ffmpegOnce.Do(func() {
+		binName := "ffmpeg"
+		probeName := "ffprobe"
+		if runtime.GOOS == "windows" {
+			binName = "ffmpeg.exe"
+			probeName = "ffprobe.exe"
+		}
+		var best ffmpegInfo
+		seen := map[string]bool{}
+		for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+			if dir == "" {
+				continue
+			}
+			cand := filepath.Join(dir, binName)
+			low := strings.ToLower(filepath.Clean(cand))
+			if seen[low] {
+				continue
+			}
+			seen[low] = true
+			st, err := os.Stat(cand)
+			if err != nil || st.IsDir() {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			out, verr := exec.CommandContext(ctx, cand, "-version").Output()
+			cancel()
+			if verr != nil {
+				continue
+			}
+			major := parseFFmpegMajorVersion(string(out))
+			if best.ffmpegPath == "" || major > best.major {
+				probe := filepath.Join(dir, probeName)
+				if pst, perr := os.Stat(probe); perr != nil || pst.IsDir() {
+					probe, _ = exec.LookPath("ffprobe")
+				}
+				best = ffmpegInfo{ffmpegPath: cand, ffprobePath: probe, major: major}
+			}
+		}
+		if best.ffmpegPath == "" {
+			if p, err := exec.LookPath("ffmpeg"); err == nil {
+				probe, _ := exec.LookPath("ffprobe")
+				best = ffmpegInfo{ffmpegPath: p, ffprobePath: probe}
+			}
+		}
+		cachedFFmpeg = best
+	})
+	return cachedFFmpeg
+}
+
 // handleMediaStream live-remuxes or transcodes .mkv (and other videos) to fragmented MP4 via ffmpeg
 // so browsers that cannot play Matroska natively can stream inline without rewriting the file on disk.
 // shortcut: live pipe:1 fMP4 does not support HTTP Range timeline scrubbing; download for full seeking.
@@ -472,26 +556,34 @@ func (s *Server) handleMediaStream(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	ffmpegPath, err := exec.LookPath("ffmpeg")
-	if err != nil {
+	ff := resolveBestFFmpeg()
+	if ff.ffmpegPath == "" {
 		http.Error(w, "ffmpeg not available", http.StatusNotImplemented)
 		return
 	}
 
-	// Copy H.264 video streams without re-encoding when ffprobe is available.
+	// Copy only browser-safe 8-bit H.264 streams; transcode HEVC/10-bit/VP9/AV1/etc. to H.264 yuv420p.
 	videoArgs := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"}
-	if ffprobePath, perr := exec.LookPath("ffprobe"); perr == nil {
+	if ff.ffprobePath != "" {
 		pCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		out, oerr := exec.CommandContext(pCtx, ffprobePath,
+		out, oerr := exec.CommandContext(pCtx, ff.ffprobePath,
 			"-v", "error",
 			"-select_streams", "v:0",
-			"-show_entries", "stream=codec_name",
+			"-show_entries", "stream=codec_name,pix_fmt",
 			"-of", "csv=p=0",
 			fullPath,
 		).Output()
 		cancel()
-		if oerr == nil && strings.TrimSpace(strings.ToLower(string(out))) == "h264" {
-			videoArgs = []string{"-c:v", "copy"}
+		if oerr == nil {
+			parts := strings.Split(strings.TrimSpace(strings.ToLower(string(out))), ",")
+			codec := parts[0]
+			pixFmt := ""
+			if len(parts) > 1 {
+				pixFmt = parts[1]
+			}
+			if codec == "h264" && (pixFmt == "yuv420p" || pixFmt == "") {
+				videoArgs = []string{"-c:v", "copy"}
+			}
 		}
 	}
 
@@ -501,13 +593,19 @@ func (s *Server) handleMediaStream(w http.ResponseWriter, r *http.Request) {
 		"-map", "0:v:0", "-map", "0:a:0?",
 	}
 	args = append(args, videoArgs...)
+	args = append(args, "-c:a", "aac")
+	if ff.major < 4 {
+		args = append(args, "-strict", "-2")
+	}
 	args = append(args,
-		"-c:a", "aac", "-strict", "-2", "-b:a", "128k",
+		"-ac", "2", "-b:a", "128k",
 		"-movflags", "frag_keyframe+empty_moov",
 		"-f", "mp4", "pipe:1",
 	)
 
-	cmd := exec.CommandContext(r.Context(), ffmpegPath, args...)
+	cmd := exec.CommandContext(r.Context(), ff.ffmpegPath, args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		http.Error(w, "Stream setup failed", http.StatusInternalServerError)
@@ -521,7 +619,9 @@ func (s *Server) handleMediaStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.Copy(w, stdout)
-	_ = cmd.Wait()
+	if err := cmd.Wait(); err != nil && r.Context().Err() == nil {
+		log.Printf("[Ark] ffmpeg stream failed for %s: %v (%s)", fullPath, err, strings.TrimSpace(stderr.String()))
+	}
 }
 
 // handleMediaViewer renders a built-in viewer page at /view/media/<rel> for common file types,
@@ -541,10 +641,8 @@ func (s *Server) handleMediaViewer(w http.ResponseWriter, r *http.Request) {
 	kind, category := classifyMediaKind(name)
 	ext := strings.ToLower(filepath.Ext(name))
 	transcodeURL := ""
-	if ext == ".mkv" {
-		if _, err := exec.LookPath("ffmpeg"); err == nil {
-			transcodeURL = buildMediaTranscodeURL(cleaned)
-		}
+	if ext == ".mkv" && resolveBestFFmpeg().ffmpegPath != "" {
+		transcodeURL = buildMediaTranscodeURL(cleaned)
 	}
 
 	parentURL := "/library"

@@ -289,4 +289,11 @@ func TestMKVAndAnyFileTypeSupport(t *testing.T) {
 	if strings.Contains(bodyUnsup, "No built-in preview") {
 		t.Errorf("unexpected old fallback copy still present")
 	}
+
+	if got := parseFFmpegMajorVersion("ffmpeg version 8.1.2-full_build-www.gyan.dev"); got != 8 {
+		t.Errorf("expected major 8, got %d", got)
+	}
+	if got := parseFFmpegMajorVersion("ffmpeg version N-55702-g920046a"); got != 0 {
+		t.Errorf("expected major 0 for legacy N- build, got %d", got)
+	}
 }
