@@ -47,9 +47,10 @@ type MediaViewerData struct {
 	ParentDir   string
 	ParentURL   string
 	ParentLabel  string
-	StreamURL    string
-	TranscodeURL string
-	Kind         string // "video", "audio", "image", "pdf", "text", "iframe", "other"
+	StreamURL       string
+	TranscodeURL    string
+	TranscodeAltURL string
+	Kind            string // "video", "audio", "image", "pdf", "text", "iframe", "other"
 	Category     string
 	Ext          string
 	Size         string
@@ -547,22 +548,23 @@ func resolveBestFFmpeg() ffmpegInfo {
 	return cachedFFmpeg
 }
 
-// handleMediaStream live-remuxes or transcodes .mkv (and other videos) to fragmented MP4 via ffmpeg
-// so browsers that cannot play Matroska natively can stream inline without rewriting the file on disk.
+// streamFFmpegToHTTP live-remuxes or transcodes a local file or verified peer HTTP URL
+// to fragmented MP4 so browsers that cannot decode MKV/HEVC/10-bit/AC-3 play inline.
 // shortcut: live pipe:1 fMP4 does not support HTTP Range timeline scrubbing; download for full seeking.
-func (s *Server) handleMediaStream(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+func streamFFmpegToHTTP(w http.ResponseWriter, r *http.Request, inputTarget string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	_, fullPath, _, ok := resolveMediaFile(s.dataDir, strings.TrimPrefix(r.URL.Path, "/api/media/stream/"))
-	if !ok {
-		http.NotFound(w, r)
 		return
 	}
 	ff := resolveBestFFmpeg()
 	if ff.ffmpegPath == "" {
 		http.Error(w, "ffmpeg not available", http.StatusNotImplemented)
+		return
+	}
+	if r.Method == http.MethodHead {
+		w.Header().Set("Content-Type", "video/mp4")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
 		return
 	}
 	select {
@@ -576,13 +578,14 @@ func (s *Server) handleMediaStream(w http.ResponseWriter, r *http.Request) {
 	// Copy only browser-safe 8-bit H.264 streams; transcode HEVC/10-bit/VP9/AV1/etc. to H.264 yuv420p.
 	videoArgs := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"}
 	if ff.ffprobePath != "" {
-		pCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		pCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		out, oerr := exec.CommandContext(pCtx, ff.ffprobePath,
 			"-v", "error",
+			"-probesize", "10M", "-analyzeduration", "10M",
 			"-select_streams", "v:0",
 			"-show_entries", "stream=codec_name,pix_fmt",
 			"-of", "csv=p=0",
-			fullPath,
+			inputTarget,
 		).Output()
 		cancel()
 		if oerr == nil {
@@ -598,9 +601,15 @@ func (s *Server) handleMediaStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	movFlags := "frag_keyframe+empty_moov"
+	if ff.major >= 4 {
+		movFlags = "frag_keyframe+empty_moov+default_base_moof"
+	}
 	args := []string{
 		"-loglevel", "error",
-		"-i", fullPath,
+		"-probesize", "10M", "-analyzeduration", "10M",
+		"-fflags", "+genpts",
+		"-i", inputTarget,
 		"-map", "0:v:0", "-map", "0:a:0?",
 	}
 	args = append(args, videoArgs...)
@@ -610,7 +619,7 @@ func (s *Server) handleMediaStream(w http.ResponseWriter, r *http.Request) {
 	}
 	args = append(args,
 		"-ac", "2", "-b:a", "128k",
-		"-movflags", "frag_keyframe+empty_moov",
+		"-movflags", movFlags,
 		"-f", "mp4", "pipe:1",
 	)
 
@@ -627,12 +636,68 @@ func (s *Server) handleMediaStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Read first chunk before writing headers so a fast ffmpeg error returns 502 instead of empty 200.
+	firstBuf := make([]byte, 32*1024)
+	n, firstErr := stdout.Read(firstBuf)
+	if n == 0 {
+		waitErr := cmd.Wait()
+		if r.Context().Err() == nil {
+			log.Printf("[Ark] ffmpeg stream produced no output for %s: readErr=%v waitErr=%v (%s)", inputTarget, firstErr, waitErr, strings.TrimSpace(stderr.String()))
+			http.Error(w, "Failed to transcode video stream", http.StatusBadGateway)
+		}
+		return
+	}
+
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = io.Copy(w, stdout)
-	if err := cmd.Wait(); err != nil && r.Context().Err() == nil {
-		log.Printf("[Ark] ffmpeg stream failed for %s: %v (%s)", fullPath, err, strings.TrimSpace(stderr.String()))
+	_, _ = w.Write(firstBuf[:n])
+	if firstErr == nil {
+		_, _ = io.Copy(w, stdout)
 	}
+	if err := cmd.Wait(); err != nil && r.Context().Err() == nil {
+		log.Printf("[Ark] ffmpeg stream ended with error for %s: %v (%s)", inputTarget, err, strings.TrimSpace(stderr.String()))
+	}
+}
+
+func (s *Server) handleMediaStream(w http.ResponseWriter, r *http.Request) {
+	_, fullPath, _, ok := resolveMediaFile(s.dataDir, strings.TrimPrefix(r.URL.Path, "/api/media/stream/"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	streamFFmpegToHTTP(w, r, fullPath)
+}
+
+// handlePeerMediaStream runs ffmpeg locally against a discovered peer's raw /media/ URL,
+// so peer MKVs play even when the peer lacks ffmpeg or runs an older Ark build.
+func (s *Server) handlePeerMediaStream(w http.ResponseWriter, r *http.Request) {
+	trimmed := strings.TrimPrefix(r.URL.Path, "/api/media/peer-stream/")
+	peerID, rest, hasSlash := strings.Cut(trimmed, "/")
+	if peerID == "" || !hasSlash || rest == "" {
+		http.NotFound(w, r)
+		return
+	}
+	if decoded, err := url.PathUnescape(peerID); err == nil && decoded != "" {
+		peerID = decoded
+	}
+	rec, ok := s.resolvePeerRecordByID(peerID)
+	if !ok {
+		http.Error(w, "Peer Ark instance is not currently reachable.", http.StatusBadGateway)
+		return
+	}
+	cleanRel := strings.TrimPrefix(path.Clean("/"+strings.ReplaceAll(rest, "\\", "/")), "/")
+	if cleanRel == "" || strings.HasPrefix(cleanRel, ".") {
+		http.NotFound(w, r)
+		return
+	}
+	for _, seg := range strings.Split(cleanRel, "/") {
+		if seg == "" || seg == "." || seg == ".." || strings.HasPrefix(seg, ".") {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	peerRawURL := strings.TrimRight(rec.BaseURL, "/") + "/media/" + encodeMediaRel(cleanRel)
+	streamFFmpegToHTTP(w, r, peerRawURL)
 }
 
 // handleMediaViewer renders a built-in viewer page at /view/media/<rel> for common file types,

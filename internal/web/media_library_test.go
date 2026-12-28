@@ -311,6 +311,9 @@ func TestPeerViewStaysInsideLocalHostShell(t *testing.T) {
 		case "/media/library/notes.txt":
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, _ = w.Write([]byte("Hello from peer Ark"))
+		case "/media/library/clip.mkv":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = w.Write([]byte("raw-mkv-bytes"))
 		case "/read/zim/wiki/":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_, _ = w.Write([]byte(`<html><head><script>var SERVER_THEME = "dark";</script></head><body><a href="/library">Library</a><a href="/view/media/library/notes.txt">Notes</a></body></html>`))
@@ -344,13 +347,25 @@ func TestPeerViewStaysInsideLocalHostShell(t *testing.T) {
 		}
 	}
 
-	// 2. Peer .mkv wires transcode URL through local peer proxy.
+	// 2. Peer .mkv prefers local host ffmpeg peer-stream (with peer transcode fallback) and overrides octet-stream MIME.
 	reqMKV := httptest.NewRequest(http.MethodGet, "/peer-view/"+peerID+"/media/library/clip.mkv", nil)
 	reqMKV.RemoteAddr = "127.0.0.1:5000"
 	wMKV := httptest.NewRecorder()
 	mux.ServeHTTP(wMKV, reqMKV)
-	if wMKV.Code != http.StatusOK || !strings.Contains(wMKV.Body.String(), `data-transcode="/peer/`+peerID+`/api/media/stream/library/clip.mkv"`) {
-		t.Fatalf("expected peer MKV transcode URL in local shell, got %d", wMKV.Code)
+	mkvBody := wMKV.Body.String()
+	wantPrimary := `data-transcode="/api/media/peer-stream/` + peerID + `/library/clip.mkv"`
+	wantAlt := `data-transcode-alt="/peer/` + peerID + `/api/media/stream/library/clip.mkv"`
+	if resolveBestFFmpeg().ffmpegPath != "" {
+		if wMKV.Code != http.StatusOK || !strings.Contains(mkvBody, wantPrimary) || !strings.Contains(mkvBody, wantAlt) {
+			t.Fatalf("expected local peer-stream + alt transcode URLs, got %d", wMKV.Code)
+		}
+	} else if wMKV.Code != http.StatusOK || !strings.Contains(mkvBody, `data-transcode="/peer/`+peerID+`/api/media/stream/library/clip.mkv"`) {
+		t.Fatalf("expected fallback peer transcode URL when local ffmpeg absent, got %d", wMKV.Code)
+	}
+	wRawMKV := httptest.NewRecorder()
+	mux.ServeHTTP(wRawMKV, httptest.NewRequest(http.MethodGet, "/peer/"+peerID+"/media/library/clip.mkv", nil))
+	if wRawMKV.Code != http.StatusOK || !strings.Contains(wRawMKV.Header().Get("Content-Type"), "video/x-matroska") {
+		t.Errorf("expected peer proxy to override octet-stream to video/x-matroska for .mkv, got %d %q", wRawMKV.Code, wRawMKV.Header().Get("Content-Type"))
 	}
 
 	// 3. Direct /peer/<id>/view/media/... redirects into local /peer-view/<id>/media/...

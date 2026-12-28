@@ -158,7 +158,7 @@
   <section class="mv-stage" aria-label="Media preview">
     {{ if eq .Kind "video" }}
       <div class="mv-video-wrap">
-        <video id="mv-video" controls playsinline preload="metadata" src="{{ .StreamURL }}" data-transcode="{{ .TranscodeURL }}"></video>
+        <video id="mv-video" controls playsinline preload="metadata" src="{{ .StreamURL }}" data-transcode="{{ .TranscodeURL }}" data-transcode-alt="{{ .TranscodeAltURL }}"></video>
       </div>
       <div id="mv-video-warn" class="mv-video-warn" role="alert">File type not supported</div>
       <script>
@@ -166,23 +166,23 @@
           var v = document.getElementById('mv-video');
           var w = document.getElementById('mv-video-warn');
           if (!v || !w) return;
-          var transcode = v.getAttribute('data-transcode') || '';
-          var triedTranscode = false;
-          function useTranscode() {
-            if (!transcode || triedTranscode) return false;
-            triedTranscode = true;
-            v.src = transcode;
+          var fallbacks = [v.getAttribute('data-transcode'), v.getAttribute('data-transcode-alt')].filter(Boolean);
+          var nextIdx = 0;
+          function useNextFallback() {
+            if (nextIdx >= fallbacks.length) return false;
+            var url = fallbacks[nextIdx++];
+            v.src = url;
             v.load();
             return true;
           }
-          if (transcode && v.canPlayType && v.canPlayType('video/x-matroska') === '') {
-            useTranscode();
+          if (fallbacks.length > 0 && v.canPlayType && v.canPlayType('video/x-matroska') === '') {
+            useNextFallback();
           }
           v.addEventListener('loadedmetadata', function() {
-            if (v.videoWidth === 0) useTranscode();
+            if (v.videoWidth === 0) useNextFallback();
           }, { once: true });
           v.addEventListener('error', function() {
-            if (!useTranscode()) {
+            if (!useNextFallback()) {
               v.style.display = 'none';
               w.style.display = 'block';
             }

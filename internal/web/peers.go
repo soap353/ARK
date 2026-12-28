@@ -1094,8 +1094,15 @@ func (s *Server) handlePeerView(w http.ResponseWriter, r *http.Request) {
 		ext := strings.ToLower(filepath.Ext(name))
 		streamURL := peerPrefix + "/media/" + encodeMediaRel(mediaRel)
 		transcodeURL := ""
+		transcodeAltURL := ""
 		if ext == ".mkv" {
-			transcodeURL = peerPrefix + "/api/media/stream/" + encodeMediaRel(mediaRel)
+			peerTranscode := peerPrefix + "/api/media/stream/" + encodeMediaRel(mediaRel)
+			if resolveBestFFmpeg().ffmpegPath != "" {
+				transcodeURL = "/api/media/peer-stream/" + url.PathEscape(peerID) + "/" + encodeMediaRel(mediaRel)
+				transcodeAltURL = peerTranscode
+			} else {
+				transcodeURL = peerTranscode
+			}
 		}
 		var textContent string
 		truncated := false
@@ -1125,9 +1132,10 @@ func (s *Server) handlePeerView(w http.ResponseWriter, r *http.Request) {
 			RelPath:      cleanRest,
 			ParentURL:    "/library",
 			ParentLabel:  "Library",
-			StreamURL:    streamURL,
-			TranscodeURL: transcodeURL,
-			Kind:         kind,
+			StreamURL:       streamURL,
+			TranscodeURL:    transcodeURL,
+			TranscodeAltURL: transcodeAltURL,
+			Kind:            kind,
 			Category:     category,
 			Ext:          strings.TrimPrefix(ext, "."),
 			TextContent:  textContent,
@@ -1256,6 +1264,10 @@ func (s *Server) handlePeerProxy(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		ct := strings.ToLower(resp.Header.Get("Content-Type"))
+		if strings.HasSuffix(strings.ToLower(cleanTargetPath), ".mkv") && (ct == "" || strings.Contains(ct, "octet-stream")) {
+			resp.Header.Set("Content-Type", "video/x-matroska")
+			ct = "video/x-matroska"
+		}
 		if strings.Contains(ct, "text/html") && resp.Body != nil {
 			// Cap buffered HTML to 4 MB to avoid unbounded RAM growth from large peer pages.
 			const maxPeerHTML = 4 << 20
