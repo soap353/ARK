@@ -91,7 +91,15 @@
         data-folder="{{ if .IsFolder }}1{{ else }}0{{ end }}"
         data-open="{{ .OpenURL }}">
         <a href="{{ .OpenURL }}" {{ if not .IsFolder }}{{ if eq .Category "ZIM" }}target="_blank" rel="noopener noreferrer"{{ end }}{{ end }} style="display: flex; gap: 0.75rem; align-items: flex-start; text-decoration: none; color: inherit;">
+          {{ if eq .PreviewKind "image" }}
+          <img src="{{ .PreviewURL }}" alt="" class="library-tile-icon library-tile-preview" loading="lazy" data-fallback="{{ .IconURL }}" onerror="this.onerror=null;this.classList.remove('library-tile-preview');this.src=this.getAttribute('data-fallback');">
+          {{ else if eq .PreviewKind "video" }}
+          <video class="library-tile-icon library-tile-preview" muted playsinline preload="metadata" src="{{ .PreviewURL }}" data-fallback="{{ .IconURL }}" aria-hidden="true"></video>
+          {{ else if eq .PreviewKind "text" }}
+          <span class="library-tile-text-preview" data-preview-url="{{ .PreviewURL }}" data-fallback="{{ .IconURL }}" aria-hidden="true"></span>
+          {{ else }}
           <img src="{{ .IconURL }}" alt="" class="library-tile-icon" loading="lazy">
+          {{ end }}
           <div style="min-width: 0; flex: 1;">
             <div style="font-weight: 700; font-size: 15px; line-height: 1.3; overflow-wrap: break-word;">{{ .Title }}</div>
             {{ if .Description }}
@@ -332,6 +340,21 @@
             var rawOpen = it.open_url || '';
             var openHref = /^https?:\/\//i.test(rawOpen) ? rawOpen : (peerPrefix + rawOpen);
             var iconHref = it.icon_url ? (peerPrefix + it.icon_url) : '/static/ark-logo.png';
+            var relLower = (it.rel_path || '').toLowerCase();
+            var mediaThumb = '';
+            if (relLower.indexOf('media/') === 0) {
+              var rawMediaHref = peerPrefix + '/' + (it.rel_path || '').split('/').map(encodeURIComponent).join('/');
+              if (/\.(png|jpe?g|webp|gif|svg|bmp|avif|ico)$/.test(relLower)) {
+                mediaThumb = '<img src="' + escapeHTML(rawMediaHref) + '" alt="" class="library-tile-icon library-tile-preview" loading="lazy" data-fallback="' + escapeHTML(iconHref) + '" onerror="this.onerror=null;this.classList.remove(\'library-tile-preview\');this.src=this.getAttribute(\'data-fallback\');">';
+              } else if (/\.(mp4|webm|mov|m4v|ogv|mkv)$/.test(relLower)) {
+                mediaThumb = '<video class="library-tile-icon library-tile-preview" muted playsinline preload="metadata" src="' + escapeHTML(rawMediaHref) + '" data-fallback="' + escapeHTML(iconHref) + '" aria-hidden="true"></video>';
+              } else if (/\.(txt|md|markdown|csv|tsv|json|xml|ya?ml|log|ini|conf|cfg|sh|bat|ps1|py|js|ts|go|css|html?|sql|c|h|cpp|rs|toml)$/.test(relLower)) {
+                mediaThumb = '<span class="library-tile-text-preview" data-preview-url="' + escapeHTML(rawMediaHref) + '" data-fallback="' + escapeHTML(iconHref) + '" aria-hidden="true"></span>';
+              }
+            }
+            if (!mediaThumb) {
+              mediaThumb = '<img src="' + escapeHTML(iconHref) + '" alt="" class="library-tile-icon" loading="lazy">';
+            }
             html += '<div class="library-tile peer-library-tile"' +
               ' style="flex-direction: column; align-items: stretch; gap: 0.65rem;"' +
               ' data-peer-base="' + escapeHTML(base) + '"' +
@@ -343,7 +366,7 @@
               ' data-size-bytes="' + (it.size_bytes || 0) + '"' +
               ' data-open="' + escapeHTML(openHref) + '">' +
               '<a href="' + escapeHTML(openHref) + '" target="_blank" rel="noopener noreferrer" style="display: flex; gap: 0.75rem; align-items: flex-start; text-decoration: none; color: inherit;">' +
-                '<img src="' + escapeHTML(iconHref) + '" alt="" class="library-tile-icon" loading="lazy">' +
+                mediaThumb +
                 '<div style="min-width: 0; flex: 1;">' +
                   '<div style="font-weight: 700; font-size: 15px; line-height: 1.3; overflow-wrap: break-word;">' + escapeHTML(it.title) + '</div>' +
                   (it.description ? '<div class="secondary-text" style="font-size: 12.5px; line-height: 1.35; margin-top: 0.25rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">' + escapeHTML(it.description) + '</div>' : '') +
@@ -361,6 +384,7 @@
         }
         wrap.innerHTML = html;
         wrap.style.display = 'block';
+        initTilePreviews(wrap);
         wrap.querySelectorAll('.peer-library-tile').forEach(function(tile) {
           tile.addEventListener('contextmenu', function(ev) {
             ev.preventDefault();
@@ -388,6 +412,60 @@
       })
       .catch(function() {});
   }
+
+  // Live mini previews: video frame (30s if > 2m, else 0s) and text snippet (first 512 bytes)
+  function initTilePreviews(root) {
+    var scope = root || document;
+    scope.querySelectorAll('video.library-tile-preview').forEach(function(vid) {
+      if (vid.dataset.arkBound) return;
+      vid.dataset.arkBound = '1';
+      function swapToFallback() {
+        var fb = vid.getAttribute('data-fallback');
+        if (!fb || !vid.parentNode) return;
+        var img = document.createElement('img');
+        img.src = fb;
+        img.alt = '';
+        img.className = 'library-tile-icon';
+        img.loading = 'lazy';
+        vid.parentNode.replaceChild(img, vid);
+      }
+      vid.addEventListener('loadedmetadata', function() {
+        try {
+          vid.currentTime = (isFinite(vid.duration) && vid.duration > 120) ? 30 : 0;
+        } catch (e) {}
+      }, { once: true });
+      vid.addEventListener('error', swapToFallback, { once: true });
+    });
+
+    scope.querySelectorAll('.library-tile-text-preview[data-preview-url]').forEach(function(box) {
+      if (box.dataset.arkBound) return;
+      box.dataset.arkBound = '1';
+      var url = box.getAttribute('data-preview-url');
+      var fb = box.getAttribute('data-fallback');
+      function swapToFallback() {
+        if (!fb || !box.parentNode) return;
+        var img = document.createElement('img');
+        img.src = fb;
+        img.alt = '';
+        img.className = 'library-tile-icon';
+        img.loading = 'lazy';
+        box.parentNode.replaceChild(img, box);
+      }
+      fetch(url, { headers: { Range: 'bytes=0-511' } })
+        .then(function(r) {
+          if (!r.ok && r.status !== 206) throw new Error('status');
+          return r.text();
+        })
+        .then(function(txt) {
+          var clean = (txt || '').replace(/\r\n/g, '\n').trim();
+          if (!clean) { swapToFallback(); return; }
+          box.textContent = clean.slice(0, 220);
+        })
+        .catch(swapToFallback);
+    });
+  }
+
+  initTilePreviews(document);
 
   document.addEventListener('DOMContentLoaded', loadPeerLibraries);
 

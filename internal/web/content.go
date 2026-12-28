@@ -675,6 +675,14 @@ func (s *Server) scanDiskLibraryItems(queryFilter, catFilter string) []LibraryIt
 				openURL = "/read/zim/" + url.PathEscape(stem) + "/"
 			}
 
+			previewKind, previewURL := "", ""
+			if strings.HasPrefix(subDir, "media/") {
+				if k, _ := classifyMediaKind(name); k == "image" || k == "video" || k == "text" {
+					previewKind = k
+					previewURL = buildMediaRawURL(strings.TrimPrefix(relPath, "media/"))
+				}
+			}
+
 			items = append(items, LibraryItemView{
 				Title:       title,
 				Description: desc,
@@ -686,6 +694,8 @@ func (s *Server) scanDiskLibraryItems(queryFilter, catFilter string) []LibraryIt
 				Date:        info.ModTime().Format("2006-01-02"),
 				OpenURL:     openURL,
 				IconURL:     "/api/library/icon?file=" + url.QueryEscape(name) + "&cat=" + url.QueryEscape(category),
+				PreviewKind: previewKind,
+				PreviewURL:  previewURL,
 			})
 		}
 	}
@@ -826,34 +836,27 @@ func (s *Server) handleAPILibraryIcon(w http.ResponseWriter, r *http.Request) {
 
 func originBrandSVG(lowName, category string) string {
 	switch {
-	case strings.Contains(lowName, "wikimed") || strings.Contains(lowName, "medicine") || strings.Contains(lowName, "nhs") || strings.Contains(lowName, "cdc") || strings.Contains(lowName, "medline") || strings.Contains(lowName, "pathology"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#FCEAEA" stroke="#B91C1C" stroke-width="1.5"/><path d="M20 12h8v8h8v8h-8v8h-8v-8h-8v-8h8z" fill="#B91C1C"/></svg>`
-	case strings.Contains(lowName, "wikipedia") || strings.Contains(lowName, "wiktionary") || strings.Contains(lowName, "wikibooks") || strings.Contains(lowName, "wikiversity") || strings.Contains(lowName, "wikivoyage"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#F5F2EB" stroke="#1C1F1D" stroke-width="1.5"/><text x="24" y="32" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="25" fill="#1C1F1D">W</text></svg>`
-	case strings.Contains(lowName, "ifixit"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#E8F1FA" stroke="#0369A1" stroke-width="1.5"/><path d="M30 13a7 7 0 0 0-8.5 8.5L13 30l4.5 4.5 8.5-8.5A7 7 0 0 0 34.5 17l-4 4-3.5-3.5 3-4.5z" fill="#0369A1"/></svg>`
-	case strings.Contains(lowName, "gutenberg"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#FBECE3" stroke="#C25E28" stroke-width="1.5"/><text x="24" y="30" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="18" fill="#C25E28">PG</text></svg>`
-	case strings.Contains(lowName, "stackexchange") || strings.Contains(lowName, "stackoverflow"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#EAF2FB" stroke="#1E40AF" stroke-width="1.5"/><rect x="14" y="13" width="20" height="4" rx="1" fill="#1E40AF"/><rect x="14" y="20" width="20" height="4" rx="1" fill="#2563EB"/><rect x="14" y="27" width="20" height="4" rx="1" fill="#3B82F6"/><path d="M18 33h12l-6 6z" fill="#3B82F6"/></svg>`
-	case strings.Contains(lowName, "ted_") || strings.Contains(lowName, "ted-"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#E62B1E"/><text x="24" y="30" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="16" fill="#FFFFFF">TED</text></svg>`
-	case strings.Contains(lowName, "devdocs") || strings.Contains(lowName, "freecodecamp") || strings.Contains(lowName, "python"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#1B2E26"/><text x="24" y="30" text-anchor="middle" font-family="monospace" font-weight="700" font-size="17" fill="#F5F2EB">&lt;/&gt;</text></svg>`
 	case strings.EqualFold(category, "Folder"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#F5F2EB" stroke="#C25E28" stroke-width="1.5"/><path d="M11 17a2 2 0 0 1 2-2h7l3 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H13a2 2 0 0 1-2-2V17z" fill="#E8D8C6" stroke="#C25E28" stroke-width="1.8" stroke-linejoin="round"/></svg>`
+		// Classic Windows manila folder (transparent, borderless)
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M5 13a2 2 0 0 1 2-2h11l4 5h19a2 2 0 0 1 2 2v19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" fill="#D9A12B"/><path d="M5 19h38v18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" fill="#F5CB54"/><path d="M5 19h38v2H5z" fill="#FCE085"/></svg>`
 	case strings.EqualFold(category, "Image"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#EAF2F8" stroke="#0369A1" stroke-width="1.5"/><rect x="12" y="13" width="24" height="22" rx="2" fill="none" stroke="#0369A1" stroke-width="2"/><circle cx="19" cy="20" r="2.2" fill="#0369A1"/><path d="M13 31l7-7 5 5 4-4 6 6" fill="none" stroke="#0369A1" stroke-width="2" stroke-linejoin="round"/></svg>`
-	case strings.EqualFold(category, "File"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#F5F2EB" stroke="#525B54" stroke-width="1.5"/><path d="M16 11h11l7 7v19H16z" fill="none" stroke="#1C1F1D" stroke-width="2"/><polyline points="27 11 27 18 34 18" fill="none" stroke="#1C1F1D" stroke-width="2"/></svg>`
+		// Classic Windows picture sheet (transparent, borderless)
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M10 6h20l10 10v26H10z" fill="#F8FAFC"/><path d="M30 6l10 10H30z" fill="#CBD5E1"/><rect x="13" y="18" width="24" height="20" fill="#7CC4F5"/><circle cx="20" cy="24" r="2.8" fill="#F7CE46"/><path d="M13 38l8-9 5.5 6 4-4.5 6.5 7.5z" fill="#4E9A47"/><path d="M13 38l8-9 3.2 3.5-5.7 5.5z" fill="#6BB863"/></svg>`
 	case strings.EqualFold(category, "Video"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#ECE7DC" stroke="#525B54" stroke-width="1.5"/><polygon points="19,15 34,24 19,33" fill="#C25E28"/></svg>`
+		// Classic Windows filmstrip/media reel (transparent, borderless)
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="6" y="10" width="36" height="28" rx="2" fill="#2E4C6B"/><rect x="9" y="13" width="4" height="4" rx="0.5" fill="#E8EEF5"/><rect x="9" y="22" width="4" height="4" rx="0.5" fill="#E8EEF5"/><rect x="9" y="31" width="4" height="4" rx="0.5" fill="#E8EEF5"/><rect x="35" y="13" width="4" height="4" rx="0.5" fill="#E8EEF5"/><rect x="35" y="22" width="4" height="4" rx="0.5" fill="#E8EEF5"/><rect x="35" y="31" width="4" height="4" rx="0.5" fill="#E8EEF5"/><rect x="15" y="13" width="18" height="22" fill="#446E96"/><polygon points="21,18.5 30,24 21,29.5" fill="#F8FAFC"/></svg>`
 	case strings.EqualFold(category, "Music"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#E8F3EC" stroke="#2E6F40" stroke-width="1.5"/><path d="M20 33V16l14-3v17" fill="none" stroke="#2E6F40" stroke-width="2.5"/><circle cx="16.5" cy="33" r="3.5" fill="#2E6F40"/><circle cx="30.5" cy="30" r="3.5" fill="#2E6F40"/></svg>`
+		// Classic Windows music note (transparent, borderless)
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M19 32V12l19-4v20h-4V13l-11 2.4V32z" fill="#2B72B8"/><ellipse cx="14.5" cy="34" rx="6" ry="4.5" fill="#2B72B8"/><ellipse cx="33.5" cy="30" rx="6" ry="4.5" fill="#1F5A96"/><path d="M19 12l19-4v4l-19 4z" fill="#5CA3E6"/></svg>`
 	case strings.EqualFold(category, "Documents"):
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#FDFBF7" stroke="#525B54" stroke-width="1.5"/><path d="M16 11h11l7 7v19H16z" fill="none" stroke="#1C1F1D" stroke-width="2"/><path d="M20 24h8M20 29h8" stroke="#C25E28" stroke-width="2"/></svg>`
+		// Classic Windows text/document sheet (transparent, borderless)
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M10 6h20l10 10v26H10z" fill="#F8FAFC"/><path d="M30 6l10 10H30z" fill="#CBD5E1"/><rect x="15" y="21" width="19" height="2.4" fill="#4F81BD"/><rect x="15" y="26.5" width="19" height="2.2" fill="#94A3B8"/><rect x="15" y="31.5" width="19" height="2.2" fill="#94A3B8"/><rect x="15" y="36.5" width="13" height="2.2" fill="#94A3B8"/></svg>`
+	case strings.EqualFold(category, "ZIM"):
+		// Classic hardcover encyclopedia/book icon (transparent, borderless)
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M11 9a3 3 0 0 1 3-3h23v34H14a3 3 0 0 1-3-3z" fill="#355C4B"/><path d="M14 34h23v6H14a3 3 0 0 1-3-3 3 3 0 0 1 3-3z" fill="#EFEAE0"/><rect x="11" y="6" width="5" height="34" rx="1" fill="#233F33"/><path d="M27 6h5v16l-2.5-2-2.5 2z" fill="#C25E28"/></svg>`
 	default:
-		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#F5F2EB" stroke="#1B2E26" stroke-width="1.5"/><path d="M13 15.5A3.5 3.5 0 0 1 16.5 12H35v24H16.5A3.5 3.5 0 0 1 13 32.5z" fill="none" stroke="#1B2E26" stroke-width="2"/><path d="M13 31h22" stroke="#C25E28" stroke-width="2"/></svg>`
+		// Classic Windows blank/unknown file sheet (transparent, borderless)
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M10 6h20l10 10v26H10z" fill="#F8FAFC"/><path d="M30 6l10 10H30z" fill="#CBD5E1"/></svg>`
 	}
 }
 

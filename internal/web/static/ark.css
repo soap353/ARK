@@ -923,13 +923,36 @@ code {
 }
 
 .library-tile-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
-  object-fit: cover;
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  object-fit: contain;
   flex-shrink: 0;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
+  border: 0;
+  background: transparent;
+}
+
+.library-tile-preview {
+  object-fit: cover;
+  background: transparent;
+}
+
+.library-tile-text-preview {
+  display: block;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  padding: 5px 5px;
+  border-radius: 4px;
+  background: #FFFDF8;
+  color: #2B302C;
+  font-family: var(--font-mono);
+  font-size: 6px;
+  line-height: 1.35;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 .context-menu {

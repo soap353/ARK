@@ -210,7 +210,7 @@ func (s *Server) scanMediaLibraryDir(subDir, queryFilter, catFilter string) []Li
 			continue
 		}
 
-		_, category := classifyMediaKind(name)
+		kind, category := classifyMediaKind(name)
 		if cat != "" && cat != "all" && !strings.EqualFold(category, catFilter) {
 			continue
 		}
@@ -218,15 +218,22 @@ func (s *Server) scanMediaLibraryDir(subDir, queryFilter, catFilter string) []Li
 			continue
 		}
 		mediaRel := strings.TrimPrefix(relPath, "media/")
+		previewKind, previewURL := "", ""
+		if kind == "image" || kind == "video" || kind == "text" {
+			previewKind = kind
+			previewURL = buildMediaRawURL(mediaRel)
+		}
 		items = append(items, LibraryItemView{
-			Title:    name,
-			FileName: name,
-			RelPath:  relPath,
-			Category: category,
-			Size:     formatHumanBytes(info.Size()),
-			Date:     info.ModTime().Format("2006-01-02"),
-			OpenURL:  buildMediaViewURL(mediaRel),
-			IconURL:  "/api/library/icon?file=" + url.QueryEscape(name) + "&cat=" + url.QueryEscape(category),
+			Title:       name,
+			FileName:    name,
+			RelPath:     relPath,
+			Category:    category,
+			Size:        formatHumanBytes(info.Size()),
+			Date:        info.ModTime().Format("2006-01-02"),
+			OpenURL:     buildMediaViewURL(mediaRel),
+			IconURL:     "/api/library/icon?file=" + url.QueryEscape(name) + "&cat=" + url.QueryEscape(category),
+			PreviewKind: previewKind,
+			PreviewURL:  previewURL,
 		})
 	}
 
@@ -271,17 +278,24 @@ func (s *Server) walkAllAddedMediaFiles() []LibraryItemView {
 		}
 		relSlash := filepath.ToSlash(relUnderRoot)
 		relPath := path.Join(mediaLibraryRootSubdir, relSlash)
-		_, category := classifyMediaKind(name)
+		kind, category := classifyMediaKind(name)
 		mediaRel := strings.TrimPrefix(relPath, "media/")
+		previewKind, previewURL := "", ""
+		if kind == "image" || kind == "video" || kind == "text" {
+			previewKind = kind
+			previewURL = buildMediaRawURL(mediaRel)
+		}
 		out = append(out, LibraryItemView{
-			Title:    name,
-			FileName: name,
-			RelPath:  relPath,
-			Category: category,
-			Size:     formatHumanBytes(info.Size()),
-			Date:     info.ModTime().Format("2006-01-02"),
-			OpenURL:  buildMediaViewURL(mediaRel),
-			IconURL:  "/api/library/icon?file=" + url.QueryEscape(name) + "&cat=" + url.QueryEscape(category),
+			Title:       name,
+			FileName:    name,
+			RelPath:     relPath,
+			Category:    category,
+			Size:        formatHumanBytes(info.Size()),
+			Date:        info.ModTime().Format("2006-01-02"),
+			OpenURL:     buildMediaViewURL(mediaRel),
+			IconURL:     "/api/library/icon?file=" + url.QueryEscape(name) + "&cat=" + url.QueryEscape(category),
+			PreviewKind: previewKind,
+			PreviewURL:  previewURL,
 		})
 		return nil
 	})

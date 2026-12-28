@@ -85,6 +85,8 @@ type LibraryItemView struct {
 	Date        string
 	OpenURL     string
 	IconURL     string
+	PreviewKind string // "image", "video", "text", or ""
+	PreviewURL  string
 	IsFolder    bool
 	ItemCount   int
 }

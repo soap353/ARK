@@ -169,3 +169,61 @@ func TestAddMediaFoldersViewersAndPeerStreaming(t *testing.T) {
 		t.Fatalf("expected admin folder delete redirect 303, got %d", wDel.Code)
 	}
 }
+
+func TestLibraryMiniPreviewsAndBorderlessIcons(t *testing.T) {
+	// All generic category fallbacks (including ZIM names) should be borderless, transparent, and non-branded.
+	cases := []struct {
+		name string
+		cat  string
+	}{
+		{"wikimed_en.zim", "ZIM"},
+		{"wikipedia_en.zim", "ZIM"},
+		{"FieldManuals", "Folder"},
+		{"photo.png", "Image"},
+		{"clip.mp4", "Video"},
+		{"song.mp3", "Music"},
+		{"notes.txt", "Documents"},
+		{"archive.bin", "File"},
+	}
+	for _, tc := range cases {
+		svg := originBrandSVG(strings.ToLower(tc.name), tc.cat)
+		if !strings.HasPrefix(svg, `<svg `) {
+			t.Fatalf("%s/%s: expected svg output, got %q", tc.name, tc.cat, svg)
+		}
+		if strings.Contains(svg, `rx="10"`) || strings.Contains(svg, `stroke=`) {
+			t.Errorf("%s/%s: expected borderless fallback SVG without outer box or stroke, got %s", tc.name, tc.cat, svg)
+		}
+	}
+
+	_, mux, _ := newContentStressServer(t)
+	if w := uploadTestMedia(t, mux, "127.0.0.1:4444", "Samples/diagram.svg", `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>`); w.Code != http.StatusOK {
+		t.Fatalf("upload diagram.svg failed: %d %s", w.Code, w.Body.String())
+	}
+	if w := uploadTestMedia(t, mux, "127.0.0.1:4444", "Samples/demo.mp4", "not-a-real-mp4"); w.Code != http.StatusOK {
+		t.Fatalf("upload demo.mp4 failed: %d %s", w.Code, w.Body.String())
+	}
+	if w := uploadTestMedia(t, mux, "127.0.0.1:4444", "Samples/readme.txt", "Hello offline preview"); w.Code != http.StatusOK {
+		t.Fatalf("upload readme.txt failed: %d %s", w.Code, w.Body.String())
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/library?dir=Samples", nil)
+	req.RemoteAddr = "127.0.0.1:4444"
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 for /library?dir=Samples, got %d", w.Code)
+	}
+	body := w.Body.String()
+	for _, want := range []string{
+		`src="/media/library/Samples/diagram.svg"`,
+		`library-tile-preview`,
+		`<video class="library-tile-icon library-tile-preview"`,
+		`library-tile-text-preview`,
+		`data-preview-url="/media/library/Samples/readme.txt"`,
+		`vid.duration > 120) ? 30 : 0`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("expected /library?dir=Samples to contain %q", want)
+		}
+	}
+}
