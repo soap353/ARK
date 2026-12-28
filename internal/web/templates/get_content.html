@@ -173,7 +173,7 @@
         {{ with index $col.Tiers 0 }}
         <div id="tier-detail-{{ $col.Slug }}" class="gc-tier-detail">
           <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.4rem;">
-            <strong id="tier-title-{{ $col.Slug }}" style="font-size: 13px;">{{ .Name }} &bull; {{ len .BundleTags }} bundles</strong>
+            <strong id="tier-title-{{ $col.Slug }}" style="font-size: 13px; display: inline-flex; flex-wrap: wrap; gap: 0.1rem 0.5rem;"><span>{{ .Name }}</span><span class="secondary-text">{{ len .BundleTags }} bundles</span></strong>
             <span id="tier-size-{{ $col.Slug }}" class="gc-meta">{{ .SizeLabel }}</span>
           </div>
           <ul id="tier-tags-{{ $col.Slug }}" class="gc-bundle-list">
@@ -224,7 +224,7 @@
       </div>
 
       <div class="gc-item-foot">
-        <span class="gc-meta">{{ .ItemCount }} items &middot; {{ .SizeLabel }}</span>
+        <span class="gc-meta" style="display:inline-flex;flex-wrap:wrap;gap:0.1rem 0.5rem;"><span>{{ .ItemCount }} items</span><span>{{ .SizeLabel }}</span></span>
         <form action="/api/jobs" method="POST" style="margin: 0;">
           <input type="hidden" name="type" value="preset">
           <input type="hidden" name="target" value="map-{{ .Slug }}">
@@ -271,7 +271,7 @@
       <h2 style="margin: 0;">Kiwix Library Direct Access</h2>
     </div>
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-      <a href="/read/zim/" class="btn" style="min-height: 36px; padding: 0.25rem 0.8rem; font-size: 14px;">Local ZIM Reader &rarr;</a>
+      <a href="/read/zim/" class="btn" style="min-height: 36px; padding: 0.25rem 0.8rem; font-size: 14px;">Local ZIM Reader <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></a>
       <a href="https://library.kiwix.org/" target="_blank" rel="noopener" class="btn" style="min-height: 36px; padding: 0.25rem 0.8rem; font-size: 14px;">library.kiwix.org &#8599;</a>
     </div>
   </div>
@@ -335,10 +335,10 @@
       <select id="type-select" name="type" style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-size: 16px;">
         <option value="doc">Article / Document / PDF</option>
         <option value="kiwix_zim">Direct ZIM File URL (to Kiwix Library)</option>
-        <option value="zim">Archive Entire Website &rarr; ZIM (Zimit)</option>
-        <option value="video">Video &rarr; 1080p AV1 (High Compression)</option>
-        <option value="video_h264">Video &rarr; MP4 H.264 (Universal Playback)</option>
-        <option value="music">Music / Audio &rarr; AAC/MP3</option>
+        <option value="zim">Archive Entire Website (ZIM)</option>
+        <option value="video">Video (1080p AV1, High Compression)</option>
+        <option value="video_h264">Video (MP4 H.264, Universal Playback)</option>
+        <option value="music">Music / Audio (AAC/MP3)</option>
       </select>
     </div>
 
@@ -365,7 +365,7 @@ function selectCollectionTier(slug, btn) {
 
   var tags = tierTagsRaw.split('|').filter(Boolean);
   var instFlags = tierInstalledRaw.split('|');
-  document.getElementById('tier-title-' + slug).innerHTML = escapeHTML(tierName) + ' &bull; ' + tags.length + ' bundles';
+  document.getElementById('tier-title-' + slug).innerHTML = '<span>' + escapeHTML(tierName) + '</span><span class="secondary-text">' + tags.length + ' bundles</span>';
   document.getElementById('tier-size-' + slug).textContent = tierSize;
   document.getElementById('tier-tags-' + slug).innerHTML = tags.map(function(t, i) {
     var attrs = instFlags[i] === '1' ? ' class="is-installed" title="Installed"' : '';
@@ -417,7 +417,7 @@ function searchKiwixCatalog() {
         var metaParts = [escapeHTML(item.category || 'other')];
         if (item.language) metaParts.push(escapeHTML(item.language));
         if (item.flavour) metaParts.push(escapeHTML(item.flavour));
-        var metaBadge = '<span class="secondary-text" style="font-size:13px;">' + metaParts.join(' &middot; ') + '</span>';
+        var metaBadge = '<span class="secondary-text" style="display:inline-flex;flex-wrap:wrap;gap:0.1rem 0.5rem;font-size:13px;">' + metaParts.map(function(p) { return '<span>' + p + '</span>'; }).join('') + '</span>';
         var btnLabel = item.installed ? 'Downloaded' : 'Download ZIM';
         var btnClass = item.installed ? 'btn' : 'btn btn-primary';
         var btnAttrs = item.installed

@@ -143,9 +143,7 @@ func sanitizeLANDropFilename(raw string) string {
 	return res
 }
 
-// ---------------------------------------------------------------------------
 // Feature #35: Offline Field & Reference Calculators (/tools)
-// ---------------------------------------------------------------------------
 
 func parsePostTimestamp(raw string) time.Time {
 	s := strings.TrimSpace(raw)

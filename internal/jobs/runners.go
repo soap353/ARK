@@ -67,9 +67,7 @@ func ParseMetadata(metaStr string) JobMetadata {
 	return meta
 }
 
-// -------------------------------------------------------------
 // Aria2cRunner
-// -------------------------------------------------------------
 
 // Aria2cRunner downloads files using aria2c with fallback to native Go HTTP.
 type Aria2cRunner struct {
@@ -1080,9 +1078,7 @@ loop:
 	return nil
 }
 
-// -------------------------------------------------------------
 // ZimitRunner
-// -------------------------------------------------------------
 
 // ZimitRunner creates ZIM files from websites.
 type ZimitRunner struct {
@@ -1149,9 +1145,7 @@ func (r *ZimitRunner) Run(ctx context.Context, job *Job, progress ProgressFunc) 
 	return fmt.Errorf("zimit executable not found on host (requires zimit container or binary)")
 }
 
-// -------------------------------------------------------------
 // YtDlpRunner
-// -------------------------------------------------------------
 
 // YtDlpRunner downloads media using yt-dlp.
 type YtDlpRunner struct {

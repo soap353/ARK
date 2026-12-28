@@ -787,9 +787,7 @@ func DetectServers(ctx context.Context, host string) []DetectedServer {
 	return found
 }
 
-// ---------------------------------------------------------------------------
 // Ollama Native Model Management (tags, pull, delete)
-// ---------------------------------------------------------------------------
 
 // OllamaModel describes an installed model returned by Ollama's /api/tags endpoint.
 type OllamaModel struct {

@@ -38,9 +38,7 @@ import (
 	"ark/internal/system"
 )
 
-// ---------------------------------------------------------------------------
 // AI Server Status, Auto-Detection & Connectivity Testing
-// ---------------------------------------------------------------------------
 
 func (s *Server) handleAPIAIStatus(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
@@ -101,9 +99,7 @@ func (s *Server) handleAPIAITest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "models": models})
 }
 
-// ---------------------------------------------------------------------------
 // Ollama Model Manager (/ask)
-// ---------------------------------------------------------------------------
 
 func (s *Server) handleAPIAIModels(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
@@ -112,7 +108,11 @@ func (s *Server) handleAPIAIModels(w http.ResponseWriter, r *http.Request) {
 	settings := s.fetchSettings()
 	models, err := ai.ListOllamaModels(r.Context(), settings["ai_server_url"])
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error(), "models": []any{}})
+		msg := "Could not reach AI server"
+		if isLocalRequest(r) {
+			msg = err.Error()
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": msg, "models": []any{}})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -139,9 +139,7 @@ func (s *Server) handleAPIAIModelSelect(w http.ResponseWriter, r *http.Request) 
 	redirectWithQuery(w, r, "/ask", "msg", "Selected "+model+" for "+role)
 }
 
-// ---------------------------------------------------------------------------
 // Response Parsing, LaTeX Repair & Grounded Citation Linking
-// ---------------------------------------------------------------------------
 
 func extractBestSnippet(chunkText, query string) string {
 	cleaned := strings.NewReplacer("{", " ", "}", " ", "[", " ", "]", " ", "|", " ").Replace(chunkText)
@@ -528,9 +526,7 @@ func (s *Server) buildCitationLink(sourcePath, chunkText, query string) (openURL
 	return s.buildCitationLinkWithSnippet(sourcePath, snippet)
 }
 
-// ---------------------------------------------------------------------------
 // Ask AI Chat Endpoint (/api/ai/chat) and Helpers
-// ---------------------------------------------------------------------------
 
 type aiHistoryTurn struct {
 	Role    string `json:"role"`
@@ -1130,9 +1126,7 @@ func (s *Server) handleAPIAIChat(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, payload)
 }
 
-// ---------------------------------------------------------------------------
 // Chat Session CRUD & Knowledge Base Indexing
-// ---------------------------------------------------------------------------
 
 func (s *Server) handleAPIAISessions(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
@@ -1327,9 +1321,7 @@ func (s *Server) handleAPIAIKnowledgeRemove(w http.ResponseWriter, r *http.Reque
 	http.Redirect(w, r, "/ask#knowledge", http.StatusSeeOther)
 }
 
-// ---------------------------------------------------------------------------
 // Federated Retrieval, Map Waypoints & Offline Math Evaluator
-// ---------------------------------------------------------------------------
 type federatedHit struct {
 	SourceType string
 	Title      string

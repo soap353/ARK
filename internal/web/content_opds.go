@@ -16,9 +16,7 @@ import (
 	"time"
 )
 
-// ---------------------------------------------------------------------------
 // Feature #42: OPDS 1.2 Catalog Feed (/opds)
-// ---------------------------------------------------------------------------
 
 type opdsFeed struct {
 	XMLName xml.Name    `xml:"http://www.w3.org/2005/Atom feed"`
@@ -530,9 +528,7 @@ func (s *Server) serveOPDSFile(w http.ResponseWriter, r *http.Request, relPath s
 	http.ServeFile(w, r, fullPath)
 }
 
-// ---------------------------------------------------------------------------
 // Global Home Search & Offline Autocorrect (/api/search)
-// ---------------------------------------------------------------------------
 
 // GlobalSearchResult represents one matched item across Ark's offline subsystems.
 type GlobalSearchResult struct {

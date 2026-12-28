@@ -385,7 +385,8 @@ func (s *Server) handleAPILibraryUpload(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Stream multipart payloads above 32 MB to temporary disk files instead of buffering in RAM.
+	// Cap single upload payload at 10 GB while streaming multipart chunks above 32 MB to disk.
+	r.Body = http.MaxBytesReader(w, r.Body, 10<<30)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "Invalid upload request: " + err.Error()})
 		return
@@ -471,8 +472,9 @@ type ffmpegInfo struct {
 }
 
 var (
-	ffmpegOnce   sync.Once
-	cachedFFmpeg ffmpegInfo
+	ffmpegOnce     sync.Once
+	cachedFFmpeg   ffmpegInfo
+	mediaStreamSem = make(chan struct{}, 2)
 )
 
 func parseFFmpegMajorVersion(out string) int {
@@ -559,6 +561,13 @@ func (s *Server) handleMediaStream(w http.ResponseWriter, r *http.Request) {
 	ff := resolveBestFFmpeg()
 	if ff.ffmpegPath == "" {
 		http.Error(w, "ffmpeg not available", http.StatusNotImplemented)
+		return
+	}
+	select {
+	case mediaStreamSem <- struct{}{}:
+		defer func() { <-mediaStreamSem }()
+	default:
+		http.Error(w, "Video stream busy; try again shortly", http.StatusServiceUnavailable)
 		return
 	}
 

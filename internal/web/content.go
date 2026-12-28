@@ -131,9 +131,7 @@ type MapPinView struct {
 	CreatedAt string  `json:"created_at"`
 }
 
-// ---------------------------------------------------------------------------
 // Library Disk Manager (/library)
-// ---------------------------------------------------------------------------
 
 func (s *Server) handleAPILibraryDelete(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
@@ -294,9 +292,7 @@ func (s *Server) handleAPILibraryUpdates(w http.ResponseWriter, r *http.Request)
 	_ = json.NewEncoder(w).Encode(map[string]any{"items": results})
 }
 
-// ---------------------------------------------------------------------------
 // Field Medical Conditions & Remedies Guide (/field-guide)
-// ---------------------------------------------------------------------------
 
 func (s *Server) handleFieldGuidePage(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -409,9 +405,7 @@ func (s *Server) handleAPIZIMPages(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ---------------------------------------------------------------------------
 // Maps Country Extract & Custom Offline Map Pins (/maps)
-// ---------------------------------------------------------------------------
 
 func (s *Server) ensureMapMarkersTable() {
 	if s.db == nil {
@@ -535,8 +529,7 @@ func (s *Server) handleAPIMapPins(w http.ResponseWriter, r *http.Request) {
 	wantsJSON := strings.Contains(r.Header.Get("Accept"), "application/json") || r.FormValue("format") == "json"
 	switch r.Method {
 	case http.MethodGet:
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"pins": s.listMapPins()})
+		writeJSON(w, http.StatusOK, map[string]any{"pins": s.listMapPins()})
 	case http.MethodPost:
 		action := strings.TrimSpace(r.FormValue("action"))
 		if action == "delete" {
@@ -588,6 +581,16 @@ func (s *Server) handleAPIMapPins(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.db != nil {
 			s.ensureMapMarkersTable()
+			var count int
+			_ = s.db.QueryRow(`SELECT COUNT(*) FROM map_markers`).Scan(&count)
+			if count >= 500 {
+				if wantsJSON {
+					writeJSONError(w, http.StatusBadRequest, "pin limit reached (500)")
+					return
+				}
+				http.Redirect(w, r, "/maps?err="+url.QueryEscape("Pin limit reached (500)"), http.StatusSeeOther)
+				return
+			}
 			_, _ = s.db.Exec(`INSERT INTO map_markers (id, title, lat, lng, category, color, icon, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 				"pin-"+randomHex(8), title, lat, lng, cat, color, icon, note)
 		}
@@ -828,10 +831,17 @@ func (s *Server) handleAPILibraryIcon(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 2. Crisp offline origin brand SVG fallback
+	// 2. Borderless Windows-style category SVG fallback
+	svg := originBrandSVG(low, category)
+	etag := `"` + strconv.FormatUint(uint64(len(svg)), 16) + `-v2"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	_, _ = w.Write([]byte(originBrandSVG(low, category)))
+	_, _ = w.Write([]byte(svg))
 }
 
 func originBrandSVG(lowName, category string) string {
@@ -873,9 +883,7 @@ func (s *Server) handleToolsPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "tools.html", data)
 }
 
-// ---------------------------------------------------------------------------
 // Offline SRTM .hgt Elevation Lookup (/api/maps/elevation)
-// ---------------------------------------------------------------------------
 
 func readSRTMElevation(elevDir string, lat, lng float64) (float64, bool) {
 	if elevDir == "" || lat < -60 || lat > 60 || lng < -180 || lng > 180 {
@@ -994,6 +1002,4 @@ func (s *Server) handleAPIMapsElevation(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// ---------------------------------------------------------------------------
 // Feature #41: Local Bulletin Board / LAN Drop (/lan-drop)
-// ---------------------------------------------------------------------------

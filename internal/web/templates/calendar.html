@@ -554,8 +554,8 @@
         <div class="cal-field" style="min-width:190px;">
           <label for="rec-sh-trend">Day-to-day trend</label>
           <select id="rec-sh-trend" class="form-control">
-            <option value="rising">Days getting longer (Dec &rarr; Jun)</option>
-            <option value="falling">Days getting shorter (Jun &rarr; Dec)</option>
+            <option value="rising">Days getting longer (Dec to Jun)</option>
+            <option value="falling">Days getting shorter (Jun to Dec)</option>
           </select>
         </div>
       </div>
@@ -575,8 +575,8 @@
         <div class="cal-field" style="min-width:190px;">
           <label for="rec-br-trend">Day-to-day trend</label>
           <select id="rec-br-trend" class="form-control">
-            <option value="rising">Days getting longer (Dec &rarr; Jun)</option>
-            <option value="falling">Days getting shorter (Jun &rarr; Dec)</option>
+            <option value="rising">Days getting longer (Dec to Jun)</option>
+            <option value="falling">Days getting shorter (Jun to Dec)</option>
           </select>
         </div>
       </div>
@@ -593,8 +593,8 @@
         <div class="cal-field" style="min-width:190px;">
           <label for="rec-dl-trend">Day-to-day trend</label>
           <select id="rec-dl-trend" class="form-control">
-            <option value="rising">Days getting longer (Dec &rarr; Jun)</option>
-            <option value="falling">Days getting shorter (Jun &rarr; Dec)</option>
+            <option value="rising">Days getting longer (Dec to Jun)</option>
+            <option value="falling">Days getting shorter (Jun to Dec)</option>
           </select>
         </div>
       </div>
@@ -2021,7 +2021,7 @@
 
     const match = findDateForSolarDeclination(declinationDeg, trend);
     if (!match) return { status: 'error', message: 'No date matched that shadow at this latitude.' };
-    return { status: 'ok', match: match, detail: 'Noon alt ' + noonAltitudeDeg.toFixed(1) + '&deg; &rarr; Dec ' + (declinationDeg >= 0 ? '+' : '') + declinationDeg.toFixed(1) + '&deg;' };
+    return { status: 'ok', match: match, detail: 'Noon alt ' + noonAltitudeDeg.toFixed(1) + '&deg;, Dec ' + (declinationDeg >= 0 ? '+' : '') + declinationDeg.toFixed(1) + '&deg;' };
   }
 
   function solveDayFromHorizonBearing() {
@@ -2045,7 +2045,7 @@
     const declinationDeg = Math.asin(clampNumber(sinDeclination, -1, 1)) * RAD_TO_DEG;
     const match = findDateForSolarDeclination(declinationDeg, trend);
     if (!match) return { status: 'error', message: 'No date matched that bearing at this latitude.' };
-    return { status: 'ok', match: match, detail: 'Bearing ' + bearingDeg.toFixed(1) + '&deg; &rarr; Dec ' + (declinationDeg >= 0 ? '+' : '') + declinationDeg.toFixed(1) + '&deg;' };
+    return { status: 'ok', match: match, detail: 'Bearing ' + bearingDeg.toFixed(1) + '&deg;, Dec ' + (declinationDeg >= 0 ? '+' : '') + declinationDeg.toFixed(1) + '&deg;' };
   }
 
   function solveDayFromDaylightLength() {
@@ -2107,7 +2107,7 @@
     const dateLabel = MONTH_NAMES[match.monthIndex] + ' ' + match.day;
 
     outputEl.innerHTML =
-      '<span><strong>' + dateLabel + '</strong> &middot; ' + accuracyBand + ' <span class="secondary-text">(' + result.detail + ')</span></span>' +
+      '<span style="display:inline-flex;flex-wrap:wrap;gap:0.15rem 0.65rem;"><strong>' + dateLabel + '</strong><span>' + accuracyBand + '</span><span class="secondary-text">' + result.detail + '</span></span>' +
       '<button type="button" class="btn" style="min-height:28px;padding:0.1rem 0.55rem;font-size:12px;" onclick="useRecoveredMonthDay(' + match.monthIndex + ',' + match.day + ')">Use ' + dateLabel + '</button>';
   }
 
@@ -2162,7 +2162,7 @@
       const dateKey = formatDateKey(item.year, item.monthIndex, item.day);
       const litPercent = Math.round(item.moon.illuminatedFraction * 100);
       return '<div class="rec-year-row">' +
-        '<div><strong>' + item.year + '</strong> <span class="secondary-text">(' + MONTH_NAMES[item.monthIndex].slice(0, 3) + ' ' + item.day + ') &middot; ' +
+        '<div><strong>' + item.year + '</strong> <span class="secondary-text">' + MONTH_NAMES[item.monthIndex].slice(0, 3) + ' ' + item.day + ' ' +
           item.moon.phaseLabel + ' (' + litPercent + '% lit, Day ' + item.moon.ageDays.toFixed(1) + ')</span></div>' +
         '<button type="button" class="btn" style="min-height:26px;padding:0.08rem 0.5rem;font-size:12px;" onclick="useRecoveredDate(\'' + dateKey + '\')">Use ' + item.year + '</button>' +
       '</div>';
@@ -2214,7 +2214,7 @@
       status: 'ok',
       timeValue: formatMinutesAsClock24(localMinutes),
       timeText: formatMinutesAsClock(localMinutes),
-      detail: 'Sun alt ' + sunAltitudeDeg.toFixed(1) + '&deg; &middot; Solar noon ' + formatMinutesAsClock(sunEvents.solarNoonMin)
+      detail: 'Sun alt ' + sunAltitudeDeg.toFixed(1) + '&deg;, Solar noon ' + formatMinutesAsClock(sunEvents.solarNoonMin)
     };
   }
 
@@ -2243,7 +2243,7 @@
       status: 'ok',
       timeValue: formatUtcMsAsClock24(estimatedUtcMs),
       timeText: formatUtcMsAsLocalClock(estimatedUtcMs),
-      detail: preset.label + ' &middot; Moon peak ' + peakClock + ' (' + moonArc.phaseLabel + ')'
+      detail: preset.label + ', Moon peak ' + peakClock + ' (' + moonArc.phaseLabel + ')'
     };
   }
 
@@ -2273,7 +2273,7 @@
       status: 'ok',
       timeValue: formatUtcMsAsClock24(bestUtcMs),
       timeText: formatUtcMsAsLocalClock(bestUtcMs),
-      detail: 'Moon bearing ' + targetBearingDeg.toFixed(0) + '&deg; &middot; Moon peak ' + formatUtcMsAsLocalClock(moonArc.transitUtcMs)
+      detail: 'Moon bearing ' + targetBearingDeg.toFixed(0) + '&deg;, Moon peak ' + formatUtcMsAsLocalClock(moonArc.transitUtcMs)
     };
   }
 

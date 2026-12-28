@@ -58,9 +58,7 @@ type USBCategoryView struct {
 	SizeBytes int64
 }
 
-// ---------------------------------------------------------------------------
 // Settings Persistence & Form Handlers
-// ---------------------------------------------------------------------------
 
 func (s *Server) fetchSettings() map[string]string {
 	out := map[string]string{
@@ -378,9 +376,7 @@ func (s *Server) installedImageNames() []string {
 	return images
 }
 
-// ---------------------------------------------------------------------------
 // Signed Offline & GitHub Self-Update + Lifecycle Controls
-// ---------------------------------------------------------------------------
 
 func (s *Server) resolveGitHubRepo() string {
 	settings := s.fetchSettings()
@@ -630,9 +626,7 @@ func (s *Server) handleSettingsShutdown(w http.ResponseWriter, r *http.Request) 
 	}()
 }
 
-// ---------------------------------------------------------------------------
 // System Telemetry Page, Runtime Setup, Time & Storage Space Checks
-// ---------------------------------------------------------------------------
 
 func (s *Server) listDownloadedFiles() []DownloadedFileView {
 	if s.dataDir == "" {
@@ -953,9 +947,7 @@ func (s *Server) handleAPIStorageCheckSpace(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, res)
 }
 
-// ---------------------------------------------------------------------------
 // Custom Docker Apps, Manifest Lookup & Port Configuration
-// ---------------------------------------------------------------------------
 
 func (s *Server) loadAnyManifest(appID string) (*apps.AppManifest, error) {
 	if !apps.IsValidAppID(appID) {

@@ -246,8 +246,8 @@ func (s *Server) handleAPICalendarNotes(w http.ResponseWriter, r *http.Request) 
 
 	switch action {
 	case "delete":
-		if !isLocalRequest(r) {
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "host access required to delete notes"})
+		if !s.isAdminRequest(r) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "admin or host access required to delete notes"})
 			return
 		}
 		id := strings.TrimSpace(r.FormValue("id"))

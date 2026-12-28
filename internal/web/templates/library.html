@@ -31,8 +31,7 @@
     {{ end }}
     {{ if not .OfflineMode }}
     <button type="button" class="btn" onclick="checkZimUpdates()">Check ZIM Updates</button>
-    <a href="/get-content#kiwix-direct" class="btn">Get Content</a>
-    <a href="/get-content" class="btn btn-primary">+ Get Content</a>
+    <a href="/get-content" class="btn btn-primary">Get Content</a>
     {{ end }}
   </div>
 </div>
@@ -82,8 +81,8 @@
 <div id="lib-drop-zone" class="card" data-current-dir="{{ .CurrentDir }}">
   <form action="/library" method="GET" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem;">
     {{ if .CurrentDir }}<input type="hidden" name="dir" value="{{ .CurrentDir }}">{{ end }}
-    <input type="search" name="q" value="{{ .InitialQuery }}" placeholder="Filter library by filename or title..." class="form-control" style="flex: 1; min-width: 220px;">
-    <button type="submit" class="btn btn-primary">Filter</button>
+    <input type="search" name="q" value="{{ .InitialQuery }}" placeholder="Filter by title or filename" class="form-control" style="flex: 1; min-width: 220px;">
+    <button type="submit" class="btn">Filter</button>
   </form>
 
   {{ if .Items }}

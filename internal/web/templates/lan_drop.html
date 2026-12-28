@@ -101,10 +101,10 @@
               <span style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:{{ if .Online }}var(--color-success){{ else }}var(--color-text-secondary){{ end }};display:inline-block;"></span>
               <strong>{{ if .ChosenName }}{{ .ChosenName }}{{ else }}Guest{{ end }}</strong>
               <span class="secondary-text tabular">{{ .Addr }}</span>
-              {{ if .DeviceName }}<span class="secondary-text">&middot; {{ .DeviceName }}</span>{{ end }}
+              {{ if .DeviceName }}<span class="secondary-text">{{ .DeviceName }}</span>{{ end }}
             </span>
-            <span class="secondary-text" style="font-size:11.5px;">
-              {{ if .Online }}Active now{{ else }}Seen <span class="ld-last-seen" data-ld-time="{{ .LastSeen }}">{{ .LastSeen }}</span>{{ end }}{{ if gt .PostCount 0 }} &middot; {{ .PostCount }} posts{{ end }}
+            <span class="secondary-text" style="display:inline-flex;flex-wrap:wrap;gap:0.1rem 0.5rem;font-size:11.5px;">
+              <span>{{ if .Online }}Active now{{ else }}Seen <span class="ld-last-seen" data-ld-time="{{ .LastSeen }}">{{ .LastSeen }}</span>{{ end }}</span>{{ if gt .PostCount 0 }}<span>{{ .PostCount }} posts</span>{{ end }}
             </span>
           </button>
           {{ end }}
