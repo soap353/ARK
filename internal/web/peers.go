@@ -1179,13 +1179,13 @@ func (s *Server) handlePeerView(w http.ResponseWriter, r *http.Request) {
 		kind, category := classifyMediaKind(name)
 		ext := strings.ToLower(filepath.Ext(name))
 		streamURL := peerPrefix + "/media/" + encodeMediaRel(mediaRel)
-		prepareURL := ""
+		probeURL := ""
 		transcodeURL := ""
 		transcodeAltURL := ""
 		if ext == ".mkv" {
 			peerTranscode := peerPrefix + "/api/media/stream/" + encodeMediaRel(mediaRel)
 			if resolveBestFFmpeg().ffmpegPath != "" {
-				prepareURL = "/api/media/prepare?kind=peer&peer=" + url.QueryEscape(peerID) + "&path=" + url.QueryEscape(mediaRel)
+				probeURL = "/api/media/probe?kind=peer&peer=" + url.QueryEscape(peerID) + "&path=" + url.QueryEscape(mediaRel)
 				transcodeURL = "/api/media/peer-stream/" + url.PathEscape(peerID) + "/" + encodeMediaRel(mediaRel)
 				transcodeAltURL = peerTranscode
 			} else {
@@ -1221,7 +1221,7 @@ func (s *Server) handlePeerView(w http.ResponseWriter, r *http.Request) {
 			ParentURL:    "/library",
 			ParentLabel:  "Library",
 			StreamURL:       streamURL,
-			PrepareURL:      prepareURL,
+			ProbeURL:        probeURL,
 			TranscodeURL:    transcodeURL,
 			TranscodeAltURL: transcodeAltURL,
 			Kind:            kind,

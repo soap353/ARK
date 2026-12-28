@@ -51,6 +51,7 @@ type MediaViewerData struct {
 	ParentURL   string
 	ParentLabel  string
 	StreamURL       string
+	ProbeURL        string
 	PrepareURL      string
 	TranscodeURL    string
 	TranscodeAltURL string
@@ -476,13 +477,61 @@ type ffmpegInfo struct {
 	ffmpegPath  string
 	ffprobePath string
 	major       int
+	hwEncoder   string // "h264_nvenc", "h264_qsv", "h264_amf", "h264_videotoolbox", or ""
 }
 
 var (
-	ffmpegOnce     sync.Once
-	cachedFFmpeg   ffmpegInfo
-	mediaStreamSem = make(chan struct{}, 2)
+	ffmpegOnce      sync.Once
+	cachedFFmpeg    ffmpegInfo
+	mediaStreamSem  = make(chan struct{}, 4)
+	mediaProbeCache sync.Map // target -> cachedProbe
 )
+
+type cachedProbe struct {
+	Codec    string  `json:"codec"`
+	PixFmt   string  `json:"pix_fmt"`
+	Duration float64 `json:"duration"`
+}
+
+func detectHardwareH264Encoder(ffmpegPath string, major int) string {
+	if ffmpegPath == "" || major < 4 {
+		return ""
+	}
+	for _, enc := range []string{"h264_nvenc", "h264_qsv", "h264_amf", "h264_videotoolbox"} {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		err := exec.CommandContext(ctx, ffmpegPath,
+			"-v", "error",
+			"-f", "lavfi", "-i", "color=c=black:s=256x144:d=0.1",
+			"-frames:v", "1",
+			"-c:v", enc,
+			"-f", "null", "-",
+		).Run()
+		cancel()
+		if err == nil {
+			log.Printf("[Ark] Detected hardware H.264 encoder: %s", enc)
+			return enc
+		}
+	}
+	return ""
+}
+
+func buildVideoEncodeArgs(ff ffmpegInfo, codec, pixFmt string) []string {
+	if codec == "h264" && (pixFmt == "yuv420p" || pixFmt == "") {
+		return []string{"-c:v", "copy"}
+	}
+	switch ff.hwEncoder {
+	case "h264_nvenc":
+		return []string{"-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ll", "-pix_fmt", "yuv420p"}
+	case "h264_qsv":
+		return []string{"-c:v", "h264_qsv", "-preset", "veryfast", "-pix_fmt", "nv12"}
+	case "h264_amf":
+		return []string{"-c:v", "h264_amf", "-quality", "speed", "-usage", "lowlatency", "-pix_fmt", "yuv420p"}
+	case "h264_videotoolbox":
+		return []string{"-c:v", "h264_videotoolbox", "-realtime", "true", "-pix_fmt", "yuv420p"}
+	default:
+		return []string{"-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-crf", "23", "-pix_fmt", "yuv420p"}
+	}
+}
 
 func parseFFmpegMajorVersion(out string) int {
 	// Matches lines like "ffmpeg version 8.1.2-..." or "ffmpeg version n6.1.1-...".
@@ -547,14 +596,78 @@ func resolveBestFFmpeg() ffmpegInfo {
 				best = ffmpegInfo{ffmpegPath: p, ffprobePath: probe}
 			}
 		}
+		best.hwEncoder = detectHardwareH264Encoder(best.ffmpegPath, best.major)
 		cachedFFmpeg = best
 	})
 	return cachedFFmpeg
 }
 
+func cachedProbeVideoInfo(ctx context.Context, ff ffmpegInfo, target string) cachedProbe {
+	if v, ok := mediaProbeCache.Load(target); ok {
+		return v.(cachedProbe)
+	}
+	codec, pixFmt, dur := probeVideoInfo(ctx, ff, target)
+	cp := cachedProbe{Codec: codec, PixFmt: pixFmt, Duration: dur}
+	if dur > 0 || codec != "" {
+		mediaProbeCache.Store(target, cp)
+	}
+	return cp
+}
+
+// handleMediaProbe returns fast ffprobe metadata (duration, codec, pix_fmt) so the viewer can
+// render a full-length scrubber immediately while instant-start streaming begins.
+func (s *Server) handleMediaProbe(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	ff := resolveBestFFmpeg()
+	if ff.ffprobePath == "" {
+		writeJSON(w, http.StatusNotImplemented, map[string]any{"ok": false, "error": "ffprobe not available"})
+		return
+	}
+	kind := strings.TrimSpace(r.URL.Query().Get("kind"))
+	rawPath := strings.TrimSpace(r.URL.Query().Get("path"))
+	var target string
+	if kind == "peer" {
+		peerID := strings.TrimSpace(r.URL.Query().Get("peer"))
+		rec, ok := s.resolvePeerRecordByID(peerID)
+		if !ok {
+			writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "Peer unreachable"})
+			return
+		}
+		cleanRel := strings.TrimPrefix(path.Clean("/"+strings.ReplaceAll(rawPath, "\\", "/")), "/")
+		if cleanRel == "" || strings.HasPrefix(cleanRel, ".") {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "Invalid path"})
+			return
+		}
+		for _, seg := range strings.Split(cleanRel, "/") {
+			if seg == "" || seg == "." || seg == ".." || strings.HasPrefix(seg, ".") {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "Invalid path"})
+				return
+			}
+		}
+		target = strings.TrimRight(rec.BaseURL, "/") + "/media/" + encodeMediaRel(cleanRel)
+	} else {
+		_, fullPath, _, ok := resolveMediaFile(s.dataDir, rawPath)
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "File not found"})
+			return
+		}
+		target = fullPath
+	}
+	cp := cachedProbeVideoInfo(r.Context(), ff, target)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"codec":    cp.Codec,
+		"pix_fmt":  cp.PixFmt,
+		"duration": cp.Duration,
+		"hw":       ff.hwEncoder,
+	})
+}
+
 // streamFFmpegToHTTP live-remuxes or transcodes a local file or verified peer HTTP URL
-// to fragmented MP4 so browsers that cannot decode MKV/HEVC/10-bit/AC-3 play inline.
-// shortcut: live pipe:1 fMP4 does not support HTTP Range timeline scrubbing; download for full seeking.
+// to fragmented MP4 with optional instant ?ss=<sec> keyframe seeking and GPU acceleration.
 func streamFFmpegToHTTP(w http.ResponseWriter, r *http.Request, inputTarget string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
@@ -571,37 +684,27 @@ func streamFFmpegToHTTP(w http.ResponseWriter, r *http.Request, inputTarget stri
 		w.WriteHeader(http.StatusOK)
 		return
 	}
+	// Briefly wait for an aborted previous seek stream to release its semaphore slot.
+	waitTimer := time.NewTimer(350 * time.Millisecond)
 	select {
 	case mediaStreamSem <- struct{}{}:
+		waitTimer.Stop()
 		defer func() { <-mediaStreamSem }()
-	default:
+	case <-waitTimer.C:
 		http.Error(w, "Video stream busy; try again shortly", http.StatusServiceUnavailable)
+		return
+	case <-r.Context().Done():
+		waitTimer.Stop()
 		return
 	}
 
-	// Copy only browser-safe 8-bit H.264 streams; transcode HEVC/10-bit/VP9/AV1/etc. to H.264 yuv420p.
-	videoArgs := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"}
-	if ff.ffprobePath != "" {
-		pCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		out, oerr := exec.CommandContext(pCtx, ff.ffprobePath,
-			"-v", "error",
-			"-probesize", "10M", "-analyzeduration", "10M",
-			"-select_streams", "v:0",
-			"-show_entries", "stream=codec_name,pix_fmt",
-			"-of", "csv=p=0",
-			inputTarget,
-		).Output()
-		cancel()
-		if oerr == nil {
-			parts := strings.Split(strings.TrimSpace(strings.ToLower(string(out))), ",")
-			codec := parts[0]
-			pixFmt := ""
-			if len(parts) > 1 {
-				pixFmt = parts[1]
-			}
-			if codec == "h264" && (pixFmt == "yuv420p" || pixFmt == "") {
-				videoArgs = []string{"-c:v", "copy"}
-			}
+	cp := cachedProbeVideoInfo(r.Context(), ff, inputTarget)
+	videoArgs := buildVideoEncodeArgs(ff, cp.Codec, cp.PixFmt)
+
+	var seekSec float64
+	if rawSS := strings.TrimSpace(r.URL.Query().Get("ss")); rawSS != "" {
+		if parsed, err := strconv.ParseFloat(rawSS, 64); err == nil && parsed > 0 {
+			seekSec = parsed
 		}
 	}
 
@@ -611,11 +714,17 @@ func streamFFmpegToHTTP(w http.ResponseWriter, r *http.Request, inputTarget stri
 	}
 	args := []string{
 		"-loglevel", "error",
-		"-probesize", "10M", "-analyzeduration", "10M",
-		"-fflags", "+genpts",
+		"-probesize", "2M", "-analyzeduration", "2M",
+		"-fflags", "+genpts+discardcorrupt",
+	}
+	// Place -ss BEFORE -i for instant keyframe seeking without decoding earlier frames.
+	if seekSec > 0 {
+		args = append(args, "-ss", strconv.FormatFloat(seekSec, 'f', 2, 64))
+	}
+	args = append(args,
 		"-i", inputTarget,
 		"-map", "0:v:0", "-map", "0:a:0?",
-	}
+	)
 	args = append(args, videoArgs...)
 	args = append(args, "-c:a", "aac")
 	if ff.major < 4 {
@@ -623,6 +732,7 @@ func streamFFmpegToHTTP(w http.ResponseWriter, r *http.Request, inputTarget stri
 	}
 	args = append(args,
 		"-ac", "2", "-b:a", "128k",
+		"-avoid_negative_ts", "make_zero",
 		"-movflags", movFlags,
 		"-f", "mp4", "pipe:1",
 	)
@@ -1017,10 +1127,10 @@ func (s *Server) handleMediaViewer(w http.ResponseWriter, r *http.Request) {
 	name := filepath.Base(fullPath)
 	kind, category := classifyMediaKind(name)
 	ext := strings.ToLower(filepath.Ext(name))
-	prepareURL := ""
+	probeURL := ""
 	transcodeURL := ""
 	if ext == ".mkv" && resolveBestFFmpeg().ffmpegPath != "" {
-		prepareURL = "/api/media/prepare?kind=local&path=" + url.QueryEscape(cleaned)
+		probeURL = "/api/media/probe?kind=local&path=" + url.QueryEscape(cleaned)
 		transcodeURL = buildMediaTranscodeURL(cleaned)
 	}
 
@@ -1058,7 +1168,7 @@ func (s *Server) handleMediaViewer(w http.ResponseWriter, r *http.Request) {
 		ParentURL:   parentURL,
 		ParentLabel:  parentLabel,
 		StreamURL:       buildMediaRawURL(cleaned),
-		PrepareURL:      prepareURL,
+		ProbeURL:        probeURL,
 		TranscodeURL:    transcodeURL,
 		Kind:            kind,
 		Category:    category,

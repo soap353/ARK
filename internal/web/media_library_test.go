@@ -512,4 +512,15 @@ func TestPeerDedupOPDSGuardAndMKVCache(t *testing.T) {
 	if wRange.Code != http.StatusPartialContent || wRange.Body.String() != "0123" {
 		t.Errorf("expected HTTP 206 '0123' from cached MP4, got %d %q", wRange.Code, wRange.Body.String())
 	}
+
+	// 5. Verify buildVideoEncodeArgs uses stream-copy for 8-bit h264, GPU encoder when detected, and ultrafast CPU fallback.
+	if got := buildVideoEncodeArgs(ffmpegInfo{hwEncoder: "h264_amf"}, "h264", "yuv420p"); strings.Join(got, " ") != "-c:v copy" {
+		t.Errorf("expected copy for 8-bit h264, got %v", got)
+	}
+	if got := buildVideoEncodeArgs(ffmpegInfo{hwEncoder: "h264_amf"}, "hevc", "yuv420p10le"); got[1] != "h264_amf" {
+		t.Errorf("expected h264_amf for HEVC 10-bit, got %v", got)
+	}
+	if got := buildVideoEncodeArgs(ffmpegInfo{}, "hevc", "yuv420p10le"); got[1] != "libx264" || got[3] != "ultrafast" {
+		t.Errorf("expected libx264 ultrafast CPU fallback, got %v", got)
+	}
 }
