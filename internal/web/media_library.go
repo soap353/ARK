@@ -7,8 +7,11 @@
 package web
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"io/fs"
@@ -48,6 +51,7 @@ type MediaViewerData struct {
 	ParentURL   string
 	ParentLabel  string
 	StreamURL       string
+	PrepareURL      string
 	TranscodeURL    string
 	TranscodeAltURL string
 	Kind            string // "video", "audio", "image", "pdf", "text", "iframe", "other"
@@ -700,6 +704,303 @@ func (s *Server) handlePeerMediaStream(w http.ResponseWriter, r *http.Request) {
 	streamFFmpegToHTTP(w, r, peerRawURL)
 }
 
+type mkvCacheJob struct {
+	mu          sync.Mutex
+	State       string  // "working", "ready", "error"
+	Progress    float64 // 0..100
+	DurationSec float64
+	Error       string
+	CachePath   string
+	Key         string
+}
+
+var mkvCacheJobs sync.Map // key -> *mkvCacheJob
+
+func mkvCacheKey(sourceKey string) string {
+	sum := sha256.Sum256([]byte(sourceKey))
+	return hex.EncodeToString(sum[:12])
+}
+
+func isValidCacheKey(key string) bool {
+	if len(key) != 24 {
+		return false
+	}
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+func probeVideoInfo(ctx context.Context, ff ffmpegInfo, target string) (codec, pixFmt string, durationSec float64) {
+	if ff.ffprobePath == "" {
+		return "", "", 0
+	}
+	pCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(pCtx, ff.ffprobePath,
+		"-v", "error",
+		"-probesize", "10M", "-analyzeduration", "10M",
+		"-select_streams", "v:0",
+		"-show_entries", "stream=codec_name,pix_fmt:format=duration",
+		"-of", "default=noprint_wrappers=1",
+		target,
+	).Output()
+	if err != nil {
+		return "", "", 0
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "codec_name":
+			codec = strings.ToLower(strings.TrimSpace(v))
+		case "pix_fmt":
+			pixFmt = strings.ToLower(strings.TrimSpace(v))
+		case "duration":
+			if d, perr := strconv.ParseFloat(strings.TrimSpace(v), 64); perr == nil && d > 0 {
+				durationSec = d
+			}
+		}
+	}
+	return codec, pixFmt, durationSec
+}
+
+func parseFFmpegOutTimeSec(val string) float64 {
+	// Format: HH:MM:SS.xxxxxx
+	parts := strings.Split(strings.TrimSpace(val), ":")
+	if len(parts) != 3 {
+		return 0
+	}
+	h, err1 := strconv.ParseFloat(parts[0], 64)
+	m, err2 := strconv.ParseFloat(parts[1], 64)
+	s, err3 := strconv.ParseFloat(parts[2], 64)
+	if err1 != nil || err2 != nil || err3 != nil {
+		return 0
+	}
+	return h*3600 + m*60 + s
+}
+
+func (s *Server) startMKVCacheJob(key, inputTarget, cachePath string) *mkvCacheJob {
+	if existing, ok := mkvCacheJobs.Load(key); ok {
+		return existing.(*mkvCacheJob)
+	}
+	job := &mkvCacheJob{State: "working", Key: key, CachePath: cachePath}
+	actual, loaded := mkvCacheJobs.LoadOrStore(key, job)
+	if loaded {
+		return actual.(*mkvCacheJob)
+	}
+
+	go func() {
+		ff := resolveBestFFmpeg()
+		if ff.ffmpegPath == "" {
+			job.mu.Lock()
+			job.State = "error"
+			job.Error = "ffmpeg not available"
+			job.mu.Unlock()
+			return
+		}
+		mediaStreamSem <- struct{}{}
+		defer func() { <-mediaStreamSem }()
+
+		if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err != nil {
+			job.mu.Lock()
+			job.State = "error"
+			job.Error = "Failed to create cache directory"
+			job.mu.Unlock()
+			return
+		}
+
+		ctx := context.Background()
+		codec, pixFmt, dur := probeVideoInfo(ctx, ff, inputTarget)
+		job.mu.Lock()
+		job.DurationSec = dur
+		job.mu.Unlock()
+
+		videoArgs := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"}
+		if codec == "h264" && (pixFmt == "yuv420p" || pixFmt == "") {
+			videoArgs = []string{"-c:v", "copy"}
+		}
+
+		tmpPath := cachePath + ".tmp"
+		_ = os.Remove(tmpPath)
+		args := []string{
+			"-y", "-loglevel", "error",
+			"-probesize", "10M", "-analyzeduration", "10M",
+			"-fflags", "+genpts",
+			"-i", inputTarget,
+			"-map", "0:v:0", "-map", "0:a:0?",
+		}
+		args = append(args, videoArgs...)
+		args = append(args, "-c:a", "aac")
+		if ff.major < 4 {
+			args = append(args, "-strict", "-2")
+		}
+		args = append(args,
+			"-ac", "2", "-b:a", "128k",
+			"-movflags", "+faststart",
+			"-progress", "pipe:1",
+		)
+		if ff.major >= 4 {
+			args = append(args, "-nostats")
+		}
+		args = append(args, "-f", "mp4", tmpPath)
+
+		cmd := exec.CommandContext(ctx, ff.ffmpegPath, args...)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		stdout, err := cmd.StdoutPipe()
+		if err != nil {
+			job.mu.Lock()
+			job.State = "error"
+			job.Error = "Failed to start ffmpeg"
+			job.mu.Unlock()
+			return
+		}
+		if err := cmd.Start(); err != nil {
+			job.mu.Lock()
+			job.State = "error"
+			job.Error = "Failed to launch ffmpeg"
+			job.mu.Unlock()
+			return
+		}
+
+		sc := bufio.NewScanner(stdout)
+		for sc.Scan() {
+			k, v, ok := strings.Cut(sc.Text(), "=")
+			if !ok || dur <= 0 {
+				continue
+			}
+			if k == "out_time" {
+				sec := parseFFmpegOutTimeSec(v)
+				pct := (sec / dur) * 100
+				if pct > 99 {
+					pct = 99
+				}
+				if pct > 0 {
+					job.mu.Lock()
+					if pct > job.Progress {
+						job.Progress = pct
+					}
+					job.mu.Unlock()
+				}
+			}
+		}
+
+		if err := cmd.Wait(); err != nil {
+			_ = os.Remove(tmpPath)
+			log.Printf("[Ark] MKV faststart transcode failed for %s: %v (%s)", inputTarget, err, strings.TrimSpace(stderr.String()))
+			job.mu.Lock()
+			job.State = "error"
+			job.Error = "Transcode failed"
+			job.mu.Unlock()
+			return
+		}
+		if err := os.Rename(tmpPath, cachePath); err != nil {
+			_ = os.Remove(tmpPath)
+			job.mu.Lock()
+			job.State = "error"
+			job.Error = "Failed to finalize cached MP4"
+			job.mu.Unlock()
+			return
+		}
+		job.mu.Lock()
+		job.State = "ready"
+		job.Progress = 100
+		job.mu.Unlock()
+	}()
+	return job
+}
+
+// handleMediaPrepare starts or polls a cached faststart MP4 transcode so MKV videos play with
+// full duration and instant HTTP Range scrubbing from the start.
+func (s *Server) handleMediaPrepare(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if resolveBestFFmpeg().ffmpegPath == "" {
+		writeJSON(w, http.StatusNotImplemented, map[string]any{"ok": false, "state": "error", "error": "ffmpeg not available"})
+		return
+	}
+	kind := strings.TrimSpace(r.URL.Query().Get("kind"))
+	rawPath := strings.TrimSpace(r.URL.Query().Get("path"))
+	var sourceKey, inputTarget string
+
+	switch kind {
+	case "peer":
+		peerID := strings.TrimSpace(r.URL.Query().Get("peer"))
+		rec, ok := s.resolvePeerRecordByID(peerID)
+		if !ok {
+			writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "state": "error", "error": "Peer unreachable"})
+			return
+		}
+		cleanRel := strings.TrimPrefix(path.Clean("/"+strings.ReplaceAll(rawPath, "\\", "/")), "/")
+		if cleanRel == "" || strings.HasPrefix(cleanRel, ".") {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "state": "error", "error": "Invalid path"})
+			return
+		}
+		for _, seg := range strings.Split(cleanRel, "/") {
+			if seg == "" || seg == "." || seg == ".." || strings.HasPrefix(seg, ".") {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "state": "error", "error": "Invalid path"})
+				return
+			}
+		}
+		sourceKey = "peer:" + peerID + ":" + cleanRel
+		inputTarget = strings.TrimRight(rec.BaseURL, "/") + "/media/" + encodeMediaRel(cleanRel)
+	default:
+		cleaned, fullPath, info, ok := resolveMediaFile(s.dataDir, rawPath)
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "state": "error", "error": "File not found"})
+			return
+		}
+		sourceKey = fmt.Sprintf("local:%s:%d:%d", cleaned, info.Size(), info.ModTime().Unix())
+		inputTarget = fullPath
+	}
+
+	key := mkvCacheKey(sourceKey)
+	cachePath := filepath.Join(s.dataDir, "media", ".cache", "mkv-"+key+".mp4")
+	cacheURL := "/api/media/cache/" + key + ".mp4"
+	if st, err := os.Stat(cachePath); err == nil && st.Size() > 0 {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "state": "ready", "progress": 100, "url": cacheURL})
+		return
+	}
+	job := s.startMKVCacheJob(key, inputTarget, cachePath)
+	job.mu.Lock()
+	state, prog, errMsg := job.State, job.Progress, job.Error
+	job.mu.Unlock()
+	if state == "error" {
+		mkvCacheJobs.Delete(key)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "state": "error", "error": errMsg})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "state": state, "progress": int(prog + 0.5), "url": cacheURL})
+}
+
+func (s *Server) handleMediaCacheServe(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	name := strings.TrimPrefix(r.URL.Path, "/api/media/cache/")
+	key, ok := strings.CutSuffix(name, ".mp4")
+	if !ok || !isValidCacheKey(key) {
+		http.NotFound(w, r)
+		return
+	}
+	cachePath := filepath.Join(s.dataDir, "media", ".cache", "mkv-"+key+".mp4")
+	if st, err := os.Stat(cachePath); err != nil || st.IsDir() || st.Size() == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "video/mp4")
+	http.ServeFile(w, r, cachePath)
+}
+
 // handleMediaViewer renders a built-in viewer page at /view/media/<rel> for common file types,
 // with a Download link and streaming URL (/media/<rel>) for every file type.
 func (s *Server) handleMediaViewer(w http.ResponseWriter, r *http.Request) {
@@ -716,8 +1017,10 @@ func (s *Server) handleMediaViewer(w http.ResponseWriter, r *http.Request) {
 	name := filepath.Base(fullPath)
 	kind, category := classifyMediaKind(name)
 	ext := strings.ToLower(filepath.Ext(name))
+	prepareURL := ""
 	transcodeURL := ""
 	if ext == ".mkv" && resolveBestFFmpeg().ffmpegPath != "" {
+		prepareURL = "/api/media/prepare?kind=local&path=" + url.QueryEscape(cleaned)
 		transcodeURL = buildMediaTranscodeURL(cleaned)
 	}
 
@@ -754,9 +1057,10 @@ func (s *Server) handleMediaViewer(w http.ResponseWriter, r *http.Request) {
 		ParentDir:   parentDir,
 		ParentURL:   parentURL,
 		ParentLabel:  parentLabel,
-		StreamURL:    buildMediaRawURL(cleaned),
-		TranscodeURL: transcodeURL,
-		Kind:         kind,
+		StreamURL:       buildMediaRawURL(cleaned),
+		PrepareURL:      prepareURL,
+		TranscodeURL:    transcodeURL,
+		Kind:            kind,
 		Category:    category,
 		Ext:         strings.TrimPrefix(ext, "."),
 		Size:        formatHumanBytes(info.Size()),

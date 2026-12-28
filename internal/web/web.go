@@ -570,6 +570,8 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 		mux.HandleFunc("/api/media/stream/", s.handleMediaStream)
 	}
 	mux.HandleFunc("/api/media/peer-stream/", s.handlePeerMediaStream)
+	mux.HandleFunc("/api/media/prepare", s.handleMediaPrepare)
+	mux.HandleFunc("/api/media/cache/", s.handleMediaCacheServe)
 
 	// Health check & LAN Auth endpoints
 	mux.HandleFunc("/healthz", s.handleHealthz)

@@ -51,7 +51,7 @@ type peerBeacon struct {
 var (
 	sharedLANPeerTransport = http.DefaultTransport.(*http.Transport).Clone()
 	sharedLANPeerClient    = &http.Client{
-		Timeout:   2500 * time.Millisecond,
+		Timeout:   5 * time.Second,
 		Transport: sharedLANPeerTransport,
 	}
 )
@@ -236,7 +236,13 @@ func (s *Server) runExternalHubScanner(ctx context.Context) {
 					}
 					_ = conn.Close()
 					base := fmt.Sprintf("http://%s:%d", targetIP, targetPort)
+					if s.hasKnownPeerType(base, "ark") {
+						return
+					}
 					if view, ok := s.probeAnyPeerHub(ctx, base); ok && view.ID != s.instanceID {
+						if view.PeerType != "ark" && s.hasKnownPeerType(view.BaseURL, "ark") {
+							return
+						}
 						s.discoveredPeers.Store(view.ID, discoveredPeerRecord{
 							InstanceID:     view.ID,
 							Name:           view.Name,
@@ -293,6 +299,7 @@ func parseOPDSCatalogXML(raw []byte, defaultCat string) (string, []PeerCatalogIt
 	if len(feed.Entries) == 0 && strings.TrimSpace(feed.Title) == "" {
 		return "", nil, false
 	}
+	seenOpen := make(map[string]bool, len(feed.Entries))
 	items := make([]PeerCatalogItem, 0, len(feed.Entries))
 	for _, e := range feed.Entries {
 		title := strings.TrimSpace(e.Title)
@@ -325,16 +332,21 @@ func parseOPDSCatalogXML(raw []byte, defaultCat string) (string, []PeerCatalogIt
 				}
 				continue
 			}
-			if openURL == "" && (strings.Contains(lowType, "text/html") || strings.Contains(lowRel, "acquisition") || strings.HasPrefix(href, "/content/") || strings.HasPrefix(href, "/opds")) {
+			// Skip OPDS navigation subsection feeds (Atom XML) — they aren't playable/viewable items.
+			if strings.Contains(lowRel, "subsection") || strings.Contains(lowType, "application/atom+xml") || strings.Contains(lowType, "opensearchdescription") {
+				continue
+			}
+			if openURL == "" && (strings.Contains(lowType, "text/html") || strings.Contains(lowRel, "acquisition") || strings.HasPrefix(href, "/content/") || strings.HasPrefix(href, "/opds/files/")) {
 				openURL = href
 				if l.Length > 0 {
 					sizeBytes = l.Length
 				}
 			}
 		}
-		if openURL == "" {
+		if openURL == "" || seenOpen[openURL] {
 			continue
 		}
+		seenOpen[openURL] = true
 		dateStr := strings.TrimSpace(e.Updated)
 		if len(dateStr) >= 10 {
 			dateStr = dateStr[:10]
@@ -374,6 +386,13 @@ func (s *Server) fetchOPDSPeer(ctx context.Context, base, peerType, labelPrefix 
 		if rerr != nil || resp.StatusCode != http.StatusOK {
 			continue
 		}
+		// Never treat an Ark node's own /opds feed as a generic OPDS peer.
+		if peerType == "opds" {
+			lowBody := strings.ToLower(string(body))
+			if strings.Contains(lowBody, "/opds/all") || strings.Contains(lowBody, "/opds/files/") || strings.Contains(lowBody, "— opds catalog") {
+				return PeerLibraryView{}, false
+			}
+		}
 		defaultCat := "Library"
 		if peerType == "kiwix" || peerType == "nomad" {
 			defaultCat = "ZIM"
@@ -406,6 +425,38 @@ func (s *Server) fetchOPDSPeer(ctx context.Context, base, peerType, labelPrefix 
 	return PeerLibraryView{}, false
 }
 
+func (s *Server) hasKnownPeerType(base, peerType string) bool {
+	norm := strings.TrimRight(strings.TrimSpace(base), "/")
+	if norm == "" {
+		return false
+	}
+	cutoff := time.Now().Add(-peerStaleTTL)
+	found := false
+	s.discoveredPeers.Range(func(_, v any) bool {
+		if rec, ok := v.(discoveredPeerRecord); ok && rec.LastSeen.After(cutoff) && strings.EqualFold(strings.TrimRight(rec.BaseURL, "/"), norm) && rec.PeerType == peerType {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func peerTypePriority(t string) int {
+	switch t {
+	case "ark":
+		return 4
+	case "nomad":
+		return 3
+	case "kiwix":
+		return 2
+	case "opds":
+		return 1
+	default:
+		return 0
+	}
+}
+
 // probeAnyPeerHub queries a private-LAN peer URL and detects Ark, Project NOMAD,
 // Kiwix-Serve / IIAB, or generic OPDS servers automatically.
 func (s *Server) probeAnyPeerHub(ctx context.Context, base string) (PeerLibraryView, bool) {
@@ -413,6 +464,8 @@ func (s *Server) probeAnyPeerHub(ctx context.Context, base string) (PeerLibraryV
 	if !isPrivatePeerURL(normBase) {
 		return PeerLibraryView{}, false
 	}
+
+	knownArk := s.hasKnownPeerType(normBase, "ark")
 
 	// 1. Native Ark Peer (/api/peers/catalog)
 	if req, err := http.NewRequestWithContext(ctx, http.MethodGet, normBase+"/api/peers/catalog", nil); err == nil {
@@ -442,6 +495,10 @@ func (s *Server) probeAnyPeerHub(ctx context.Context, base string) (PeerLibraryV
 				}, true
 			}
 		}
+	}
+	// Never downgrade a known Ark peer to NOMAD/Kiwix/OPDS on a transient timeout.
+	if knownArk {
+		return PeerLibraryView{}, false
 	}
 
 	// 2. Project NOMAD Command Center (GET /api/health -> {"status":"ok"}) + companion Kiwix (:8090)
@@ -675,18 +732,24 @@ func (s *Server) handleAPIPeersCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rawItems := s.scanDiskLibraryItems("", "")
-	// Replace top-level folder tiles with their nested files so peer Arks can stream and pull individual files.
+	// Replace top-level folder tiles with nested files (skipping root media/library/ items to avoid duplicating walkAllAddedMediaFiles).
 	expanded := make([]LibraryItemView, 0, len(rawItems))
 	for _, it := range rawItems {
-		if it.IsFolder {
+		if it.IsFolder || strings.HasPrefix(it.RelPath, "media/library/") {
 			continue
 		}
 		expanded = append(expanded, it)
 	}
 	expanded = append(expanded, s.walkAllAddedMediaFiles()...)
+	seenRel := make(map[string]bool, len(expanded))
 	items := make([]PeerCatalogItem, 0, len(expanded))
 	for _, it := range expanded {
 		if _, cleanRel, ok := validatePeerRelPath(it.RelPath); ok {
+			key := strings.ToLower(cleanRel)
+			if seenRel[key] {
+				continue
+			}
+			seenRel[key] = true
 			var sz int64
 			if st, err := os.Stat(filepath.Join(s.dataDir, filepath.FromSlash(cleanRel))); err == nil {
 				sz = st.Size()
@@ -782,7 +845,9 @@ func (s *Server) handleAPIPeersList(w http.ResponseWriter, r *http.Request) {
 		mu    sync.Mutex
 		peers []PeerLibraryView
 	)
-	seenID := make(map[string]bool)
+	byID := make(map[string]PeerLibraryView)
+	byBase := make(map[string]string) // normalized baseURL -> winning peer ID
+	nomadHosts := make(map[string]bool)
 	for baseURL := range candidates {
 		wg.Add(1)
 		go func(base string) {
@@ -805,17 +870,38 @@ func (s *Server) handleAPIPeersList(w http.ResponseWriter, r *http.Request) {
 			if len(filtered) == 0 {
 				return
 			}
-			s.peerByID.Store(view.ID, view.BaseURL)
+			view.Items = filtered
+			normBase := strings.ToLower(strings.TrimRight(view.BaseURL, "/"))
 			mu.Lock()
-			if !seenID[view.ID] {
-				seenID[view.ID] = true
-				view.Items = filtered
-				peers = append(peers, view)
+			if prevID, exists := byBase[normBase]; exists {
+				if peerTypePriority(view.PeerType) <= peerTypePriority(byID[prevID].PeerType) {
+					mu.Unlock()
+					return
+				}
+				delete(byID, prevID)
+			}
+			byBase[normBase] = view.ID
+			byID[view.ID] = view
+			if view.PeerType == "nomad" {
+				if u, uerr := url.Parse(view.BaseURL); uerr == nil && u.Hostname() != "" {
+					nomadHosts[strings.ToLower(u.Hostname())] = true
+				}
 			}
 			mu.Unlock()
+			s.peerByID.Store(view.ID, view.BaseURL)
 		}(baseURL)
 	}
 	wg.Wait()
+
+	// Drop companion Kiwix (:8090) entries when the same host is already represented as a NOMAD hub.
+	for _, view := range byID {
+		if view.PeerType == "kiwix" {
+			if u, uerr := url.Parse(view.BaseURL); uerr == nil && nomadHosts[strings.ToLower(u.Hostname())] {
+				continue
+			}
+		}
+		peers = append(peers, view)
+	}
 
 	sort.Slice(peers, func(i, j int) bool {
 		ni := strings.ToLower(peers[i].Name)
@@ -1093,11 +1179,13 @@ func (s *Server) handlePeerView(w http.ResponseWriter, r *http.Request) {
 		kind, category := classifyMediaKind(name)
 		ext := strings.ToLower(filepath.Ext(name))
 		streamURL := peerPrefix + "/media/" + encodeMediaRel(mediaRel)
+		prepareURL := ""
 		transcodeURL := ""
 		transcodeAltURL := ""
 		if ext == ".mkv" {
 			peerTranscode := peerPrefix + "/api/media/stream/" + encodeMediaRel(mediaRel)
 			if resolveBestFFmpeg().ffmpegPath != "" {
+				prepareURL = "/api/media/prepare?kind=peer&peer=" + url.QueryEscape(peerID) + "&path=" + url.QueryEscape(mediaRel)
 				transcodeURL = "/api/media/peer-stream/" + url.PathEscape(peerID) + "/" + encodeMediaRel(mediaRel)
 				transcodeAltURL = peerTranscode
 			} else {
@@ -1133,6 +1221,7 @@ func (s *Server) handlePeerView(w http.ResponseWriter, r *http.Request) {
 			ParentURL:    "/library",
 			ParentLabel:  "Library",
 			StreamURL:       streamURL,
+			PrepareURL:      prepareURL,
 			TranscodeURL:    transcodeURL,
 			TranscodeAltURL: transcodeAltURL,
 			Kind:            kind,

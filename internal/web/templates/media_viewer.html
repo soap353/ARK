@@ -132,6 +132,9 @@
     font-size: 13px;
     color: var(--color-text-secondary);
   }
+  @media (prefers-reduced-motion: reduce) {
+    #mv-prep-bar { transition: none !important; }
+  }
 </style>
 
 <div class="mv-shell">
@@ -157,32 +160,105 @@
 
   <section class="mv-stage" aria-label="Media preview">
     {{ if eq .Kind "video" }}
-      <div class="mv-video-wrap">
-        <video id="mv-video" controls playsinline preload="metadata" src="{{ .StreamURL }}" data-transcode="{{ .TranscodeURL }}" data-transcode-alt="{{ .TranscodeAltURL }}"></video>
+      <div class="mv-video-wrap" style="position:relative;min-height:220px;">
+        <video id="mv-video" controls playsinline preload="metadata" src="{{ .StreamURL }}" data-prepare="{{ .PrepareURL }}" data-transcode="{{ .TranscodeURL }}" data-transcode-alt="{{ .TranscodeAltURL }}"></video>
+        <div id="mv-prep-panel" style="display:none;flex-direction:column;align-items:center;justify-content:center;gap:0.75rem;padding:2.5rem 1.5rem;width:100%;max-width:460px;color:#E4E9F2;">
+          <div style="display:flex;width:100%;justify-content:space-between;font-size:13.5px;font-variant-numeric:tabular-nums;">
+            <span id="mv-prep-label">Preparing full-length MP4 for seeking...</span>
+            <span id="mv-prep-pct">0%</span>
+          </div>
+          <div style="width:100%;height:6px;border-radius:999px;background:rgba(255,255,255,0.16);overflow:hidden;">
+            <div id="mv-prep-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="width:100%;height:100%;background:var(--color-accent);transform:scaleX(0);transform-origin:left center;transition:transform 200ms ease;"></div>
+          </div>
+        </div>
       </div>
       <div id="mv-video-warn" class="mv-video-warn" role="alert">File type not supported</div>
       <script>
         (function() {
           var v = document.getElementById('mv-video');
           var w = document.getElementById('mv-video-warn');
+          var prepPanel = document.getElementById('mv-prep-panel');
+          var prepLabel = document.getElementById('mv-prep-label');
+          var prepPct = document.getElementById('mv-prep-pct');
+          var prepBar = document.getElementById('mv-prep-bar');
           if (!v || !w) return;
+          var prepareUrl = v.getAttribute('data-prepare') || '';
           var fallbacks = [v.getAttribute('data-transcode'), v.getAttribute('data-transcode-alt')].filter(Boolean);
           var nextIdx = 0;
-          function useNextFallback() {
-            if (nextIdx >= fallbacks.length) return false;
-            var url = fallbacks[nextIdx++];
-            v.src = url;
+          var triedPrepare = false;
+
+          function showVideo(src) {
+            if (prepPanel) prepPanel.style.display = 'none';
+            v.style.display = 'block';
+            v.src = src;
             v.load();
+          }
+
+          function useNextFallback() {
+            if (prepareUrl && !triedPrepare) {
+              triedPrepare = true;
+              startPrepare();
+              return true;
+            }
+            if (nextIdx >= fallbacks.length) return false;
+            showVideo(fallbacks[nextIdx++]);
             return true;
           }
-          if (fallbacks.length > 0 && v.canPlayType && v.canPlayType('video/x-matroska') === '') {
+
+          function startPrepare() {
+            v.style.display = 'none';
+            if (prepPanel) prepPanel.style.display = 'flex';
+            fetch(prepareUrl)
+              .then(function(r) { return r.json(); })
+              .then(function(d) {
+                if (!d || d.state === 'error') {
+                  if (prepPanel) prepPanel.style.display = 'none';
+                  v.style.display = 'block';
+                  if (nextIdx < fallbacks.length) {
+                    showVideo(fallbacks[nextIdx++]);
+                  } else {
+                    v.style.display = 'none';
+                    w.style.display = 'block';
+                  }
+                  return;
+                }
+                if (d.state === 'ready' && d.url) {
+                  showVideo(d.url);
+                  return;
+                }
+                var pct = Math.max(0, Math.min(99, parseInt(d.progress, 10) || 0));
+                if (prepPct) prepPct.textContent = pct + '%';
+                if (prepBar) {
+                  prepBar.style.transform = 'scaleX(' + (pct / 100) + ')';
+                  prepBar.setAttribute('aria-valuenow', String(pct));
+                }
+                if (prepLabel) prepLabel.textContent = pct > 0 ? 'Preparing full-length MP4...' : 'Analyzing video...';
+                setTimeout(startPrepare, 750);
+              })
+              .catch(function() {
+                if (prepPanel) prepPanel.style.display = 'none';
+                if (nextIdx < fallbacks.length) {
+                  showVideo(fallbacks[nextIdx++]);
+                } else {
+                  w.style.display = 'block';
+                }
+              });
+          }
+
+          // For MKVs that the browser cannot play natively, prepare the faststart cached MP4 immediately.
+          if (prepareUrl && v.canPlayType && v.canPlayType('video/x-matroska') === '') {
+            triedPrepare = true;
+            startPrepare();
+          } else if (!prepareUrl && fallbacks.length > 0 && v.canPlayType && v.canPlayType('video/x-matroska') === '') {
             useNextFallback();
           }
+
           v.addEventListener('loadedmetadata', function() {
-            if (v.videoWidth === 0) useNextFallback();
-          }, { once: true });
+            if (v.videoWidth === 0 || !isFinite(v.duration) || v.duration <= 0) useNextFallback();
+          });
           v.addEventListener('error', function() {
             if (!useNextFallback()) {
+              if (prepPanel) prepPanel.style.display = 'none';
               v.style.display = 'none';
               w.style.display = 'block';
             }

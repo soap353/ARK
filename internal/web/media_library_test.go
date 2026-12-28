@@ -2,14 +2,18 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func uploadTestMedia(t *testing.T, mux http.Handler, remoteAddr, relPath, content string) *httptest.ResponseRecorder {
@@ -420,5 +424,92 @@ func TestPeerViewStaysInsideLocalHostShell(t *testing.T) {
 	mux.ServeHTTP(wBadSeg, httptest.NewRequest(http.MethodGet, "/peer-view/"+peerID+"/settings", nil))
 	if wBadSeg.Code != http.StatusForbidden {
 		t.Errorf("expected 403 for disallowed peer-view path /settings, got %d", wBadSeg.Code)
+	}
+}
+
+func TestPeerDedupOPDSGuardAndMKVCache(t *testing.T) {
+	srv, mux, dataDir := newContentStressServer(t)
+
+	// 1. Root-level media/library/ file must appear EXACTLY ONCE in /api/peers/catalog.
+	if w := uploadTestMedia(t, mux, "127.0.0.1:4444", "root_movie.mkv", "mkv-bytes"); w.Code != http.StatusOK {
+		t.Fatalf("upload root_movie.mkv failed: %d", w.Code)
+	}
+	wCat := httptest.NewRecorder()
+	mux.ServeHTTP(wCat, httptest.NewRequest(http.MethodGet, "/api/peers/catalog", nil))
+	var cat PeerCatalogResponse
+	if err := json.Unmarshal(wCat.Body.Bytes(), &cat); err != nil {
+		t.Fatalf("decode catalog: %v", err)
+	}
+	count := 0
+	for _, it := range cat.Items {
+		if it.RelPath == "media/library/root_movie.mkv" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("expected root_movie.mkv exactly once in peer catalog, got %d", count)
+	}
+
+	// 2. Ark's own /opds feed must never be treated as a generic OPDS peer,
+	//    and a known Ark peer must never be downgraded to OPDS on transient failure.
+	arkFlaky := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/peers/catalog" {
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+			return
+		}
+		if r.URL.Path == "/opds" {
+			w.Header().Set("Content-Type", "application/atom+xml")
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Cabin Ark — OPDS Catalog</title><entry><title>All E-Books</title><link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="/opds/all"/></entry></feed>`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer arkFlaky.Close()
+	srv.discoveredPeers.Store("ark-flaky-id", discoveredPeerRecord{
+		InstanceID: "ark-flaky-id",
+		Name:       "Cabin Ark",
+		PeerType:   "ark",
+		BaseURL:    arkFlaky.URL,
+		LastSeen:   time.Now(),
+	})
+	if _, ok := srv.fetchOPDSPeer(context.Background(), arkFlaky.URL, "opds", "OPDS", []string{"/opds"}); ok {
+		t.Errorf("expected fetchOPDSPeer to reject Ark's own /opds feed")
+	}
+	if view, ok := srv.probeAnyPeerHub(context.Background(), arkFlaky.URL); ok && view.PeerType != "ark" {
+		t.Errorf("expected known Ark peer never to downgrade to %q", view.PeerType)
+	}
+
+	// 3. parseOPDSCatalogXML skips subsection Atom links and deduplicates items.
+	opdsXML := []byte(`<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Books</title>
+		<entry><title>Nav</title><link rel="subsection" type="application/atom+xml" href="/opds/all"/></entry>
+		<entry><title>Manual</title><link rel="http://opds-spec.org/acquisition" type="application/pdf" href="/opds/files/manual.pdf"/></entry>
+		<entry><title>Manual Dup</title><link rel="http://opds-spec.org/acquisition" type="application/pdf" href="/opds/files/manual.pdf"/></entry>
+	</feed>`)
+	_, opdsItems, ok := parseOPDSCatalogXML(opdsXML, "Books")
+	if !ok || len(opdsItems) != 1 || opdsItems[0].OpenURL != "/opds/files/manual.pdf" {
+		t.Errorf("expected 1 deduplicated acquisition item, got ok=%v items=%+v", ok, opdsItems)
+	}
+
+	// 4. MKV faststart cache helpers and HTTP 206 Range serving.
+	if got := parseFFmpegOutTimeSec("00:01:23.500000"); got < 83.4 || got > 83.6 {
+		t.Errorf("expected ~83.5s, got %v", got)
+	}
+	if isValidCacheKey("../bad") || isValidCacheKey("ABCDEF012345678901234567") {
+		t.Errorf("expected invalid cache keys to be rejected")
+	}
+	cacheKey := mkvCacheKey("test-sample")
+	cacheDir := filepath.Join(dataDir, "media", ".cache")
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cacheDir, "mkv-"+cacheKey+".mp4"), []byte("0123456789abcdef"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reqRange := httptest.NewRequest(http.MethodGet, "/api/media/cache/"+cacheKey+".mp4", nil)
+	reqRange.Header.Set("Range", "bytes=0-3")
+	wRange := httptest.NewRecorder()
+	mux.ServeHTTP(wRange, reqRange)
+	if wRange.Code != http.StatusPartialContent || wRange.Body.String() != "0123" {
+		t.Errorf("expected HTTP 206 '0123' from cached MP4, got %d %q", wRange.Code, wRange.Body.String())
 	}
 }
