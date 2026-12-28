@@ -49,14 +49,16 @@ type MediaViewerData struct {
 	ParentLabel  string
 	StreamURL    string
 	TranscodeURL string
-	Kind         string // "video", "audio", "image", "pdf", "text", "other"
-	Category    string
-	Ext         string
-	Size        string
-	Date        string
-	TextContent string
-	Truncated   bool
-	IsAdmin     bool
+	Kind         string // "video", "audio", "image", "pdf", "text", "iframe", "other"
+	Category     string
+	Ext          string
+	Size         string
+	Date         string
+	TextContent  string
+	Truncated    bool
+	IsAdmin      bool
+	PeerName     string
+	HideDownload bool
 }
 
 // cleanMediaLibraryRel normalizes a user-supplied relative path under media/library/,

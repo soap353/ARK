@@ -297,3 +297,113 @@ func TestMKVAndAnyFileTypeSupport(t *testing.T) {
 		t.Errorf("expected major 0 for legacy N- build, got %d", got)
 	}
 }
+
+func TestPeerViewStaysInsideLocalHostShell(t *testing.T) {
+	srv, mux, _ := newContentStressServer(t)
+
+	// Set a distinct local host reader theme so we verify peer theme is overridden.
+	if err := srv.saveSettings(map[string]string{"reader_theme": "sepia"}); err != nil {
+		t.Fatalf("save reader_theme: %v", err)
+	}
+
+	peerSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/media/library/notes.txt":
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write([]byte("Hello from peer Ark"))
+		case "/read/zim/wiki/":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<html><head><script>var SERVER_THEME = "dark";</script></head><body><a href="/library">Library</a><a href="/view/media/library/notes.txt">Notes</a></body></html>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer peerSrv.Close()
+
+	peerID := "peer-test-123"
+	srv.discoveredPeers.Store(peerSrv.URL, discoveredPeerRecord{
+		InstanceID: peerID,
+		BaseURL:    peerSrv.URL,
+		Name:       "Cabin Ark",
+		PeerType:   "ark",
+	})
+	srv.peerByID.Store(peerID, peerSrv.URL)
+
+	// 1. Peer text file renders inside local host shell with System & Settings tabs.
+	reqTxt := httptest.NewRequest(http.MethodGet, "/peer-view/"+peerID+"/media/library/notes.txt", nil)
+	reqTxt.RemoteAddr = "127.0.0.1:5000"
+	wTxt := httptest.NewRecorder()
+	mux.ServeHTTP(wTxt, reqTxt)
+	txtBody := wTxt.Body.String()
+	if wTxt.Code != http.StatusOK {
+		t.Fatalf("expected 200 for peer text view, got %d: %s", wTxt.Code, txtBody)
+	}
+	for _, want := range []string{`href="/system"`, `href="/settings"`, "Hello from peer Ark", "From Cabin Ark", `/peer/` + peerID + `/media/library/notes.txt`} {
+		if !strings.Contains(txtBody, want) {
+			t.Errorf("peer text view missing %q", want)
+		}
+	}
+
+	// 2. Peer .mkv wires transcode URL through local peer proxy.
+	reqMKV := httptest.NewRequest(http.MethodGet, "/peer-view/"+peerID+"/media/library/clip.mkv", nil)
+	reqMKV.RemoteAddr = "127.0.0.1:5000"
+	wMKV := httptest.NewRecorder()
+	mux.ServeHTTP(wMKV, reqMKV)
+	if wMKV.Code != http.StatusOK || !strings.Contains(wMKV.Body.String(), `data-transcode="/peer/`+peerID+`/api/media/stream/library/clip.mkv"`) {
+		t.Fatalf("expected peer MKV transcode URL in local shell, got %d", wMKV.Code)
+	}
+
+	// 3. Direct /peer/<id>/view/media/... redirects into local /peer-view/<id>/media/...
+	reqRedir := httptest.NewRequest(http.MethodGet, "/peer/"+peerID+"/view/media/library/notes.txt", nil)
+	wRedir := httptest.NewRecorder()
+	mux.ServeHTTP(wRedir, reqRedir)
+	if wRedir.Code != http.StatusFound || wRedir.Header().Get("Location") != "/peer-view/"+peerID+"/media/library/notes.txt" {
+		t.Fatalf("expected 302 redirect to /peer-view/, got %d %q", wRedir.Code, wRedir.Header().Get("Location"))
+	}
+
+	// 4. Peer ZIM renders inside local shell iframe with System & Settings tabs.
+	reqZIMWrap := httptest.NewRequest(http.MethodGet, "/peer-view/"+peerID+"/read/zim/wiki/?title=Wiki", nil)
+	reqZIMWrap.RemoteAddr = "127.0.0.1:5000"
+	wZIMWrap := httptest.NewRecorder()
+	mux.ServeHTTP(wZIMWrap, reqZIMWrap)
+	zimWrapBody := wZIMWrap.Body.String()
+	if wZIMWrap.Code != http.StatusOK {
+		t.Fatalf("expected 200 for peer ZIM wrapper, got %d", wZIMWrap.Code)
+	}
+	for _, want := range []string{`href="/system"`, `href="/settings"`, `<iframe class="mv-pdf-frame"`, `src="/peer/` + peerID + `/read/zim/wiki/?title=Wiki"`} {
+		if !strings.Contains(zimWrapBody, want) {
+			t.Errorf("peer ZIM wrapper missing %q", want)
+		}
+	}
+
+	// 5. Proxied peer ZIM HTML adopts local host theme, rewrites /view/media/ -> /peer-view/, and exits iframe on /library.
+	reqZIMProxy := httptest.NewRequest(http.MethodGet, "/peer/"+peerID+"/read/zim/wiki/", nil)
+	wZIMProxy := httptest.NewRecorder()
+	mux.ServeHTTP(wZIMProxy, reqZIMProxy)
+	zimProxyBody := wZIMProxy.Body.String()
+	if wZIMProxy.Code != http.StatusOK {
+		t.Fatalf("expected 200 for proxied peer ZIM, got %d", wZIMProxy.Code)
+	}
+	for _, want := range []string{`var SERVER_THEME = "sepia";`, `target="_top" href="/library"`, `"/peer-view/` + peerID + `/media/library/notes.txt"`} {
+		if !strings.Contains(zimProxyBody, want) {
+			t.Errorf("proxied peer ZIM missing %q in %s", want, zimProxyBody)
+		}
+	}
+
+	// 6. Reject traversal and mismatched external URLs.
+	wBadExt := httptest.NewRecorder()
+	mux.ServeHTTP(wBadExt, httptest.NewRequest(http.MethodGet, "/peer-view/"+peerID+"/?url=https://evil.example/", nil))
+	if wBadExt.Code != http.StatusForbidden {
+		t.Errorf("expected 403 for mismatched external peer URL, got %d", wBadExt.Code)
+	}
+	wBadPath := httptest.NewRecorder()
+	mux.ServeHTTP(wBadPath, httptest.NewRequest(http.MethodGet, "/peer-view/"+peerID+"/media/%2e%2e/%2e%2e/secret", nil))
+	if wBadPath.Code != http.StatusNotFound && wBadPath.Code != http.StatusForbidden {
+		t.Errorf("expected 403/404 for encoded traversal peer-view path, got %d", wBadPath.Code)
+	}
+	wBadSeg := httptest.NewRecorder()
+	mux.ServeHTTP(wBadSeg, httptest.NewRequest(http.MethodGet, "/peer-view/"+peerID+"/settings", nil))
+	if wBadSeg.Code != http.StatusForbidden {
+		t.Errorf("expected 403 for disallowed peer-view path /settings, got %d", wBadSeg.Code)
+	}
+}

@@ -967,6 +967,224 @@ func (s *Server) resolvePeerBaseByID(peerID string) (string, bool) {
 	return "", false
 }
 
+func (s *Server) resolvePeerRecordByID(peerID string) (discoveredPeerRecord, bool) {
+	var found discoveredPeerRecord
+	s.discoveredPeers.Range(func(_, v any) bool {
+		if rec, ok := v.(discoveredPeerRecord); ok && rec.InstanceID == peerID && rec.BaseURL != "" {
+			found = rec
+			return false
+		}
+		return true
+	})
+	if found.BaseURL != "" {
+		s.peerByID.Store(peerID, found.BaseURL)
+		return found, true
+	}
+	if base, ok := s.resolvePeerBaseByID(peerID); ok {
+		return discoveredPeerRecord{InstanceID: peerID, BaseURL: base, Name: base}, true
+	}
+	return discoveredPeerRecord{}, false
+}
+
+// replaceServerTheme swaps any injected `var SERVER_THEME = "...";` in proxied peer ZIM HTML
+// so the reader always adopts the local host's saved theme instead of the remote peer's theme.
+func replaceServerTheme(body []byte, localTheme string) []byte {
+	const needle = `var SERVER_THEME = "`
+	idx := bytes.Index(body, []byte(needle))
+	if idx < 0 {
+		return body
+	}
+	start := idx + len(needle)
+	end := bytes.IndexByte(body[start:], '"')
+	if end < 0 || end > 32 {
+		return body
+	}
+	var out bytes.Buffer
+	out.Grow(len(body) + len(localTheme))
+	out.Write(body[:start])
+	out.WriteString(validReaderTheme(localTheme))
+	out.Write(body[start+end:])
+	return out.Bytes()
+}
+
+// handlePeerView keeps peer Library items inside the local host's layout shell (preserving
+// the host's theme, sidebar, System/Settings tabs, and access permissions).
+func (s *Server) handlePeerView(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	trimmed := strings.TrimPrefix(r.URL.Path, "/peer-view/")
+	peerID, rest, hasSlash := strings.Cut(trimmed, "/")
+	if peerID == "" {
+		http.NotFound(w, r)
+		return
+	}
+	if decoded, err := url.PathUnescape(peerID); err == nil && decoded != "" {
+		peerID = decoded
+	}
+	rec, ok := s.resolvePeerRecordByID(peerID)
+	if !ok {
+		http.Error(w, "Peer Ark instance is not currently reachable.", http.StatusBadGateway)
+		return
+	}
+	peerName := strings.TrimSpace(rec.Name)
+	if peerName == "" {
+		peerName = rec.BaseURL
+	}
+	peerPrefix := "/peer/" + url.PathEscape(peerID)
+
+	// External HTTP(S) peer link (e.g. NOMAD): embed only if scheme+host match this discovered peer.
+	if rawExt := strings.TrimSpace(r.URL.Query().Get("url")); rawExt != "" {
+		extURL, err := url.Parse(rawExt)
+		peerBase, berr := url.Parse(rec.BaseURL)
+		if err != nil || berr != nil || (extURL.Scheme != "http" && extURL.Scheme != "https") || !strings.EqualFold(extURL.Host, peerBase.Host) {
+			http.Error(w, "Forbidden: URL does not match discovered peer.", http.StatusForbidden)
+			return
+		}
+		title := strings.TrimSpace(r.URL.Query().Get("title"))
+		if title == "" {
+			title = peerName
+		}
+		viewData := &MediaViewerData{
+			Title:        title,
+			FileName:     title,
+			ParentURL:    "/library",
+			ParentLabel:  "Library",
+			StreamURL:    extURL.String(),
+			Kind:         "iframe",
+			Category:     strings.ToUpper(rec.PeerType),
+			PeerName:     peerName,
+			IsAdmin:      s.isAdminRequest(r),
+			HideDownload: true,
+		}
+		s.render(w, r, "media_viewer.html", PageData{
+			Title:       title,
+			ActiveNav:   "library",
+			IsAdmin:     s.isAdminRequest(r),
+			MediaViewer: viewData,
+		})
+		return
+	}
+
+	if !hasSlash || rest == "" {
+		http.Redirect(w, r, "/library", http.StatusSeeOther)
+		return
+	}
+	cleanRest := strings.TrimPrefix(path.Clean("/"+strings.ReplaceAll(rest, "\\", "/")), "/")
+	if strings.HasSuffix(rest, "/") && cleanRest != "" && !strings.HasSuffix(cleanRest, "/") {
+		cleanRest += "/"
+	}
+	if cleanRest == "" || strings.HasPrefix(cleanRest, ".") {
+		http.NotFound(w, r)
+		return
+	}
+	for _, seg := range strings.Split(strings.TrimSuffix(cleanRest, "/"), "/") {
+		if seg == "" || seg == "." || seg == ".." || strings.HasPrefix(seg, ".") {
+			http.NotFound(w, r)
+			return
+		}
+	}
+
+	// Peer media files render natively inside local media_viewer.html (streaming raw bytes via /peer/<id>/media/...).
+	if strings.HasPrefix(cleanRest, "media/") {
+		mediaRel := strings.TrimPrefix(cleanRest, "media/")
+		name := path.Base(cleanRest)
+		kind, category := classifyMediaKind(name)
+		ext := strings.ToLower(filepath.Ext(name))
+		streamURL := peerPrefix + "/media/" + encodeMediaRel(mediaRel)
+		transcodeURL := ""
+		if ext == ".mkv" {
+			transcodeURL = peerPrefix + "/api/media/stream/" + encodeMediaRel(mediaRel)
+		}
+		var textContent string
+		truncated := false
+		if kind == "text" {
+			fetchURL := strings.TrimRight(rec.BaseURL, "/") + "/media/" + encodeMediaRel(mediaRel)
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			req, rerr := http.NewRequestWithContext(ctx, http.MethodGet, fetchURL, nil)
+			if rerr == nil {
+				client := &http.Client{Transport: sharedLANPeerTransport, Timeout: 10 * time.Second}
+				if resp, derr := client.Do(req); derr == nil {
+					if resp.StatusCode == http.StatusOK {
+						buf, _ := io.ReadAll(io.LimitReader(resp.Body, maxTextViewerBytes+1))
+						if len(buf) > maxTextViewerBytes {
+							buf = buf[:maxTextViewerBytes]
+							truncated = true
+						}
+						textContent = string(buf)
+					}
+					_ = resp.Body.Close()
+				}
+			}
+			cancel()
+		}
+		viewData := &MediaViewerData{
+			Title:        name,
+			FileName:     name,
+			RelPath:      cleanRest,
+			ParentURL:    "/library",
+			ParentLabel:  "Library",
+			StreamURL:    streamURL,
+			TranscodeURL: transcodeURL,
+			Kind:         kind,
+			Category:     category,
+			Ext:          strings.TrimPrefix(ext, "."),
+			TextContent:  textContent,
+			Truncated:    truncated,
+			IsAdmin:      s.isAdminRequest(r),
+			PeerName:     peerName,
+		}
+		s.render(w, r, "media_viewer.html", PageData{
+			Title:       name,
+			ActiveNav:   "library",
+			IsAdmin:     s.isAdminRequest(r),
+			MediaViewer: viewData,
+		})
+		return
+	}
+
+	// Peer ZIM readers (and other allowed read-only peer paths) render inside our local layout iframe.
+	targetPath := "/" + cleanRest
+	if !isAllowedPeerProxyPath(targetPath) {
+		http.Error(w, "Forbidden: path not permitted.", http.StatusForbidden)
+		return
+	}
+	iframeSrc := peerPrefix + targetPath
+	if r.URL.RawQuery != "" {
+		iframeSrc += "?" + r.URL.RawQuery
+	}
+	title := strings.TrimSpace(r.URL.Query().Get("title"))
+	if title == "" {
+		title = path.Base(cleanRest)
+		if title == "" || title == "." || title == "zim" {
+			title = peerName
+		}
+	}
+	cat := "ZIM"
+	if !strings.HasPrefix(cleanRest, "read/zim/") {
+		cat = "Peer"
+	}
+	viewData := &MediaViewerData{
+		Title:        title,
+		FileName:     title,
+		ParentURL:    "/library",
+		ParentLabel:  "Library",
+		StreamURL:    iframeSrc,
+		Kind:         "iframe",
+		Category:     cat,
+		PeerName:     peerName,
+		IsAdmin:      s.isAdminRequest(r),
+		HideDownload: true,
+	}
+	s.render(w, r, "media_viewer.html", PageData{
+		Title:       title,
+		ActiveNav:   "library",
+		IsAdmin:     s.isAdminRequest(r),
+		MediaViewer: viewData,
+	})
+}
+
 func (s *Server) handlePeerProxy(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
@@ -990,6 +1208,15 @@ func (s *Server) handlePeerProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cleanTargetPath := path.Clean(targetPath)
+	if strings.HasSuffix(targetPath, "/") && cleanTargetPath != "/" && !strings.HasSuffix(cleanTargetPath, "/") {
+		cleanTargetPath += "/"
+	}
+	// Keep any direct/bookmarked /peer/<id>/view/media/... links inside the local host shell.
+	if strings.HasPrefix(cleanTargetPath, "/view/media/") {
+		mediaRel := strings.TrimPrefix(cleanTargetPath, "/view/media/")
+		http.Redirect(w, r, "/peer-view/"+url.PathEscape(peerID)+"/media/"+encodeMediaRel(mediaRel), http.StatusFound)
+		return
+	}
 	baseURL, ok := s.resolvePeerBaseByID(peerID)
 	if !ok {
 		http.Error(w, "Peer Ark instance is not currently reachable.", http.StatusBadGateway)
@@ -1001,6 +1228,8 @@ func (s *Server) handlePeerProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prefix := "/peer/" + url.PathEscape(peerID)
+	localViewPrefix := "/peer-view/" + url.PathEscape(peerID) + "/media/"
+	localTheme := s.getSavedReaderTheme()
 
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.Transport = sharedLANPeerTransport
@@ -1020,7 +1249,9 @@ func (s *Server) handlePeerProxy(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(loc, baseURL+"/") {
 				loc = strings.TrimPrefix(loc, baseURL)
 			}
-			if strings.HasPrefix(loc, "/read/zim/") || strings.HasPrefix(loc, "/media/") || strings.HasPrefix(loc, "/view/media/") || strings.HasPrefix(loc, "/api/") {
+			if strings.HasPrefix(loc, "/view/media/") {
+				resp.Header.Set("Location", localViewPrefix+strings.TrimPrefix(loc, "/view/media/"))
+			} else if strings.HasPrefix(loc, "/read/zim/") || strings.HasPrefix(loc, "/media/") || strings.HasPrefix(loc, "/api/") {
 				resp.Header.Set("Location", prefix+loc)
 			}
 		}
@@ -1034,10 +1265,17 @@ func (s *Server) handlePeerProxy(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if len(body) <= maxPeerHTML {
-				for _, p := range []string{"/read/zim/", "/media/", "/view/media/", "/api/media/stream/", "/api/zim/", "/api/library/", "/api/reader/"} {
+				body = bytes.ReplaceAll(body, []byte(`"/view/media/`), []byte(`"`+localViewPrefix))
+				body = bytes.ReplaceAll(body, []byte(`'/view/media/`), []byte(`'`+localViewPrefix))
+				for _, p := range []string{"/read/zim/", "/media/", "/api/media/stream/", "/api/zim/", "/api/library/", "/api/reader/"} {
 					body = bytes.ReplaceAll(body, []byte(`"`+p), []byte(`"`+prefix+p))
 					body = bytes.ReplaceAll(body, []byte(`'`+p), []byte(`'`+prefix+p))
 				}
+				// Apply the local host's saved reader theme inside proxied ZIM pages.
+				body = replaceServerTheme(body, localTheme)
+				// Exit the iframe cleanly when clicking back to /library inside a proxied ZIM reader.
+				body = bytes.ReplaceAll(body, []byte(`href="/library"`), []byte(`target="_top" href="/library"`))
+				body = bytes.ReplaceAll(body, []byte(`href='/library'`), []byte(`target="_top" href='/library'`))
 			}
 			resp.Body = io.NopCloser(bytes.NewReader(body))
 			resp.ContentLength = int64(len(body))

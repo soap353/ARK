@@ -705,6 +705,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) error {
 	mux.HandleFunc("/api/mesh/export", s.localOnly(s.handleAPIMeshExport))
 	mux.HandleFunc("/api/mesh/clear", s.localOnly(s.handleAPIMeshClear))
 	mux.HandleFunc("/peer/", s.handlePeerProxy)
+	mux.HandleFunc("/peer-view/", s.handlePeerView)
 
 	// App reverse proxy
 	if s.proxy != nil {

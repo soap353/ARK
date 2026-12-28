@@ -343,10 +343,22 @@
               '<div class="library-grid">';
           peer.items.forEach(function(it) {
             var peerPrefix = '/peer/' + encodeURIComponent(peer.id || '');
+            var peerViewPrefix = '/peer-view/' + encodeURIComponent(peer.id || '');
             var rawOpen = it.open_url || '';
-            var openHref = /^https?:\/\//i.test(rawOpen) ? rawOpen : (peerPrefix + rawOpen);
-            var iconHref = it.icon_url ? (peerPrefix + it.icon_url) : '/static/ark-logo.png';
             var relLower = (it.rel_path || '').toLowerCase();
+            var openHref = '';
+            if (/^https?:\/\//i.test(rawOpen)) {
+              openHref = peerViewPrefix + '/?url=' + encodeURIComponent(rawOpen) + '&title=' + encodeURIComponent(it.title || it.file_name || '');
+            } else if (relLower.indexOf('media/') === 0) {
+              openHref = peerViewPrefix + '/' + (it.rel_path || '').split('/').map(encodeURIComponent).join('/');
+            } else if (rawOpen.indexOf('/view/media/') === 0) {
+              openHref = peerViewPrefix + '/media/' + rawOpen.slice('/view/media/'.length);
+            } else {
+              var cleanOpen = rawOpen.replace(/^\/+/, '');
+              var sep = cleanOpen.indexOf('?') !== -1 ? '&' : '?';
+              openHref = peerViewPrefix + '/' + cleanOpen + sep + 'title=' + encodeURIComponent(it.title || it.file_name || '');
+            }
+            var iconHref = it.icon_url ? (peerPrefix + it.icon_url) : '/static/ark-logo.png';
             var mediaThumb = '';
             if (relLower.indexOf('media/') === 0) {
               var rawMediaHref = peerPrefix + '/' + (it.rel_path || '').split('/').map(encodeURIComponent).join('/');
@@ -371,7 +383,7 @@
               ' data-rel="' + escapeHTML(it.rel_path) + '"' +
               ' data-size-bytes="' + (it.size_bytes || 0) + '"' +
               ' data-open="' + escapeHTML(openHref) + '">' +
-              '<a href="' + escapeHTML(openHref) + '" target="_blank" rel="noopener noreferrer" style="display: flex; gap: 0.75rem; align-items: flex-start; text-decoration: none; color: inherit;">' +
+              '<a href="' + escapeHTML(openHref) + '" style="display: flex; gap: 0.75rem; align-items: flex-start; text-decoration: none; color: inherit;">' +
                 mediaThumb +
                 '<div style="min-width: 0; flex: 1;">' +
                   '<div style="font-weight: 700; font-size: 15px; line-height: 1.3; overflow-wrap: break-word;">' + escapeHTML(it.title) + '</div>' +

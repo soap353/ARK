@@ -144,12 +144,14 @@
         </a>
       </div>
       <h1 class="mv-title">{{ .FileName }}</h1>
-      <div class="mv-meta" style="display:flex;flex-wrap:wrap;gap:0.1rem 0.55rem;"><span>{{ .Category }}{{ if .Ext }} ({{ .Ext }}){{ end }}</span><span>{{ .Size }}</span><span>{{ .Date }}</span></div>
+      <div class="mv-meta" style="display:flex;flex-wrap:wrap;gap:0.1rem 0.55rem;"><span>{{ .Category }}{{ if .Ext }} ({{ .Ext }}){{ end }}</span>{{ if .Size }}<span>{{ .Size }}</span>{{ end }}{{ if .Date }}<span>{{ .Date }}</span>{{ end }}{{ if .PeerName }}<span>From {{ .PeerName }}</span>{{ end }}</div>
     </div>
 
     <div class="mv-actions">
       <a href="{{ .StreamURL }}" target="_blank" rel="noopener noreferrer" class="btn" style="min-height:36px;padding:0.25rem 0.8rem;font-size:13.5px;">Open Raw</a>
+      {{ if not .HideDownload }}
       <a href="{{ .StreamURL }}" download="{{ .FileName }}" class="btn btn-primary" style="min-height:36px;padding:0.25rem 0.9rem;font-size:13.5px;">Download</a>
+      {{ end }}
     </div>
   </header>
 
@@ -198,6 +200,8 @@
       </div>
     {{ else if eq .Kind "pdf" }}
       <iframe class="mv-pdf-frame" src="{{ .StreamURL }}" title="{{ .FileName }}"></iframe>
+    {{ else if eq .Kind "iframe" }}
+      <iframe class="mv-pdf-frame" style="height:calc(100vh - 165px);min-height:520px;" src="{{ .StreamURL }}" title="{{ .Title }}"></iframe>
     {{ else if eq .Kind "text" }}
       <div class="mv-text-bar">
         <span>{{ if .Truncated }}Showing first 2 MB &mdash; download for full file.{{ else }}Text preview{{ end }}</span>
